@@ -1,0 +1,22 @@
+{
+  "app.chain.receives.title_one": {
+    "note": "Cabecera de la columna de entradas de una cadena; {count} es un número de canales (singular).",
+    "width": "title"
+  },
+  "app.chain.receives.title_other": {
+    "note": "Cabecera de la columna de entradas de una cadena; {count} es un número de canales (plural).",
+    "width": "title"
+  },
+  "app.chain.toPa": {
+    "note": "Resumen de latencia hasta la PA; {latency} llega ya formateado, por ejemplo «2,7 ms».",
+    "width": "label"
+  },
+  "app.rack.channel.remove": {
+    "note": "Acción que quita un canal del rack.",
+    "width": "button"
+  },
+  "app.rack.channel.remove.short": {
+    "note": "Versión corta de «Quitar canal» para huecos estrechos.",
+    "width": "button-s"
+  }
+}

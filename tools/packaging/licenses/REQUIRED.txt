@@ -1,0 +1,25 @@
+# Lista declarada de textos de licencia que TIENEN que viajar en `licenses/` del paquete.
+# La lee tools/package.sh: si falta o está vacío cualquiera de estos archivos (junto a este fichero), el paquete no sale
+# (código 8). Formato: <archivo><espacios>[# comentario]. Las líneas que empiezan por # y las vacías se ignoran.
+# Procedencia de cada texto: INDEX.md (esta misma carpeta). Dependencia nueva: añadir aquí su texto y su fila en INDEX.md.
+JUCE.txt                    # JUCE 8.0.16 (AGPLv3 o licencia comercial JUCE)
+VST3-SDK.txt                # VST3 SDK 3.8.0 (MIT), incluido en JUCE
+ASIO-SDK.txt                # ASIO SDK (GPLv3 en Free), incluido en JUCE; sólo se enlaza en el árbol Free (Windows)
+GPL-3.0.txt                 # texto de la GPLv3: el ASIO SDK de JUCE se usa bajo esa licencia (sección 13 con la AGPLv3)
+CLAP.txt                    # CLAP 1.2.10 (MIT)
+nlohmann-json.txt           # nlohmann/json v3.12.0 (MIT)
+ixwebsocket.txt             # ixwebsocket v12.1.0 (BSD-3-Clause), con parche propio en Windows
+IBM-Plex-OFL.txt            # IBM Plex (SIL OFL 1.1), fuentes embebidas en la UI de escritorio y en el remoto web
+zlib.txt                    # zlib (incluido en juce_core)
+libpng.txt                  # libpng (incluido en juce_graphics)
+libjpeg-IJG-README.txt      # libjpeg de IJG, texto «LEGAL ISSUES» dentro del README (incluido en juce_graphics)
+libFLAC.txt                 # libFLAC (BSD-3; JUCE_USE_FLAC=1 por defecto)
+ogg-vorbis-JUCE-aviso.txt   # aviso de JUCE sobre Ogg Vorbis y la licencia BSD (JUCE_USE_OGGVORBIS=1 por defecto)
+libvorbis.txt               # libvorbis 1.3.7 (BSD-3)
+harfbuzz.txt                # HarfBuzz (Old MIT, incluido en juce_graphics)
+SheenBidi-Apache-2.0.txt    # SheenBidi (Apache-2.0, incluido en juce_graphics)
+svelte.txt                  # runtime de Svelte 5.57.3 dentro de remote-ui/dist (MIT)
+clsx.txt                    # clsx 2.1.1, dependencia de runtime de Svelte (MIT)
+esm-env.txt                 # esm-env 1.2.2, dependencia de runtime de Svelte (MIT)
+vite.txt                    # Vite 8.3.5: el ayudante de precarga de módulos de index-*.js procede de Vite (MIT)
+INDEX.md                    # procedencia (ruta de origen y versión) de cada texto

@@ -1,0 +1,239 @@
+#pragma once
+
+// WS-249 (b): lógica pura (sin JUCE) de las sesiones en la interfaz y de la barra de menús. Decide qué entradas lleva
+// cada menú y cuáles se atenúan (con su motivo en la propia entrada, no en un aviso flotante), qué pasa al pedir
+// Nueva / Abrir / Volver a la versión guardada (bloqueada en SHOW, pregunta por los cambios o se ejecuta), cómo se
+// rotula la sesión (nombre y punto «●» de cambios sin guardar) y los textos de lo que sí se avisa (fallos, sesión
+// recuperada). Probada sin ventanas ni motor.
+
+#include "backlinedsp/ui/rack/AppShellLogic.h"
+#include "backlinedsp/ui/rack/KeyMap.h"
+#include "backlinedsp/ui/rack/RackState.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace backlinedsp::ui
+{
+// ---- Rótulos --------------------------------------------------------------------------------------------------------
+
+/// «Gira otoño» o «Gira otoño ●» (cambios sin guardar). Sin nombre, «Sin título». Pura.
+[[nodiscard]] std::string sessionLabel(const std::string& name, bool dirty);
+
+/// Título de la ventana: «<nombre> ● — BacklineDSP Free» (el punto sólo con cambios sin guardar). Pura.
+[[nodiscard]] std::string sessionWindowTitle(const std::string& name, bool dirty, const std::string& product);
+
+/// ¿La ruta termina en `.backline` o `.wstage` (sin distinguir mayúsculas)? Pura.
+[[nodiscard]] bool isSessionFilePath(const std::string& path);
+
+/// Nombre del archivo sin carpeta ni extensión (UTF-8; acepta `/` y `\`). Pura.
+[[nodiscard]] std::string sessionFileStem(const std::string& path);
+
+/// Ruta que se manda a «Guardar como»: con `/`, y con la extensión `.backline` (se añade si falta; una `.wstage` se
+/// sustituye, porque las de Workstage sólo se importan). Vacía si la ruta lo está. Pura.
+[[nodiscard]] std::string normalizeSessionSavePath(const std::string& path);
+
+// ---- Pedir una acción de sesión
+// ---------------------------------------------------------------------------------------
+
+enum class SessionRequestKind : std::uint8_t
+{
+    New,      ///< Archivo › Nueva sesión
+    Open,     ///< Archivo › Abrir…: elige archivo con el diálogo del sistema
+    OpenPath, ///< Abrir reciente, o un archivo entregado por el sistema (doble clic): `path`
+    Save,     ///< Archivo › Guardar (sin ruta o de sólo lectura pasa a «Guardar como…»)
+    SaveAs,   ///< Archivo › Guardar como…
+    Revert    ///< «Volver a la versión guardada» (sesión recuperada de un autoguardado)
+};
+
+struct SessionRequest
+{
+    SessionRequestKind kind = SessionRequestKind::Save;
+    std::string path; ///< sólo `OpenPath`
+    friend bool operator==(const SessionRequest&, const SessionRequest&) = default;
+};
+
+/// Lo que decide si una acción procede. Lo rellena la interfaz con el estado del motor.
+struct SessionContext
+{
+    bool connected = true; ///< hay enlace y estado
+    bool showMode = false;
+    bool dirty = false;
+    bool hasPath = false;
+    bool readOnly = false;
+    bool recovered = false;
+    std::string name;
+    std::string recoveredOriginal; ///< archivo guardado al que corresponde la sesión recuperada (vacío = ninguno)
+};
+
+[[nodiscard]] SessionContext sessionContextOf(const RackState& state, bool connected);
+
+enum class SessionStep : std::uint8_t
+{
+    Blocked, ///< no procede: `reason` dice por qué
+    Confirm, ///< hay cambios (o es destructiva): se enseña `view` y se espera la elección
+    Run      ///< se ejecuta ya
+};
+
+struct SessionPlan
+{
+    SessionStep step = SessionStep::Run;
+    std::string reason; ///< sólo con `Blocked` (frase completa)
+    CloseView view;     ///< sólo con `Confirm`
+};
+
+/// Nueva y Abrir… con SHOW, o Volver sin recuperación, quedan bloqueadas; Nueva y Abrir reciente con cambios sin
+/// guardar preguntan; «Abrir…» no pregunta (primero se elige el archivo; la pregunta llega con la ruta, como
+/// `OpenPath`); Volver pregunta siempre. Guardar y Guardar como… no se bloquean (SHOW las permite). Pura.
+[[nodiscard]] SessionPlan planSessionRequest(const SessionRequest& request, const SessionContext& context);
+
+/// «¿Guardar los cambios de «X» antes de abrir otra sesión?» con Guardar / No guardar / Cancelar. Pura.
+[[nodiscard]] CloseView describeUnsavedForSession(const SessionContext& context, SessionRequestKind kind);
+
+/// «¿Volver a la versión guardada?» con la acción destructiva y Cancelar (enfocada). Pura.
+[[nodiscard]] CloseView describeRevertConfirm(const SessionContext& context);
+
+/// «¿Reiniciar el motor?»: corta el audio unos segundos. Pura.
+[[nodiscard]] CloseView describeRestartConfirm();
+
+// ---- Textos de lo que sí se avisa (fallos y sucesos que el usuario no provocó)
+// ----------------------------------------
+
+/// «No se pudo abrir «X»: <motivo>.» (el motivo del motor; sin él, uno genérico). Pura.
+[[nodiscard]] std::string textOpenFailed(const std::string& path, const std::string& reason);
+/// «No se pudo guardar «X»: <motivo>.» Pura.
+[[nodiscard]] std::string textSaveFailed(const std::string& name, const std::string& reason);
+/// «No se pudo crear una sesión nueva: <motivo>.» / «No se pudo volver a la versión guardada: <motivo>.» Pura.
+[[nodiscard]] std::string textSessionActionFailed(SessionRequestKind kind, const std::string& reason);
+/// Un archivo que el sistema entregó con el modo SHOW activo. Pura.
+[[nodiscard]] std::string textExternalOpenBlockedByShow(const std::string& path);
+/// Un archivo entregado por el sistema que no es una sesión. Pura.
+[[nodiscard]] std::string textExternalOpenNotSession(const std::string& path);
+
+/// El motor no pudo apartar un autoguardado de la sesión anterior (`session.recoveryKept`, WS-249 a): la copia
+/// recuperada o el de la sesión abandonada con «No guardar». La orden se cumplió y la copia se conserva. Vale para los
+/// dos casos. Aviso persistente, con texto llano (el del motor es técnico). Pura.
+[[nodiscard]] std::string textRecoveryKept();
+
+struct RecoveryNotice
+{
+    std::string text;
+    std::string action; ///< vacío = sin botón
+    bool actionEnabled = true;
+};
+/// El aviso de «se recuperó un autoguardado». `clock` da la hora «HH:MM» de una marca de reloj. Con SHOW el botón sale
+/// atenuado y el texto dice por qué. Sin archivo guardado el botón descarta lo recuperado. Pura.
+[[nodiscard]] RecoveryNotice describeRecovery(const RackState& state, const std::string& clockText);
+
+// ---- Barra de menús
+// --------------------------------------------------------------------------------------------------
+
+enum class MenuCommand : std::uint8_t
+{
+    None,
+    // Archivo
+    NewSession,
+    OpenSession,
+    OpenRecent, ///< `argument` = ruta
+    ClearRecent,
+    SaveSession,
+    SaveSessionAs,
+    RevealSession,
+    OpenSettings,
+    Quit,
+    // Ver
+    ShowRack,
+    ShowChain,
+    ShowCues,
+    ShowChannels,
+    ShowMapping,
+    ShowPlugins,
+    OpenPalette,
+    OpenLoadNotices,
+    // Audio
+    ShowDevice,
+    PanicToggle,
+    EnableShowMode,
+    PairTablet,
+    RestartEngine,
+    // Ayuda
+    HelpMode,
+    SaveDiagnostics,
+    OpenNotices,
+    ShowVersions
+};
+
+struct MenuItem
+{
+    MenuCommand command = MenuCommand::None;
+    std::string label;
+    std::string shortcut; ///< atajo («Ctrl+N») o, si está atenuada, el motivo corto («bloqueado en SHOW»)
+    bool enabled = true;
+    bool checked = false;
+    bool separator = false;
+    std::string argument;           ///< ruta de «Abrir reciente»
+    std::vector<MenuItem> children; ///< submenú (Abrir reciente)
+    friend bool operator==(const MenuItem&, const MenuItem&) = default;
+};
+
+struct MenuSpec
+{
+    std::string title;
+    std::vector<MenuItem> items;
+    friend bool operator==(const MenuSpec&, const MenuSpec&) = default;
+};
+
+/// El reloj que usan las fechas relativas de los recientes (inyectable: los tests fijan «ahora» y la zona horaria).
+struct DateClock
+{
+    std::int64_t nowEpochSeconds = 0; ///< segundos Unix UTC; 0 o menos = sin reloj (no se pinta ninguna fecha)
+    int utcOffsetSeconds = 0;         ///< desfase de la zona horaria local (el día de «hoy» y «ayer» es el local)
+    [[nodiscard]] bool valid() const noexcept
+    {
+        return nowEpochSeconds > 0;
+    }
+};
+
+/// Fecha relativa de una sesión reciente para el menú, a partir de su `usedAt` (ISO 8601 UTC, «2026-11-24T10:00:00Z»):
+/// «hoy», «ayer», «hace N días» (2 a 6) y, desde 7 días, la fecha corta («12 nov»; con el año si no es el actual:
+/// «12 nov 2025»). Los días se cuentan en la zona local del reloj. Vacía si `usedAt` está vacío o no se entiende, o si
+/// el reloj no es válido: no se inventa una fecha. Una fecha futura (reloj desajustado) cuenta como «hoy». Pura.
+[[nodiscard]] std::string recentSessionAgeLabel(const std::string& usedAtIso, const DateClock& clock);
+
+/// Lo que los menús saben además del estado del motor.
+struct MenuExtras
+{
+    DateClock clock; ///< fecha relativa de los recientes (sin reloj válido no se muestra)
+    bool mac = false;
+    bool loadNotices = false;     ///< hay detalles de la carga de la sesión actual
+    bool helpMode = false;        ///< el modo ayuda «?» está activo
+    bool noticesAvailable = true; ///< se encontró THIRD_PARTY_NOTICES.md
+    bool restartBlocked = false;  ///< «Reiniciar el motor» no puede ofrecerse ahora (motor ajeno, SHOW, cambios)
+    std::string restartBlockedShortReason; ///< motivo corto si lo está (SHOW lo pone el propio menú)
+    /// WS-249 (b), ronda 3: el flujo de sesiones está ocupado (un diálogo del sistema abierto, un guardado en curso o
+    /// la pregunta «¿Guardar los cambios?» en pantalla). Nueva, Abrir…, Abrir reciente, Guardar y Guardar como… no
+    /// pueden ejecutarse ahora (el flujo ignora la orden): salen atenuadas, como con SHOW, con `sessionBusyReason` a la
+    /// derecha.
+    bool sessionBusy = false;
+    std::string sessionBusyReason;
+    /// Hay un diálogo del sistema abierto: «Informe de diagnóstico…» (que abre otro) sale atenuada.
+    bool dialogOpen = false;
+};
+
+/// Contenido de la barra: Archivo, Ver, Audio, Ayuda (revisión de diseño WS-249 v2, M1). Cada entrada que ya existía
+/// hace lo mismo que su control actual. Una entrada que hoy no se puede usar sale atenuada con el motivo a la
+/// derecha. Pura.
+[[nodiscard]] std::vector<MenuSpec> buildMenus(const RackState& state, bool connected, const KeyMap& keys,
+                                               const MenuExtras& extras);
+
+/// Atajo para mostrar en un menú y en la paleta, en español: «Ctrl+Mayús+S», «Ctrl+Espacio», «Supr» (en macOS
+/// «Cmd+Mayús+S»). Sólo para mostrar: lo que se guarda en la sesión sigue siendo `formatKeyChord`. Pura.
+[[nodiscard]] std::string menuShortcutLabel(const KeyChord& chord, bool mac);
+
+/// Letra con la que Alt abre cada menú (A = Archivo, V = Ver, D = Audio, Y = Ayuda); 0 si no es ninguna. Pura.
+[[nodiscard]] int menuIndexForMnemonic(char upperCaseLetter) noexcept;
+
+/// Motivo corto de una entrada bloqueada por el modo SHOW (el mismo en todas).
+[[nodiscard]] const char* menuShowReason() noexcept;
+} // namespace backlinedsp::ui

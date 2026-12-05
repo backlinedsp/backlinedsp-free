@@ -1,0 +1,38 @@
+BacklineDSP Free para macOS - copia SIN FIRMAR por Apple
+
+Esta copia la compiló GitHub Actions a partir del código del repositorio. Apple no la ha notarizado (todavía no hay
+cuenta de desarrollador), así que la PRIMERA vez macOS no la abre con un doble clic y muestra un aviso. No significa que
+esté dañada: hay que autorizarla una sola vez, a mano. Después se abre como cualquier otra aplicación.
+
+CÓMO ABRIRLA (macOS 15 o posterior)
+
+1. Arrastra «BacklineDSP Free» a la carpeta Aplicaciones (el acceso directo está en esta misma ventana).
+2. Ábrela con doble clic desde Aplicaciones. macOS muestra un aviso que dice que Apple no pudo verificar que la
+   aplicación no contenga software malicioso. Pulsa «Listo». (No pulses «Mover al basurero».)
+3. Abre Ajustes del Sistema -> Privacidad y seguridad. Baja hasta el apartado «Seguridad»: verás un mensaje sobre
+   «BacklineDSP Free» con el botón «Abrir igualmente». Púlsalo.
+4. macOS pide tu contraseña o Touch ID para confirmar. Confírmalo y la aplicación se abre.
+
+El botón «Abrir igualmente» sólo aparece durante un rato después del intento del paso 2. Si no lo ves, repite el paso 2.
+
+ALTERNATIVA CON TERMINAL
+
+Si prefieres no usar Ajustes del Sistema, abre Terminal y quita la marca de cuarentena de la copia que arrastraste a
+Aplicaciones (cambia la ruta si la dejaste en otro sitio):
+
+    xattr -dr com.apple.quarantine "/Applications/BacklineDSP Free.app"
+
+Después ábrela con doble clic.
+
+REQUISITOS
+
+macOS 13.3 o posterior (Apple Silicon o Intel).
+
+PERMISOS
+
+La primera vez macOS pedirá permiso para usar el micrófono: hace falta para recibir audio de la interfaz.
+
+ESTADO
+
+Es una versión de prueba. Si algo falla, anota qué hiciste y qué viste, y la versión de macOS y del equipo (Apple
+Silicon o Intel).

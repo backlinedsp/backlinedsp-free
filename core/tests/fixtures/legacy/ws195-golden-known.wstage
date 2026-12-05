@@ -1,0 +1,393 @@
+{
+  "format": "workstage.session",
+  "schemaVersion": 1,
+  "id": "9c2d7a54-31b0-4f6e-8a15-5d0e7b21c3f4",
+  "name": "WS-195 golden de lo conocido",
+  "savedWith": {
+    "app": "Workstage Free",
+    "version": "0.10.0-beta.20",
+    "os": "windows"
+  },
+  "audio": {
+    "sampleRate": 48000,
+    "bufferSize": 128,
+    "deviceHint": {
+      "type": "Windows Audio",
+      "name": "Test",
+      "input": "Test In",
+      "output": "Test Out"
+    }
+  },
+  "channels": [
+    {
+      "id": "ch1",
+      "name": "Voz",
+      "color": "#E0A030",
+      "in": [
+        1
+      ],
+      "out": [
+        1,
+        2
+      ],
+      "gainDb": -1.5,
+      "mute": false,
+      "inputGainDb": -3.5,
+      "chain": [
+        "pl1",
+        "pl2"
+      ]
+    },
+    {
+      "id": "ch2",
+      "name": "Guitarra",
+      "color": "#30A0E0",
+      "in": [
+        2
+      ],
+      "out": [
+        1,
+        2
+      ],
+      "outBus": "ch5",
+      "gainDb": 0.0,
+      "mute": false,
+      "chain": [
+        "pl3",
+        "pl4"
+      ],
+      "sends": [
+        {
+          "id": "nd7",
+          "to": "ch4",
+          "from": "pl3",
+          "pre": false,
+          "gainDb": -12.0,
+          "mute": false
+        },
+        {
+          "id": "nd8",
+          "to": "pl9:sidechain",
+          "pre": true,
+          "gainDb": 0.0,
+          "mute": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "nd5",
+          "kind": "sum"
+        },
+        {
+          "id": "nd6",
+          "kind": "send"
+        }
+      ],
+      "routing": [
+        {
+          "from": "in",
+          "to": "pl3"
+        },
+        {
+          "from": "in",
+          "to": "pl4"
+        },
+        {
+          "from": "pl3",
+          "to": "nd5"
+        },
+        {
+          "from": "pl4",
+          "to": "nd5"
+        },
+        {
+          "from": "nd5",
+          "to": "pre"
+        },
+        {
+          "from": "ch1.in",
+          "to": "pl4",
+          "port": "sidechain"
+        }
+      ]
+    },
+    {
+      "id": "ch4",
+      "name": "Bus FX",
+      "color": "#A060E0",
+      "kind": "bus",
+      "busWidth": 2,
+      "out": [
+        5,
+        6
+      ],
+      "gainDb": 0.0,
+      "mute": false,
+      "chain": []
+    },
+    {
+      "id": "ch5",
+      "name": "Grupo guitarras",
+      "color": "#60C060",
+      "kind": "bus",
+      "busWidth": 1,
+      "busRole": "group",
+      "out": [
+        3
+      ],
+      "gainDb": -2.0,
+      "mute": true,
+      "chain": []
+    }
+  ],
+  "plugins": [
+    {
+      "id": "pl1",
+      "label": "EQ voz",
+      "bypass": false,
+      "ref": {
+        "format": "CLAP",
+        "uid": "com.fabfilter.pro-q.4",
+        "name": "Pro-Q 4",
+        "vendor": "FabFilter",
+        "version": "4.0.0",
+        "path": "$CLAP/FabFilter Pro-Q 4.clap"
+      },
+      "state": {
+        "codec": "clap.state",
+        "sha256": "e13ce6119a9a04c39e5bdc60e5cd3a889dd08832630b2bf415848b7d98d023b1",
+        "base64": "V1MtMTk1IGNsYXAuc3RhdGUgUHJvLVEgKGlsdXN0cmF0aXZvKQ=="
+      },
+      "params": [
+        {
+          "id": "1",
+          "name": "Band 1 Frequency",
+          "value": 0.4213,
+          "text": "180 Hz"
+        },
+        {
+          "id": "2",
+          "name": "Band 1 Gain",
+          "value": 0.4667,
+          "text": "-2.0 dB"
+        }
+      ]
+    },
+    {
+      "id": "pl2",
+      "label": "Dinamica voz",
+      "bypass": true,
+      "ref": {
+        "format": "VST3",
+        "uid": "0F1E2D3C4B5A69788796A5B4C3D2E1F0",
+        "name": "TDR Nova",
+        "vendor": "Tokyo Dawn Labs",
+        "version": "2.0.0",
+        "path": "$VST3/TDR Nova.vst3"
+      },
+      "state": {
+        "codec": "juce.vst3",
+        "sha256": "c3e4322d23be21cb84b1e3b1da0ecd4b389efe98c24a133a512b85cf132d242f",
+        "base64": "V1MtMTk1IGp1Y2UudnN0MyBOb3ZhIChpbHVzdHJhdGl2byk="
+      },
+      "params": [
+        {
+          "id": "1001",
+          "name": "Band 1 Threshold",
+          "value": 0.62,
+          "text": "-18.0 dB"
+        },
+        {
+          "id": "1002",
+          "name": "Output Gain",
+          "value": 0.5,
+          "text": "0.0 dB"
+        }
+      ]
+    },
+    {
+      "id": "pl3",
+      "label": "EQ",
+      "bypass": false,
+      "ref": {
+        "format": "CLAP",
+        "uid": "eq",
+        "name": "EQ",
+        "vendor": "T",
+        "version": "1",
+        "path": ""
+      },
+      "params": []
+    },
+    {
+      "id": "pl4",
+      "label": "Comp",
+      "bypass": true,
+      "ref": {
+        "format": "CLAP",
+        "uid": "comp",
+        "name": "Comp",
+        "vendor": "T",
+        "version": "1",
+        "path": ""
+      },
+      "sidechainChannels": 2,
+      "params": []
+    },
+    {
+      "id": "pl9",
+      "label": "Gate",
+      "bypass": false,
+      "ref": {
+        "format": "CLAP",
+        "uid": "gate",
+        "name": "Gate",
+        "vendor": "T",
+        "version": "1",
+        "path": ""
+      },
+      "sidechainChannels": 2,
+      "params": []
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "sn1",
+      "name": "Cancion 1",
+      "scope": "all",
+      "color": "#E0A030",
+      "keyTrigger": "F1",
+      "trigger": {
+        "midi": {
+          "type": "programChange",
+          "channel": 1,
+          "program": 0
+        }
+      },
+      "channels": {
+        "ch1": {
+          "gainDb": 1.5,
+          "mute": false
+        },
+        "ch2": {
+          "gainDb": 0.0,
+          "mute": false
+        }
+      },
+      "plugins": {
+        "pl1": {
+          "bypass": false,
+          "params": {
+            "1": 0.4213,
+            "2": 0.4667
+          }
+        },
+        "pl2": {
+          "bypass": true,
+          "params": {
+            "1001": 0.62,
+            "1002": 0.5
+          }
+        },
+        "pl3": {
+          "bypass": false,
+          "params": {}
+        }
+      },
+      "sends": {
+        "nd7": {
+          "gainDb": -6.0,
+          "mute": false
+        },
+        "nd8": {
+          "gainDb": 0.0,
+          "mute": true
+        }
+      }
+    },
+    {
+      "id": "sn2",
+      "name": "Cancion 2",
+      "scope": "all",
+      "channels": {},
+      "plugins": {}
+    }
+  ],
+  "activeSnapshot": "sn1",
+  "control": {
+    "midiDevice": "Controlador de prueba",
+    "bindings": [
+      {
+        "id": "bd1",
+        "label": "Cue 2",
+        "source": "pc:1:5",
+        "action": {
+          "kind": "recallSnapshot",
+          "snapshot": "sn2"
+        }
+      },
+      {
+        "id": "bd2",
+        "label": "Siguiente",
+        "source": "note:10:36",
+        "action": {
+          "kind": "stepSnapshot",
+          "step": 1
+        }
+      },
+      {
+        "id": "bd3",
+        "label": "Filtro",
+        "source": "cc:*:7",
+        "action": {
+          "kind": "setParam",
+          "node": "pl3",
+          "param": "1",
+          "min": 0.25,
+          "max": 0.75,
+          "inverted": true
+        }
+      },
+      {
+        "id": "bd4",
+        "label": "Bypass comp",
+        "source": "note:1:40",
+        "action": {
+          "kind": "setBypass",
+          "node": "pl4"
+        }
+      },
+      {
+        "id": "bd5",
+        "label": "Mute voz",
+        "source": "pc:1:6:b129",
+        "action": {
+          "kind": "setMute",
+          "channel": "ch1"
+        }
+      },
+      {
+        "id": "bd6",
+        "label": "Panico",
+        "source": "cc:16:99",
+        "action": {
+          "kind": "panic"
+        }
+      }
+    ],
+    "osc": {
+      "enabled": true,
+      "inPort": 9100,
+      "outHost": "127.0.0.1",
+      "outPort": 9101
+    },
+    "nextBindingId": 7
+  },
+  "latencyBudgetMs": 12.5,
+  "nextId": {
+    "ch": 6,
+    "pl": 10,
+    "sn": 3,
+    "nd": 9
+  }
+}

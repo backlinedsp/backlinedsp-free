@@ -1,0 +1,103 @@
+{
+  "format": "backlinedsp.session",
+  "schemaVersion": 1,
+  "id": "b3f7c2d1-5e4a-4c8b-9a10-2d6e8f0a7b13",
+  "name": "WS-195 b del futuro",
+  "savedWith": {
+    "app": "Workstage Pro",
+    "version": "1.2.0",
+    "os": "windows"
+  },
+  "audio": {
+    "sampleRate": 48000,
+    "bufferSize": 128,
+    "deviceHint": {
+      "type": "Windows Audio",
+      "name": "Test",
+      "input": "Test In",
+      "output": "Test Out",
+      "channelMap": [
+        1,
+        2
+      ],
+      "exclusive": true
+    },
+    "monitorMix": {
+      "enabled": true,
+      "levelDb": -6.0
+    },
+    "clock": "word"
+  },
+  "channels": [
+    {
+      "id": "ch1",
+      "name": "Voz",
+      "color": "#E0A030",
+      "in": [
+        1
+      ],
+      "out": [
+        1,
+        2
+      ],
+      "gainDb": 0.0,
+      "mute": false,
+      "chain": [
+        "pl1"
+      ],
+      "outBus": "vc2"
+    },
+    {
+      "id": "ch2",
+      "name": "VCA voces",
+      "color": "#30A0E0",
+      "out": [],
+      "gainDb": -3.0,
+      "mute": false,
+      "chain": [],
+      "kind": "vca"
+    },
+    {
+      "id": "ch3",
+      "name": "Monitor",
+      "color": "#A060E0",
+      "kind": "bus",
+      "busWidth": 2,
+      "out": [
+        3,
+        4
+      ],
+      "gainDb": 0.0,
+      "mute": false,
+      "chain": [],
+      "busRole": "monitor"
+    }
+  ],
+  "plugins": [
+    {
+      "id": "pl1",
+      "label": "EQ",
+      "bypass": false,
+      "ref": {
+        "format": "CLAP",
+        "uid": "eq",
+        "name": "EQ",
+        "vendor": "T",
+        "version": "1",
+        "path": "",
+        "signature": "sha:ab12",
+        "formatVersion": {
+          "major": 2
+        }
+      },
+      "params": []
+    }
+  ],
+  "snapshots": [],
+  "nextId": {
+    "ch": 4,
+    "pl": 2,
+    "sn": 1,
+    "vc": 3
+  }
+}

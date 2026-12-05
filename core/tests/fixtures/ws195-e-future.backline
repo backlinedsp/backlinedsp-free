@@ -1,0 +1,253 @@
+{
+  "format": "backlinedsp.session",
+  "schemaVersion": 1,
+  "id": "6f1b7d6e-2c1a-4a43-9d4b-0a7f5f3b9a10",
+  "name": "WS-195 e del futuro",
+  "savedWith": {
+    "app": "Workstage Pro",
+    "version": "1.2.0",
+    "os": "windows"
+  },
+  "audio": {
+    "sampleRate": 48000,
+    "bufferSize": 64,
+    "deviceHint": {
+      "type": "ASIO",
+      "name": "Test"
+    }
+  },
+  "channels": [
+    {
+      "id": "ch1",
+      "name": "Voz",
+      "color": "#E0A030",
+      "in": [
+        1
+      ],
+      "out": [
+        1,
+        2
+      ],
+      "gainDb": 0.0,
+      "mute": false,
+      "chain": [],
+      "sends": [
+        {
+          "id": "nd12",
+          "to": "out:4",
+          "pre": false,
+          "gainDb": -2.0,
+          "mute": false,
+          "stereo": true
+        }
+      ]
+    },
+    {
+      "id": "ch2",
+      "name": "Guitarra",
+      "color": "#30A0E0",
+      "in": [
+        2
+      ],
+      "out": [
+        1,
+        2
+      ],
+      "gainDb": 0.0,
+      "mute": false,
+      "chain": [
+        "pl3",
+        "pl4"
+      ],
+      "sends": [
+        {
+          "id": "nd7",
+          "to": "ch4",
+          "pre": false,
+          "gainDb": -12.0,
+          "mute": false,
+          "from": "nd10"
+        },
+        {
+          "id": "nd8",
+          "to": "pl9:sidechain",
+          "pre": false,
+          "gainDb": 0.0,
+          "mute": false
+        },
+        {
+          "id": "nd11",
+          "to": "out:3",
+          "pre": false,
+          "gainDb": -3.0,
+          "mute": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "nd5",
+          "kind": "sum"
+        },
+        {
+          "id": "nd10",
+          "kind": "split",
+          "ways": 2
+        }
+      ],
+      "routing": [
+        {
+          "from": "in",
+          "to": "pl3"
+        },
+        {
+          "from": "in",
+          "to": "pl4"
+        },
+        {
+          "from": "pl3",
+          "to": "nd5"
+        },
+        {
+          "from": "pl4",
+          "to": "nd5"
+        },
+        {
+          "from": "nd5",
+          "to": "pre"
+        },
+        {
+          "from": "ch1.in",
+          "to": "pl4",
+          "port": "sidechain"
+        },
+        {
+          "from": "pl3",
+          "to": "nd10"
+        },
+        {
+          "from": "nd10",
+          "to": "nd5"
+        },
+        {
+          "from": "pl4",
+          "to": "pl3",
+          "port": "aux"
+        }
+      ]
+    },
+    {
+      "id": "ch4",
+      "name": "Bus FX",
+      "color": "#A060E0",
+      "kind": "bus",
+      "busWidth": 2,
+      "out": [
+        5,
+        6
+      ],
+      "gainDb": 0.0,
+      "mute": false,
+      "chain": []
+    }
+  ],
+  "plugins": [
+    {
+      "id": "pl3",
+      "label": "EQ",
+      "bypass": false,
+      "ref": {
+        "format": "CLAP",
+        "uid": "eq",
+        "name": "EQ",
+        "vendor": "T",
+        "version": "1",
+        "path": ""
+      },
+      "params": []
+    },
+    {
+      "id": "pl4",
+      "label": "Comp",
+      "bypass": false,
+      "ref": {
+        "format": "CLAP",
+        "uid": "comp",
+        "name": "Comp",
+        "vendor": "T",
+        "version": "1",
+        "path": ""
+      },
+      "sidechainChannels": 2,
+      "params": []
+    },
+    {
+      "id": "pl9",
+      "label": "Gate",
+      "bypass": false,
+      "ref": {
+        "format": "CLAP",
+        "uid": "gate",
+        "name": "Gate",
+        "vendor": "T",
+        "version": "1",
+        "path": ""
+      },
+      "sidechainChannels": 2,
+      "params": []
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "sn1",
+      "name": "Cancion 1",
+      "scope": "all",
+      "color": "#E0A030",
+      "keyTrigger": "F1",
+      "channels": {
+        "ch2": {
+          "gainDb": 0.0,
+          "mute": false
+        }
+      },
+      "plugins": {},
+      "sends": {
+        "nd7": {
+          "gainDb": -6.0,
+          "mute": false
+        },
+        "nd8": {
+          "gainDb": 0.0,
+          "mute": true
+        },
+        "nd11": {
+          "gainDb": -9.0,
+          "mute": false
+        }
+      }
+    },
+    {
+      "id": "sn2",
+      "name": "Cancion 2",
+      "scope": "all",
+      "channels": {},
+      "plugins": {},
+      "sends": {
+        "nd12": {
+          "gainDb": -1.0,
+          "mute": false
+        },
+        "nd11": {
+          "gainDb": -12.0,
+          "mute": true
+        }
+      }
+    }
+  ],
+  "activeSnapshot": "sn1",
+  "nextId": {
+    "ch": 5,
+    "pl": 10,
+    "sn": 3,
+    "nd": 13
+  }
+}

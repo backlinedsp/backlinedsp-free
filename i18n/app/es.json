@@ -1,0 +1,9 @@
+{
+  "app.chain.receives.title_one": "RECIBE DE · {count} canal",
+  "app.chain.receives.title_other": "RECIBE DE · {count} canales",
+  "app.chain.toPa": "Hasta la PA {latency}",
+  "app.chain.toPa.noData": "Hasta la PA: sin dato del motor",
+  "app.default.channel": "Canal {n}",
+  "app.rack.channel.remove": "Quitar canal",
+  "app.rack.channel.remove.short": "Quitar"
+}

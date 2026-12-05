@@ -1,0 +1,202 @@
+{
+  "format": "backlinedsp.session",
+  "schemaVersion": 1,
+  "id": "3253b3eb-8300-4ab1-8bbc-6f3c512f5e49",
+  "name": "Bar La Ruta - viernes",
+  "savedWith": {
+    "app": "Workstage Free",
+    "version": "0.10.0-beta.10",
+    "os": "windows"
+  },
+  "audio": {
+    "sampleRate": 48000,
+    "bufferSize": 64,
+    "deviceHint": {
+      "type": "Windows Audio (Exclusive Mode)",
+      "name": "Universal Audio Volt"
+    }
+  },
+  "channels": [
+    {
+      "id": "ch1",
+      "name": "Voz principal",
+      "color": "#E0A030",
+      "in": [
+        1
+      ],
+      "out": [
+        1
+      ],
+      "gainDb": 0.0,
+      "mute": false,
+      "chain": [
+        "pl1",
+        "pl2"
+      ]
+    },
+    {
+      "id": "ch2",
+      "name": "Voz 2",
+      "color": "#30A0E0",
+      "in": [
+        2
+      ],
+      "out": [
+        2
+      ],
+      "gainDb": 0.0,
+      "mute": false,
+      "chain": []
+    },
+    {
+      "id": "ch3",
+      "name": "Bajo DI",
+      "color": "#60C060",
+      "in": [
+        3
+      ],
+      "out": [
+        3
+      ],
+      "gainDb": -3.0,
+      "mute": false,
+      "chain": []
+    },
+    {
+      "id": "ch4",
+      "name": "Bus FX",
+      "color": "#A060E0",
+      "in": [
+        5,
+        6
+      ],
+      "out": [
+        5,
+        6
+      ],
+      "gainDb": 0.0,
+      "mute": true,
+      "chain": []
+    }
+  ],
+  "plugins": [
+    {
+      "id": "pl1",
+      "label": "EQ voz",
+      "bypass": false,
+      "ref": {
+        "format": "CLAP",
+        "uid": "com.fabfilter.pro-q.4",
+        "name": "Pro-Q 4",
+        "vendor": "FabFilter",
+        "version": "4.0.0",
+        "path": "$CLAP/FabFilter Pro-Q 4.clap"
+      },
+      "state": {
+        "codec": "clap.state",
+        "sha256": "bf79af2ae2e6d51c1ff2709aa9b957d9b9beee85d229d6c31ddcc8015eb51580",
+        "base64": "V1MtRVhBTVBMRSBjbGFwLnN0YXRlIEZhYkZpbHRlciBQcm8tUSA0IChpbHVzdHJhdGl2byk="
+      },
+      "params": [
+        {
+          "id": "1",
+          "name": "Band 1 Frequency",
+          "value": 0.4213,
+          "text": "180 Hz"
+        },
+        {
+          "id": "2",
+          "name": "Band 1 Gain",
+          "value": 0.4667,
+          "text": "-2.0 dB"
+        }
+      ]
+    },
+    {
+      "id": "pl2",
+      "label": "Dinámica voz",
+      "bypass": false,
+      "ref": {
+        "format": "VST3",
+        "uid": "0F1E2D3C4B5A69788796A5B4C3D2E1F0",
+        "name": "TDR Nova",
+        "vendor": "Tokyo Dawn Labs",
+        "version": "2.0.0",
+        "path": "$VST3/TDR Nova.vst3"
+      },
+      "state": {
+        "codec": "juce.vst3",
+        "sha256": "ba97e485e45eb8d2c995d7c690e05dd28b6534482bd90f634243b1d4bab0f7b0",
+        "base64": "V1MtRVhBTVBMRSBqdWNlLnZzdDMgVERSIE5vdmEgKGlsdXN0cmF0aXZvKQ=="
+      },
+      "params": [
+        {
+          "id": "1001",
+          "name": "Band 1 Threshold",
+          "value": 0.62,
+          "text": "-18.0 dB"
+        },
+        {
+          "id": "1002",
+          "name": "Output Gain",
+          "value": 0.5,
+          "text": "0.0 dB"
+        }
+      ]
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "sn1",
+      "name": "Canción 1 - balada",
+      "scope": "all",
+      "trigger": {
+        "midi": {
+          "type": "programChange",
+          "channel": 1,
+          "program": 0
+        }
+      },
+      "channels": {
+        "ch1": {
+          "gainDb": 1.5,
+          "mute": false
+        },
+        "ch2": {
+          "gainDb": 0.0,
+          "mute": false
+        },
+        "ch3": {
+          "gainDb": -3.0,
+          "mute": false
+        },
+        "ch4": {
+          "gainDb": 0.0,
+          "mute": true
+        }
+      },
+      "plugins": {
+        "pl1": {
+          "bypass": false,
+          "params": {
+            "1": 0.4213,
+            "2": 0.4667
+          }
+        },
+        "pl2": {
+          "bypass": true,
+          "params": {
+            "1001": 0.62,
+            "1002": 0.5
+          }
+        }
+      }
+    }
+  ],
+  "activeSnapshot": "sn1",
+  "nextId": {
+    "ch": 5,
+    "pl": 3,
+    "sn": 2
+  }
+}

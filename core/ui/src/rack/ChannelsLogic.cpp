@@ -1,0 +1,804 @@
+#include "backlinedsp/ui/rack/ChannelsLogic.h"
+
+#include "backlinedsp/ui/rack/RackLogic.h"
+
+#include "backlinedsp/ui/DesignText.h"
+#include "backlinedsp/ui/MeterScale.h"
+#include "backlinedsp/ui/rack/IoLogic.h"
+#include "backlinedsp/ui/rack/ShowModePolicy.h"
+#include "backlinedsp/ui/rack/StripLogic.h" // WS-196: canales físicos que el dispositivo no tiene
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace backlinedsp::ui
+{
+namespace
+{
+const ChannelView* findView(const RackState& state, ChannelId id) noexcept
+{
+    for (const auto& c : state.channels)
+        if (c.id == id)
+            return &c;
+    return nullptr;
+}
+
+int indexOf(const RackState& state, ChannelId id) noexcept
+{
+    for (std::size_t i = 0; i < state.channels.size(); ++i)
+        if (state.channels[i].id == id)
+            return static_cast<int>(i);
+    return -1;
+}
+
+bool isSpace(char c) noexcept
+{
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+}
+
+int hexValue(char c) noexcept
+{
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F')
+        return c - 'A' + 10;
+    return -1;
+}
+
+} // namespace
+
+std::string channelsTabLabel(ChannelsTab tab)
+{
+    return tab == ChannelsTab::Channels ? "Canales" : "Dispositivo";
+}
+
+// ---- Qué se puede editar -------------------------------------------------------------------------------------------
+
+ChannelsRights channelsRights(bool showMode) noexcept
+{
+    const ShowModePolicy policy(showMode);
+    ChannelsRights r;
+    r.name = true;   // `channel.set` con `name`: el motor no lo bloquea con SHOW
+    r.colour = true; // ídem con `color`
+    r.trim = policy.isAllowed(RackCommand::SetTrim);
+    r.muteSolo = policy.isAllowed(RackCommand::SetMute) && policy.isAllowed(RackCommand::SetSolo);
+    r.patch = policy.isAllowed(RackCommand::SetPatch);
+    r.device = policy.isAllowed(RackCommand::ChangeDevice) && policy.isAllowed(RackCommand::ChangeSampleRate) &&
+               policy.isAllowed(RackCommand::ChangeBufferSize);
+    r.structure = policy.isAllowed(RackCommand::AddChannel) && policy.isAllowed(RackCommand::RemoveChannel) &&
+                  policy.isAllowed(RackCommand::MoveChannel) && policy.isAllowed(RackCommand::AddBus);
+    return r;
+}
+
+std::string channelsShowText(bool showMode)
+{
+    if (!showMode)
+        return {};
+    return "SHOW activo: el patch, el dispositivo y la estructura (añadir, quitar y mover canales) están bloqueados. "
+           "El nombre, el color, el fader, el mute y el solo siguen disponibles.";
+}
+
+// ---- Lista ---------------------------------------------------------------------------------------------------------
+
+std::string portsText(const std::vector<int>& ports)
+{
+    std::vector<int> sorted = ports;
+    std::sort(sorted.begin(), sorted.end());
+    sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
+    std::string out;
+    for (std::size_t i = 0; i < sorted.size();)
+    {
+        std::size_t j = i;
+        while (j + 1 < sorted.size() && sorted[j + 1] == sorted[j] + 1)
+            ++j;
+        if (!out.empty())
+            out += ", ";
+        out += std::to_string(sorted[i]);
+        if (j > i)
+            out += "-" + std::to_string(sorted[j]);
+        i = j + 1;
+    }
+    return out;
+}
+
+std::string patchSummaryText(const ChannelView& channel)
+{
+    return patchSummaryText(channel, -1, -1);
+}
+
+std::string patchSummaryText(const ChannelView& channel, int inputsAvailable, int outputsAvailable)
+{
+    // WS-196: «Ent 3 (no disponible)», «Sal 1, 3 (3 no disponible)» si el dispositivo no tiene esos canales físicos.
+    const auto side = [](std::string text, const std::vector<int>& ports, int available)
+    {
+        if (const auto missing = unavailableText(ports, available); !missing.empty())
+            text += " (" + missing + ")";
+        return text;
+    };
+    const auto outText = portsText(channel.out);
+    const auto out =
+        outText.empty() ? std::string("sin salida") : side("Sal " + outText, channel.out, outputsAvailable);
+    if (channel.bus)
+        return "Bus · " + out;
+    const auto inText = portsText(channel.in);
+    return (inText.empty() ? std::string("sin entrada") : side("Ent " + inText, channel.in, inputsAvailable)) + " · " +
+           out;
+}
+
+std::vector<ChannelsRow> channelsRows(const RackState& state)
+{
+    std::vector<ChannelsRow> rows;
+    int number = 0;
+    const int inputs = devicePortCount(state, true);   // WS-196
+    const int outputs = devicePortCount(state, false); // WS-196
+    for (const auto& c : state.channels)
+    {
+        ChannelsRow r;
+        r.id = c.id;
+        r.number = ++number;
+        r.name = c.name;
+        r.colourArgb = c.colourArgb;
+        r.bus = c.bus;
+        r.mute = c.mute;
+        r.solo = c.solo;
+        r.active = c.active;
+        r.patchText = patchSummaryText(c, inputs, outputs);
+        if (c.bus) // WS-166 (a): «Grupo · Sal 1-2» o «Bus de efecto · Sal 5-6»
+            r.patchText = (c.busRole == BusRole::Group ? "Grupo" : "Bus de efecto") + r.patchText.substr(3);
+        if (c.outBus.isValid()) // WS-166 (a): sale por un grupo: «Ent 1 · → 6 Batería» o «… · Sal 1-2 + 6 Batería»
+        {
+            const auto group = rackChannelLabel(state, c.outBus);
+            const std::string none = "sin salida";
+            if (c.out.empty() && r.patchText.size() >= none.size() &&
+                r.patchText.compare(r.patchText.size() - none.size(), none.size(), none) == 0)
+                r.patchText.replace(r.patchText.size() - none.size(), none.size(), "\xE2\x86\x92 " + group);
+            else
+                r.patchText += " + " + group;
+        }
+        r.accessible = std::string(c.bus ? "Bus " : "Canal ") + std::to_string(r.number) + ", " + c.name + ", " +
+                       r.patchText + (c.mute ? ", mute" : "") + (c.solo ? ", solo" : "") +
+                       (c.active ? "" : ", fuera del límite de la edición");
+        rows.push_back(std::move(r));
+    }
+    return rows;
+}
+
+std::string channelsCountText(const RackState& state)
+{
+    const int n = static_cast<int>(state.channels.size());
+    if (isUnlimited(state.limits.channels))
+        return std::to_string(n) + (n == 1 ? " canal" : " canales");
+    return std::to_string(n) + " de " + std::to_string(state.limits.channels) + " canales" +
+           (state.isFreeEdition ? " (Free)" : "");
+}
+
+ChannelId resolveSelection(const RackState& state, ChannelId current, int previousIndex)
+{
+    if (state.channels.empty())
+        return {};
+    if (current.isValid() && findView(state, current) != nullptr)
+        return current;
+    const int last = static_cast<int>(state.channels.size()) - 1;
+    const int at = std::clamp(previousIndex, 0, last);
+    return state.channels[static_cast<std::size_t>(at)].id;
+}
+
+// ---- Nombre --------------------------------------------------------------------------------------------------------
+
+std::string normalizeChannelName(const std::string& raw)
+{
+    std::size_t b = 0;
+    std::size_t e = raw.size();
+    while (b < e && isSpace(raw[b]))
+        ++b;
+    while (e > b && isSpace(raw[e - 1]))
+        --e;
+    return raw.substr(b, e - b);
+}
+
+int channelNameLength(const std::string& text)
+{
+    int n = 0;
+    for (const unsigned char c : text)
+        if ((c & 0xC0) != 0x80)
+            ++n;
+    return n;
+}
+
+std::string channelNameProblem(const std::string& raw)
+{
+    const auto name = normalizeChannelName(raw);
+    if (name.empty())
+        return "Escribe un nombre.";
+    if (channelNameLength(name) > kChannelNameMaxChars)
+        return "El nombre admite como máximo " + std::to_string(kChannelNameMaxChars) + " caracteres.";
+    for (const unsigned char c : name)
+        if (c < 0x20 || c == 0x7F)
+            return "El nombre no puede llevar saltos de línea ni caracteres de control.";
+    return {};
+}
+
+// ---- Color ---------------------------------------------------------------------------------------------------------
+
+std::array<std::uint32_t, 12> channelPalette(ThemeMode mode)
+{
+    return channelColoursFor(mode);
+}
+
+ColourChoice classifyColour(std::uint32_t argb, ThemeMode mode) noexcept
+{
+    ColourChoice c;
+    if (argb == 0)
+    {
+        c.none = true;
+        return c;
+    }
+    const auto palette = channelColoursFor(mode);
+    const auto rgb = argb & 0x00FFFFFFu;
+    for (std::size_t i = 0; i < palette.size(); ++i)
+        if ((palette[i] & 0x00FFFFFFu) == rgb)
+        {
+            c.paletteIndex = static_cast<int>(i);
+            return c;
+        }
+    c.custom = true;
+    return c;
+}
+
+std::string colourHex(std::uint32_t argb)
+{
+    if (argb == 0)
+        return {};
+    char buffer[16];
+    std::snprintf(buffer, sizeof buffer, "#%06X", static_cast<unsigned>(argb & 0x00FFFFFFu));
+    return buffer;
+}
+
+std::optional<std::uint32_t> parseColourText(const std::string& text)
+{
+    auto t = normalizeChannelName(text);
+    if (!t.empty() && t[0] == '#')
+        t.erase(0, 1);
+    if (t.size() != 6 && t.size() != 3)
+        return std::nullopt;
+    std::uint32_t v = 0;
+    for (const char c : t)
+    {
+        const int d = hexValue(c);
+        if (d < 0)
+            return std::nullopt;
+        v = (v << 4) | static_cast<std::uint32_t>(d);
+    }
+    if (t.size() == 3) // #abc -> #aabbcc
+    {
+        const auto r = (v >> 8) & 0xFu;
+        const auto g = (v >> 4) & 0xFu;
+        const auto b = v & 0xFu;
+        v = (r << 20) | (r << 16) | (g << 12) | (g << 8) | (b << 4) | b;
+    }
+    return 0xFF000000u | v;
+}
+
+// ---- Trim ----------------------------------------------------------------------------------------------------------
+
+std::string trimText(float db)
+{
+    return formatDbUnitText(static_cast<double>(db)); // WS-140: formateador único (DesignText.h)
+}
+
+float steppedTrim(float current, int steps) noexcept
+{
+    const float snapped = std::round(current / kTrimStepDb) * kTrimStepDb;
+    const float next = snapped + static_cast<float>(steps) * kTrimStepDb;
+    return std::clamp(next, kMinDb, kMaxDb);
+}
+
+// ---- Patch ---------------------------------------------------------------------------------------------------------
+
+std::vector<PortChoice> portChoices(const RackState& state, const ChannelView& channel, bool input)
+{
+    std::vector<PortChoice> out;
+    if (input && channel.bus)
+        return out;
+    const auto& names = input ? state.io.inputNames : state.io.outputNames;
+    const auto& mine = input ? channel.in : channel.out;
+    for (int p = 1; p <= static_cast<int>(names.size()); ++p)
+    {
+        PortChoice c;
+        c.physical = p;
+        c.label = physicalLabel(names, p);
+        c.assigned = std::find(mine.begin(), mine.end(), p) != mine.end();
+        int number = 0;
+        for (const auto& other : state.channels)
+        {
+            ++number;
+            if (other.id == channel.id)
+                continue;
+            const auto& theirs = input ? other.in : other.out;
+            if (std::find(theirs.begin(), theirs.end(), p) != theirs.end())
+                c.sharedWith.push_back(number);
+        }
+        out.push_back(std::move(c));
+    }
+    return out;
+}
+
+std::string patchRejectedText(const RackState& state, const PatchRejection& rejection)
+{
+    std::string name = toString(rejection.channel);
+    for (const auto& c : state.channels)
+        if (c.id == rejection.channel)
+            name = c.name;
+    const auto reason = rejection.message.empty() ? describeResult(rejection.result) : rejection.message;
+    return "No se pudo cambiar " + std::string(rejection.input ? "la entrada" : "la salida") + " de \xC2\xAB" + name +
+           "\xC2\xBB: " + reason;
+}
+
+std::string noPortsText(const RackState& state, bool input, bool bus)
+{
+    if (input && bus)
+        return "Un bus no tiene entradas físicas: recibe los envíos de otros canales.";
+    const auto& names = input ? state.io.inputNames : state.io.outputNames;
+    if (names.empty())
+        return input ? "El dispositivo no ofrece entradas. Elige otro en la subpestaña Dispositivo."
+                     : "El dispositivo no ofrece salidas. Elige otro en la subpestaña Dispositivo.";
+    return {};
+}
+
+std::vector<PatchOption> patchOptions(const RackState& state, const ChannelView& channel, bool input)
+{
+    std::vector<PatchOption> out;
+    if (input && channel.bus)
+        return out;
+    const auto& names = input ? state.io.inputNames : state.io.outputNames;
+    const int count = static_cast<int>(names.size());
+    if (count <= 0)
+        return out;
+    const auto& mine = input ? channel.in : channel.out;
+    std::vector<int> mineSorted = mine;
+    std::sort(mineSorted.begin(), mineSorted.end());
+    mineSorted.erase(std::unique(mineSorted.begin(), mineSorted.end()), mineSorted.end());
+    const std::string prefix = input ? "Ent " : "Sal ";
+
+    const auto make = [&](std::vector<int> ports)
+    {
+        PatchOption o;
+        o.ports = std::move(ports);
+        o.label = o.ports.empty() ? (input ? "Sin entrada" : "Sin salida") : prefix + portsText(o.ports);
+        o.current = o.ports == mineSorted;
+        for (const auto& other : state.channels)
+        {
+            if (other.id == channel.id)
+                continue;
+            const auto& theirs = input ? other.in : other.out;
+            for (const int p : o.ports)
+                if (std::find(theirs.begin(), theirs.end(), p) != theirs.end())
+                {
+                    o.usedBy.push_back(other.name);
+                    break;
+                }
+        }
+        o.menuText = o.label;
+        // WS-196: el patch vigente puede apuntar a un canal físico que el dispositivo no tiene (sesión de otra
+        // interfaz, ampliador desconectado). Nunca se lee `names` fuera de rango (la beta.12 se cerraba aquí): se
+        // rotula.
+        if (o.ports.size() == 1 && o.ports.front() >= 1 && o.ports.front() <= count)
+        {
+            const auto& deviceName = names[static_cast<std::size_t>(o.ports.front() - 1)];
+            if (!deviceName.empty())
+                o.menuText += " · " + deviceName;
+        }
+        if (const auto missing = unavailableText(o.ports, count); !missing.empty())
+            o.menuText += " · " + missing;
+        if (!o.usedBy.empty())
+        {
+            o.menuText += " · en uso: ";
+            for (std::size_t i = 0; i < o.usedBy.size(); ++i)
+                o.menuText += (i > 0 ? ", " : "") + o.usedBy[i];
+        }
+        // WS-252 (c): las salidas de la escucha no son de ningún canal (lo rechaza el motor): se marcan.
+        if (!input && state.listen.designated)
+            for (const int p : o.ports)
+                if (std::find(state.listen.outputs.begin(), state.listen.outputs.end(), p) !=
+                    state.listen.outputs.end())
+                {
+                    o.listen = true;
+                    o.menuText += " · Escucha";
+                    break;
+                }
+        return o;
+    };
+
+    out.push_back(make({}));
+    for (int p = 1; p <= count; ++p)
+        out.push_back(make({p}));
+    for (int p = 1; p + 1 <= count; p += 2)
+        out.push_back(make({p, p + 1}));
+    // Un patch que no es mono ni un par contiguo («Ent 1, 3», hecho en Dispositivo) se ofrece tal cual, marcado, justo
+    // tras «Sin …»: así no se pierde hasta que el usuario elija otra opción.
+    const bool standard = std::any_of(out.begin(), out.end(), [](const PatchOption& o) { return o.current; });
+    if (!standard)
+    {
+        auto custom = make(mineSorted);
+        out.insert(out.begin() + 1, std::move(custom));
+    }
+    return out;
+}
+
+std::string patchSelectText(const ChannelView& channel, bool input)
+{
+    const auto text = portsText(input ? channel.in : channel.out);
+    if (text.empty())
+        return input ? "Sin entrada" : "Sin salida";
+    return (input ? "Ent " : "Sal ") + text;
+}
+
+std::string patchSelectText(const ChannelView& channel, bool input, int available)
+{
+    auto text = patchSelectText(channel, input);
+    if (const auto missing = unavailableText(input ? channel.in : channel.out, available); !missing.empty())
+        text += " · " + missing;
+    return text;
+}
+
+// ---- WS-196: patch de un canal nuevo -------------------------------------------------------------------------------
+
+NewChannelPatch newChannelPatch(const RackState& state)
+{
+    NewChannelPatch p;
+    const int inputs = devicePortCount(state, true);
+    const int outputs = devicePortCount(state, false);
+    // Entrada: la de número más bajo que exista y que ningún canal use.
+    for (int port = 1; port <= inputs && p.in.empty(); ++port)
+    {
+        const bool used = std::any_of(state.channels.begin(), state.channels.end(), [&](const ChannelView& c)
+                                      { return std::find(c.in.begin(), c.in.end(), port) != c.in.end(); });
+        if (!used)
+            p.in = {port};
+    }
+    if (p.in.empty())
+        p.notice = inputs < 0    ? "Canal creado sin entrada: no hay dispositivo de audio abierto"
+                   : inputs == 0 ? "Canal creado sin entrada: el dispositivo no tiene entradas"
+                                 : "Canal creado sin entrada: el dispositivo no tiene más";
+    // Salida: la principal de los demás canales (la lista más repetida entre los que salen por canales que existen; a
+    // igualdad, la del primero). Sin ninguna, el par 1-2 (o la 1 si el dispositivo sólo tiene una).
+    std::vector<std::pair<std::vector<int>, int>> counts;
+    for (const auto& c : state.channels)
+    {
+        if (c.bus || c.out.empty() || !missingPorts(c.out, outputs).empty())
+            continue;
+        auto key = c.out;
+        std::sort(key.begin(), key.end());
+        key.erase(std::unique(key.begin(), key.end()), key.end());
+        if (key.front() < 1)
+            continue;
+        const auto it = std::find_if(counts.begin(), counts.end(), [&](const auto& e) { return e.first == key; });
+        if (it == counts.end())
+            counts.emplace_back(std::move(key), 1);
+        else
+            ++it->second;
+    }
+    if (!counts.empty())
+        p.out = std::max_element(counts.begin(), counts.end(),
+                                 [](const auto& a, const auto& b) { return a.second < b.second; })
+                    ->first; // max_element devuelve el primero de los empatados
+    else if (outputs < 0 || outputs >= 2)
+        p.out = {1, 2};
+    else if (outputs == 1)
+        p.out = {1};
+    return p;
+}
+
+// ---- Orden ---------------------------------------------------------------------------------------------------------
+
+std::string moveUnsupportedText()
+{
+    return "Mover canales llegará en una versión posterior";
+}
+
+MovePlan planMove(const RackState& state, ChannelId channel, bool supported)
+{
+    MovePlan p;
+    p.supported = supported;
+    const int at = indexOf(state, channel);
+    const int count = static_cast<int>(state.channels.size());
+    if (at < 0)
+    {
+        p.reason = "El canal ya no existe.";
+        return p;
+    }
+    p.canUp = at > 0;
+    p.canDown = at + 1 < count;
+    p.upIndex = std::max(at - 1, 0);
+    p.downIndex = std::min(at + 1, std::max(count - 1, 0));
+    if (state.showMode)
+        p.reason = "Bloqueado por el modo SHOW.";
+    else if (!supported)
+        p.reason = moveUnsupportedText();
+    return p;
+}
+
+// ---- Añadir y quitar -----------------------------------------------------------------------------------------------
+
+AddPlan planAdd(const RackState& state, bool bus)
+{
+    AddPlan p;
+    p.bus = bus;
+    const char* base = bus ? "Bus " : "Canal ";
+    int n = static_cast<int>(state.channels.size()) + 1;
+    const auto taken = [&](const std::string& name)
+    {
+        return std::any_of(state.channels.begin(), state.channels.end(),
+                           [&](const ChannelView& c) { return c.name == name; });
+    };
+    std::string name = base + std::to_string(n);
+    while (taken(name))
+        name = base + std::to_string(++n);
+    p.name = name;
+    if (state.showMode)
+    {
+        p.block = AddBlock::ShowMode;
+        p.reason = "Bloqueado por el modo SHOW.";
+    }
+    else if (!canAddOne(state.limits.channels, static_cast<int>(state.channels.size())))
+    {
+        p.block = AddBlock::LimitReached;
+        p.reason = state.isFreeEdition
+                       ? "BacklineDSP Free admite " + std::to_string(state.limits.channels) +
+                             " canales (buses incluidos) y ya están todos. Pro no tiene límite."
+                       : "Se alcanzó el límite de " + std::to_string(state.limits.channels) + " canales.";
+    }
+    return p;
+}
+
+std::string removeConfirmText(const RemovePlan& plan)
+{
+    return plan.confirmTitle.empty() ? std::string(plan.bus ? "¿Quitar este bus?" : "¿Quitar este canal?")
+                                     : plan.confirmTitle;
+}
+
+// ---- Órdenes -------------------------------------------------------------------------------------------------------
+
+std::vector<ChannelOp> opsToRename(const RackState& state, ChannelId channel, const std::string& name)
+{
+    const auto* c = findView(state, channel);
+    if (c == nullptr || !channelNameProblem(name).empty())
+        return {};
+    const auto clean = normalizeChannelName(name);
+    if (clean == c->name)
+        return {};
+    ChannelOp op;
+    op.kind = ChannelOp::Kind::Rename;
+    op.channel = channel;
+    op.text = clean;
+    return {op};
+}
+
+std::vector<ChannelOp> opsToSetColour(const RackState& state, ChannelId channel, std::uint32_t argb)
+{
+    const auto* c = findView(state, channel);
+    if (c == nullptr || argb == 0)
+        return {};
+    const auto rgb = 0xFF000000u | (argb & 0x00FFFFFFu);
+    if ((c->colourArgb | 0xFF000000u) == rgb && c->colourArgb != 0)
+        return {};
+    ChannelOp op;
+    op.kind = ChannelOp::Kind::SetColour;
+    op.channel = channel;
+    op.colour = rgb;
+    return {op};
+}
+
+std::vector<ChannelOp> opsToStepTrim(const RackState& state, ChannelId channel, int steps)
+{
+    const auto* c = findView(state, channel);
+    if (c == nullptr || steps == 0)
+        return {};
+    const float next = steppedTrim(c->gainDb, steps);
+    if (next == c->gainDb)
+        return {};
+    ChannelOp op;
+    op.kind = ChannelOp::Kind::SetTrim;
+    op.channel = channel;
+    op.db = next;
+    return {op};
+}
+
+std::vector<ChannelOp> opsToSetTrim(const RackState& state, ChannelId channel, float db)
+{
+    const auto* c = findView(state, channel);
+    if (c == nullptr || !std::isfinite(db))
+        return {};
+    db = std::clamp(db, kMinDb, kMaxDb);
+    if (db == c->gainDb)
+        return {};
+    ChannelOp op;
+    op.kind = ChannelOp::Kind::SetTrim;
+    op.channel = channel;
+    op.db = db;
+    return {op};
+}
+
+std::vector<ChannelOp> opsToResetTrim(const RackState& state, ChannelId channel)
+{
+    const auto* c = findView(state, channel);
+    if (c == nullptr || c->gainDb == 0.0f)
+        return {};
+    ChannelOp op;
+    op.kind = ChannelOp::Kind::SetTrim;
+    op.channel = channel;
+    op.db = 0.0f;
+    return {op};
+}
+
+std::vector<ChannelOp> opsToToggleMute(const RackState& state, ChannelId channel)
+{
+    const auto* c = findView(state, channel);
+    if (c == nullptr)
+        return {};
+    ChannelOp op;
+    op.kind = ChannelOp::Kind::SetMute;
+    op.channel = channel;
+    op.flag = !c->mute;
+    return {op};
+}
+
+std::vector<ChannelOp> opsToToggleSolo(const RackState& state, ChannelId channel)
+{
+    const auto* c = findView(state, channel);
+    if (c == nullptr)
+        return {};
+    ChannelOp op;
+    op.kind = ChannelOp::Kind::SetSolo;
+    op.channel = channel;
+    op.flag = !c->solo;
+    return {op};
+}
+
+std::vector<ChannelOp> opsToTogglePort(const RackState& state, ChannelId channel, bool input, int physical)
+{
+    const auto* c = findView(state, channel);
+    if (c == nullptr || physical < 1 || (input && c->bus))
+        return {};
+    const auto& mine = input ? c->in : c->out;
+    const bool has = std::find(mine.begin(), mine.end(), physical) != mine.end();
+    ChannelOp op;
+    op.kind = input ? ChannelOp::Kind::PatchIn : ChannelOp::Kind::PatchOut;
+    op.channel = channel;
+    op.port = physical;
+    op.flag = !has;
+    return {op};
+}
+
+std::vector<ChannelOp> opsToSetPatch(const RackState& state, ChannelId channel, bool input,
+                                     const std::vector<int>& ports, bool force)
+{
+    const auto* c = findView(state, channel);
+    if (c == nullptr || (input && c->bus))
+        return {};
+    const auto& mine = input ? c->in : c->out;
+    std::vector<int> wanted = ports;
+    std::sort(wanted.begin(), wanted.end());
+    wanted.erase(std::unique(wanted.begin(), wanted.end()), wanted.end());
+    wanted.erase(std::remove_if(wanted.begin(), wanted.end(), [](int p) { return p < 1; }), wanted.end());
+    auto sortedMine = mine;
+    std::sort(sortedMine.begin(), sortedMine.end());
+    if (sortedMine == wanted && !force)
+        return {};
+    ChannelOp op; // WS-148: una sola orden con la lista completa; el motor la aplica de una vez
+    op.kind = ChannelOp::Kind::SetPatch;
+    op.channel = channel;
+    op.flag = input;
+    op.ports = std::move(wanted);
+    return {op};
+}
+
+std::vector<ChannelOp> opsToMove(const RackState& state, ChannelId channel, int delta)
+{
+    const int at = indexOf(state, channel);
+    if (at < 0 || delta == 0)
+        return {};
+    const int target = std::clamp(at + (delta < 0 ? -1 : 1), 0, static_cast<int>(state.channels.size()) - 1);
+    if (target == at)
+        return {};
+    ChannelOp op;
+    op.kind = ChannelOp::Kind::Move;
+    op.channel = channel;
+    op.index = target;
+    return {op};
+}
+
+std::vector<ChannelOp> opsToAdd(const RackState& state, bool bus, const std::string& name)
+{
+    const auto plan = planAdd(state, bus);
+    if (!plan.allowed())
+        return {};
+    ChannelOp op;
+    op.kind = bus ? ChannelOp::Kind::AddBus : ChannelOp::Kind::Add;
+    const auto clean = normalizeChannelName(name);
+    op.text = (!clean.empty() && channelNameProblem(clean).empty()) ? clean : plan.name;
+    if (!bus)
+        op.notice = newChannelPatch(state).notice; // WS-196: la fuente le dará el mismo patch (sin entrada, se avisa)
+    return {op};
+}
+
+std::vector<ChannelOp> opsToRemove(const RackState& state, ChannelId channel)
+{
+    const auto plan = planChannelRemoval(state, channel);
+    if (!plan.allowed())
+        return {};
+    ChannelOp op;
+    op.kind = ChannelOp::Kind::Remove;
+    op.channel = channel;
+    return {op};
+}
+
+CommandResult applyChannelOp(IRackSource& source, const ChannelOp& op)
+{
+    switch (op.kind)
+    {
+    case ChannelOp::Kind::Rename:
+        return source.renameChannel(op.channel, op.text);
+    case ChannelOp::Kind::SetColour:
+        return source.setChannelColour(op.channel, op.colour);
+    case ChannelOp::Kind::SetTrim:
+        return source.setTrimDb(op.channel, op.db);
+    case ChannelOp::Kind::SetMute:
+        return source.setMute(op.channel, op.flag);
+    case ChannelOp::Kind::SetSolo:
+        return source.setSolo(op.channel, op.flag);
+    case ChannelOp::Kind::PatchIn:
+        return source.setPatchInput(op.channel, op.port, op.flag);
+    case ChannelOp::Kind::PatchOut:
+        return source.setPatchOutput(op.channel, op.port, op.flag);
+    case ChannelOp::Kind::SetPatch:
+        return source.setChannelPatch(op.channel, op.flag, op.ports);
+    case ChannelOp::Kind::Move:
+        return source.moveChannel(op.channel, op.index);
+    case ChannelOp::Kind::Add:
+        return source.addChannel(op.text);
+    case ChannelOp::Kind::AddBus:
+        return source.addBus(op.text, 2);
+    case ChannelOp::Kind::Remove:
+        return source.removeChannel(op.channel);
+    }
+    return CommandResult::Invalid;
+}
+
+std::string channelOpDoneText(const ChannelOp& op)
+{
+    switch (op.kind)
+    {
+    case ChannelOp::Kind::Rename:
+        return "Canal renombrado";
+    case ChannelOp::Kind::SetColour:
+        return "Color cambiado";
+    case ChannelOp::Kind::SetTrim:
+        return "Fader: " + trimText(op.db);
+    case ChannelOp::Kind::SetMute:
+        return op.flag ? "Canal en mute" : "Mute quitado";
+    case ChannelOp::Kind::SetSolo:
+        return {}; // WS-239: el botón Solo ya enseña su estado; sin aviso de confirmación (los errores sí se avisan)
+    case ChannelOp::Kind::PatchIn:
+        return op.flag ? "Entrada " + std::to_string(op.port) + " asignada"
+                       : "Entrada " + std::to_string(op.port) + " quitada";
+    case ChannelOp::Kind::PatchOut:
+        return op.flag ? "Salida " + std::to_string(op.port) + " asignada"
+                       : "Salida " + std::to_string(op.port) + " quitada";
+    case ChannelOp::Kind::SetPatch:
+        return op.flag ? "Entrada cambiada" : "Salida cambiada";
+    case ChannelOp::Kind::Move:
+        return "Canal movido";
+    case ChannelOp::Kind::Add:
+        return op.notice.empty() ? std::string("Canal añadido") : op.notice; // WS-196
+    case ChannelOp::Kind::AddBus:
+        return "Bus añadido";
+    case ChannelOp::Kind::Remove:
+        return "Canal quitado";
+    }
+    return {};
+}
+} // namespace backlinedsp::ui

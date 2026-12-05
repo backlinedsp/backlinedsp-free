@@ -1,0 +1,111 @@
+{
+  "_comentario": "Fuente ÚNICA de los temas de BacklineDSP. `python tools/gen-themes.py` genera de aquí: core/ui/include/backlinedsp/ui/ThemeData.generated.h (escritorio), remote-ui/src/themes.generated.css y remote-ui/src/lib/themes.generated.ts (remoto). `--check` falla si los generados no están al día. Los 27 tokens vienen de la guía de identidad visual del proyecto; los dos clásicos pasan al carbón neutro de la dirección A «Consola»: paleta del prototipo v3-6, color sólo para estado (verde activo y medidor, ámbar bypass y seleccionado, rojo clip, mute y pánico), radios de 2 px.",
+  "finishFields": ["radiusCard", "radiusStrip", "cardBorderPx", "controlBorderPx", "reliefPct", "valueScalePct", "meterSegmented", "meterSegPx", "meterGapPx", "neutralFill", "invertSelection", "iconStrokePct", "faderGrooves", "controlBorderStrong"],
+  "themes": [
+    {
+      "id": "estudio",
+      "name": "Estudio",
+      "label": "Estudio",
+      "scheme": "dark",
+      "legacyPalette": "derive",
+      "tokens": {
+        "bg": "#0c0c0d", "surface": "#141415", "surface2": "#1c1c1e", "surface3": "#272729",
+        "line": "#2c2c2f", "lineStrong": "#77777d",
+        "fg": "#ececee", "fg2": "#b0b0b6", "fg3": "#9a9aa1",
+        "accent": "#4cc3d9", "onAccent": "#04171a", "accentText": "#4cc3d9", "accentTint": "#1c2a2d",
+        "ok": "#5bc489", "okText": "#5bc489",
+        "danger": "#e5534b", "dangerText": "#f27d75", "dangerFill": "#c42f27", "onDanger": "#ffffff",
+        "bypass": "#d9a441", "onBypass": "#171005", "bypassText": "#d9a441",
+        "lock": "#a9a3ea", "onLock": "#121022", "lockText": "#a9a3ea",
+        "meterTrack": "#09090a", "meterWarn": "#d9a441"
+      },
+      "channels": ["#4cc3d9", "#e5534b", "#d9a441", "#e6d35a", "#9ccb6a", "#5bc489", "#45c2ae", "#6fb6e8", "#6c9cf0", "#8f93f0", "#a9a3ea", "#e585b4"],
+      "families": ["#e29a62", "#6fb6e8", "#a99be8", "#e58db3", "#cfae82", "#e0c25f", "#9fb0be", "#bcc4cc"],
+      "finish": {"radiusCard": 3, "radiusStrip": 4, "cardBorderPx": 0, "controlBorderPx": 1, "reliefPct": 0, "valueScalePct": 100, "meterSegmented": 1, "meterSegPx": 2, "meterGapPx": 1, "neutralFill": 1, "invertSelection": 0, "iconStrokePct": 100, "faderGrooves": 0, "controlBorderStrong": 1}
+    },
+    {
+      "id": "escenario",
+      "name": "Escenario",
+      "label": "Escenario",
+      "scheme": "dark",
+      "legacyPalette": "derive",
+      "tokens": {
+        "bg": "#000000", "surface": "#0a0a0a", "surface2": "#151515", "surface3": "#222222",
+        "line": "#333333", "lineStrong": "#8c8c8c",
+        "fg": "#ffffff", "fg2": "#d6d6d6", "fg3": "#b8b8b8",
+        "accent": "#f2f2f2", "onAccent": "#000000", "accentText": "#ffffff", "accentTint": "#262626",
+        "ok": "#66ffa6", "okText": "#66ffa6",
+        "danger": "#ff3b30", "dangerText": "#ff7a70", "dangerFill": "#d3201a", "onDanger": "#ffffff",
+        "bypass": "#ffb000", "onBypass": "#000000", "bypassText": "#ffb000",
+        "lock": "#b794ff", "onLock": "#000000", "lockText": "#b794ff",
+        "meterTrack": "#000000", "meterWarn": "#ffb000"
+      },
+      "channels": ["#ffd400", "#ff3b30", "#ff8a00", "#fff04d", "#8be34d", "#00e676", "#19e0c0", "#28d4ff", "#3d8bff", "#7c7cff", "#b794ff", "#ff5cb0"],
+      "families": ["#ff9a3d", "#4dd0ff", "#c59bff", "#ff6fb8", "#ffc979", "#fff04d", "#b8c7d6", "#e0e0e0"],
+      "finish": {"radiusCard": 2, "radiusStrip": 2, "cardBorderPx": 2, "controlBorderPx": 2, "reliefPct": 0, "valueScalePct": 120, "meterSegmented": 0, "meterSegPx": 0, "meterGapPx": 0, "neutralFill": 0, "invertSelection": 1, "iconStrokePct": 125, "faderGrooves": 0, "controlBorderStrong": 1}
+    },
+    {
+      "id": "consola",
+      "name": "Consola",
+      "label": "Consola",
+      "scheme": "dark",
+      "legacyPalette": "derive",
+      "tokens": {
+        "bg": "#131211", "surface": "#1b1a18", "surface2": "#252321", "surface3": "#312e2b",
+        "line": "#353230", "lineStrong": "#7f786f",
+        "fg": "#ede9e2", "fg2": "#b5aea4", "fg3": "#9d968c",
+        "accent": "#ee6a3c", "onAccent": "#150a05", "accentText": "#f5835a", "accentTint": "#2d2420",
+        "ok": "#5cc27d", "okText": "#5cc27d",
+        "danger": "#e5493f", "dangerText": "#f2786e", "dangerFill": "#c23025", "onDanger": "#ffffff",
+        "bypass": "#e3b23c", "onBypass": "#181209", "bypassText": "#e3b23c",
+        "lock": "#7aa6e6", "onLock": "#0e1520", "lockText": "#7aa6e6",
+        "meterTrack": "#0c0b0a", "meterWarn": "#e3b23c"
+      },
+      "channels": ["#ee6a3c", "#e5493f", "#e3b23c", "#f0d060", "#a3c964", "#5cc27d", "#3fbfa6", "#56b8d0", "#6a9fe0", "#8c92e6", "#b08ae0", "#e57aa8"],
+      "families": ["#e8895a", "#7fb7de", "#b89ae0", "#e598b8", "#d8b07a", "#e8c15a", "#a9b3bb", "#c3c8cc"],
+      "finish": {"radiusCard": 4, "radiusStrip": 6, "cardBorderPx": 1, "controlBorderPx": 1, "reliefPct": 12, "valueScalePct": 100, "meterSegmented": 1, "meterSegPx": 3, "meterGapPx": 1, "neutralFill": 1, "invertSelection": 0, "iconStrokePct": 100, "faderGrooves": 2, "controlBorderStrong": 0}
+    },
+    {
+      "id": "dark",
+      "name": "V2Dark",
+      "label": "Clásico oscuro",
+      "scheme": "dark",
+      "legacyPalette": "keep",
+      "tokens": {
+        "bg": "#0b0c0e", "surface": "#131519", "surface2": "#1a1d22", "surface3": "#23272e",
+        "line": "#2d3139", "lineStrong": "#6f7682",
+        "fg": "#e6e8ec", "fg2": "#b3b9c3", "fg3": "#8f95a0",
+        "accent": "#f2b53a", "onAccent": "#14100a", "accentText": "#f2b53a", "accentTint": "#2b2924",
+        "ok": "#7be88a", "okText": "#7be88a",
+        "danger": "#ff4b3e", "dangerText": "#ff6a5e", "dangerFill": "#ff4b3e", "onDanger": "#0b0c0e",
+        "bypass": "#ffa726", "onBypass": "#14100a", "bypassText": "#ffa726",
+        "lock": "#a78bfa", "onLock": "#14100a", "lockText": "#a78bfa",
+        "meterTrack": "#000000", "meterWarn": "#ffa726"
+      },
+      "channels": ["#f2b53a", "#ef5a4c", "#ff9f3a", "#f2d13c", "#9bd35a", "#4fd18b", "#3cc8b4", "#5ec8d8", "#5aa2ff", "#8b93ff", "#a78bfa", "#f07ab8"],
+      "families": ["#ffb27a", "#8ad1ff", "#d9b8ff", "#f5a6d6", "#f0c9a0", "#ffd37a", "#b3c1cf", "#c9d4e0"],
+      "finish": {"radiusCard": 2, "radiusStrip": 2, "cardBorderPx": 1, "controlBorderPx": 1, "reliefPct": 0, "valueScalePct": 100, "meterSegmented": 1, "meterSegPx": 3, "meterGapPx": 1, "neutralFill": 0, "invertSelection": 0, "iconStrokePct": 100, "faderGrooves": 0, "controlBorderStrong": 0}
+    },
+    {
+      "id": "light",
+      "name": "V2Light",
+      "label": "Clásico claro",
+      "scheme": "light",
+      "legacyPalette": "keep",
+      "tokens": {
+        "bg": "#ecedef", "surface": "#ffffff", "surface2": "#f4f5f6", "surface3": "#e3e5e8",
+        "line": "#d0d3d8", "lineStrong": "#737a85",
+        "fg": "#0f1114", "fg2": "#454b54", "fg3": "#5a616b",
+        "accent": "#b07800", "onAccent": "#1a1304", "accentText": "#8a5a00", "accentTint": "#efebe2",
+        "ok": "#1f9d5c", "okText": "#146f41",
+        "danger": "#d6382a", "dangerText": "#b42318", "dangerFill": "#c42f22", "onDanger": "#ffffff",
+        "bypass": "#f08c00", "onBypass": "#1a1304", "bypassText": "#9c4806",
+        "lock": "#7c5cd6", "onLock": "#ffffff", "lockText": "#6544c4",
+        "meterTrack": "#000000", "meterWarn": "#ffa726"
+      },
+      "channels": ["#f2b53a", "#ef5a4c", "#ff9f3a", "#f2d13c", "#9bd35a", "#4fd18b", "#3cc8b4", "#5ec8d8", "#5aa2ff", "#8b93ff", "#a78bfa", "#f07ab8"],
+      "families": ["#ffb27a", "#8ad1ff", "#d9b8ff", "#f5a6d6", "#f0c9a0", "#ffd37a", "#b3c1cf", "#c9d4e0"],
+      "finish": {"radiusCard": 2, "radiusStrip": 2, "cardBorderPx": 1, "controlBorderPx": 1, "reliefPct": 0, "valueScalePct": 100, "meterSegmented": 1, "meterSegPx": 3, "meterGapPx": 1, "neutralFill": 0, "invertSelection": 0, "iconStrokePct": 100, "faderGrooves": 0, "controlBorderStrong": 0}
+    }
+  ]
+}

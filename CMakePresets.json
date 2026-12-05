@@ -1,0 +1,66 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+    "configurePresets": [
+        {
+            "name": "base",
+            "hidden": true,
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+            }
+        },
+        {
+            "name": "win-msvc",
+            "displayName": "Windows - Visual Studio 2022 (MSVC x64)",
+            "inherits": "base",
+            "generator": "Visual Studio 17 2022",
+            "architecture": "x64",
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+        },
+        {
+            "name": "mac-clang",
+            "displayName": "macOS - Xcode (universal x86-64 + arm64)",
+            "inherits": "base",
+            "generator": "Xcode",
+            "cacheVariables": {
+                "CMAKE_OSX_ARCHITECTURES": "x86_64;arm64",
+                "CMAKE_OSX_DEPLOYMENT_TARGET": "13.3",
+                "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+            },
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" }
+        },
+        {
+            "name": "linux-gcc",
+            "displayName": "Linux - Ninja + GCC (best effort)",
+            "inherits": "base",
+            "generator": "Ninja",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_C_COMPILER": "gcc",
+                "CMAKE_CXX_COMPILER": "g++"
+            },
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+        }
+    ],
+    "buildPresets": [
+        { "name": "win-msvc", "configurePreset": "win-msvc", "configuration": "Release" },
+        { "name": "mac-clang", "configurePreset": "mac-clang", "configuration": "Release" },
+        { "name": "linux-gcc", "configurePreset": "linux-gcc" }
+    ],
+    "testPresets": [
+        {
+            "name": "win-msvc",
+            "configurePreset": "win-msvc",
+            "configuration": "Release",
+            "output": { "outputOnFailure": true }
+        },
+        {
+            "name": "mac-clang",
+            "configurePreset": "mac-clang",
+            "configuration": "Release",
+            "output": { "outputOnFailure": true }
+        },
+        { "name": "linux-gcc", "configurePreset": "linux-gcc", "output": { "outputOnFailure": true } }
+    ]
+}

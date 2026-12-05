@@ -1,0 +1,320 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://backlinedsp.example/schema/backline-1.schema.json",
+  "title": "Sesión BacklineDSP .backline, schemaVersion 1",
+  "description": "Formato de sesión de ADR-0004 (WS-230: extensión `.backline`, `format` `backlinedsp.session`; las sesiones antiguas `.wstage` con `format` `workstage.session` sólo se importan: el motor las abre y al guardar escribe este formato en un `.backline` nuevo, sin tocar el original). Las claves desconocidas se permiten en cada objeto: el lector las conserva al guardar. Los valores y elementos de una versión posterior que esta no entiende se conservan tal cual (ADR-0004, enmienda WS-195); este esquema describe los de esta versión y una sesión que los conserve puede no validar en esos puntos, salvo en los puntos de extensión `scope` y `trigger.midi.type`. Un schemaVersion mayor que 1 abre en sólo lectura y no valida contra este esquema.",
+  "type": "object",
+  "required": ["format", "schemaVersion", "id", "name", "channels", "plugins", "snapshots", "nextId"],
+  "properties": {
+    "format": { "const": "backlinedsp.session", "description": "Lo único que escribe esta versión. `workstage.session` (versiones anteriores) se lee como importación y no valida contra este esquema." },
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "minLength": 1, "description": "UUID de la sesión." },
+    "name": { "type": "string" },
+    "savedWith": {
+      "type": "object",
+      "properties": {
+        "app": { "type": "string" },
+        "version": { "type": "string" },
+        "os": { "type": "string" }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "description": "Preferencia de dispositivo: si no existe en esta máquina se usa el de la máquina y se avisa.",
+      "properties": {
+        "sampleRate": { "type": "number", "exclusiveMinimum": 0 },
+        "bufferSize": { "type": "integer", "minimum": 1 },
+        "deviceHint": {
+          "type": "object",
+          "properties": {
+            "type": { "type": "string" },
+            "name": { "type": "string" },
+            "input": { "type": "string", "description": "WS-056: dispositivo de entrada si el backend separa entrada y salida" },
+            "output": { "type": "string", "description": "WS-056: dispositivo de salida si el backend separa entrada y salida" }
+          }
+        }
+      }
+    },
+    "channels": { "type": "array", "items": { "$ref": "#/$defs/channel" } },
+    "plugins": { "type": "array", "items": { "$ref": "#/$defs/plugin" } },
+    "snapshots": { "type": "array", "items": { "$ref": "#/$defs/snapshot" } },
+    "activeSnapshot": { "oneOf": [{ "$ref": "#/$defs/snapshotId" }, { "type": "null" }] },
+    "control": { "$ref": "#/$defs/control" },
+    "latencyBudgetMs": { "type": "number", "minimum": 0, "maximum": 1000, "description": "WS-048. Presupuesto de latencia por canal en ms (0 = sin presupuesto). Se omite si vale 0. El motor no lo aplica: la UI avisa." },
+    "listen": {
+      "type": "object",
+      "description": "WS-252 (b). Bus de escucha por el que suenan los solos de canal y de bus. Sólo se escribe con escucha designada: sin ella la clave falta y la sesión se escribe igual que antes.",
+      "required": ["outputs"],
+      "properties": {
+        "outputs": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 1, "maxItems": 2, "uniqueItems": true, "description": "Salidas físicas desde 1: una (mono) o un par. No pueden ser la salida de ningún canal ni bus: las órdenes que lo provocan se rechazan (`routing.listenOverlap`). El esquema no puede comprobarlo (depende de los canales), y el cargador acepta un archivo editado a mano que las solape: el motor marca entonces la escucha como no disponible (`overlap`), los solos suenan en la PA y la barra lo avisa en rojo." },
+        "point": { "enum": ["pfl", "afl"], "description": "pfl (por defecto): antes del fader y del mute; afl: después." },
+        "levelDb": { "type": "number", "maximum": 6, "description": "Nivel de la escucha en dB; nace en -10." }
+      }
+    },
+    "nextId": {
+      "type": "object",
+      "required": ["ch", "pl", "sn"],
+      "properties": {
+        "ch": { "type": "integer", "minimum": 1 },
+        "pl": { "type": "integer", "minimum": 1 },
+        "sn": { "type": "integer", "minimum": 1 },
+        "nd": { "type": "integer", "minimum": 1, "description": "WS-024. Siguiente número de nodo Host (ndN); se omite mientras valga 1." }
+      }
+    }
+  },
+  "$defs": {
+    "bindingId": { "type": "string", "pattern": "^bd[1-9][0-9]*$" },
+    "midiSource": {
+      "type": "string",
+      "pattern": "^(pc:([*]|[1-9]|1[0-6]):[0-9]{1,3}(:b[0-9]{1,5})?|(note|cc):([*]|[1-9]|1[0-6]):[0-9]{1,3})$",
+      "description": "WS-018. Tipo:canal:número[:bBanco]. Tipo pc, note o cc; canal 1-16 o * (omni); número 0-127; el banco (CC0*128+CC32, 0-16383) sólo aplica a pc."
+    },
+    "controlAction": {
+      "description": "WS-018. Qué hace un binding; los campos dependen de kind.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "snapshot"],
+          "properties": { "kind": { "const": "recallSnapshot" }, "snapshot": { "$ref": "#/$defs/snapshotId" } }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "step"],
+          "properties": { "kind": { "const": "stepSnapshot" }, "step": { "enum": [-1, 1] } }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "node", "param"],
+          "properties": {
+            "kind": { "const": "setParam" },
+            "node": { "$ref": "#/$defs/pluginId" },
+            "param": { "$ref": "#/$defs/paramId" },
+            "min": { "$ref": "#/$defs/normalized" },
+            "max": { "$ref": "#/$defs/normalized" },
+            "inverted": { "type": "boolean" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "node"],
+          "properties": { "kind": { "const": "setBypass" }, "node": { "$ref": "#/$defs/pluginId" } }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "channel"],
+          "properties": { "kind": { "const": "setMute" }, "channel": { "$ref": "#/$defs/channelId" } }
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "properties": { "kind": { "const": "panic" } }
+        }
+      ]
+    },
+    "controlBinding": {
+      "type": "object",
+      "required": ["id", "source", "action"],
+      "properties": {
+        "id": { "$ref": "#/$defs/bindingId" },
+        "label": { "type": "string" },
+        "source": { "$ref": "#/$defs/midiSource" },
+        "action": { "$ref": "#/$defs/controlAction" }
+      }
+    },
+    "control": {
+      "type": "object",
+      "description": "WS-018. Control externo: dispositivo MIDI de entrada, bindings y OSC. El trigger.midi de cada snapshot sigue en el snapshot y actúa como binding implícito PC -> recall (no se duplica aquí). Se omite si todo está por defecto.",
+      "properties": {
+        "midiDevice": { "type": "string", "description": "Id o nombre del dispositivo MIDI de entrada; vacío = ninguno." },
+        "bindings": { "type": "array", "items": { "$ref": "#/$defs/controlBinding" } },
+        "osc": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "inPort": { "type": "integer", "minimum": 0, "maximum": 65535, "description": "Puerto UDP de entrada; 0 = efímero y sólo loopback (pruebas)." },
+            "outHost": { "type": "string", "description": "Vacío = sin salida." },
+            "outPort": { "type": "integer", "minimum": 1, "maximum": 65535 }
+          }
+        },
+        "nextBindingId": { "type": "integer", "minimum": 1, "description": "Siguiente id de binding libre; los ids no se reutilizan." }
+      }
+    },
+    "channelId": { "type": "string", "pattern": "^ch[1-9][0-9]*$" },
+    "nodeId": { "type": "string", "pattern": "^nd[1-9][0-9]*$", "description": "WS-024. Nodo Host (envío, Sum)." },
+    "endpoint": {
+      "type": "string",
+      "pattern": "^(in|pre|trim|ch[1-9][0-9]*\\.in|pl[1-9][0-9]*|nd[1-9][0-9]*)$",
+      "description": "WS-024. in, pre y trim son del propio canal; chN.in es la entrada de otro canal."
+    },
+    "send": {
+      "type": "object",
+      "required": ["id", "to"],
+      "description": "WS-024. Envío del canal: a un bus (chN) o a la key de un plugin (plN:sidechain).",
+      "properties": {
+        "id": { "$ref": "#/$defs/nodeId" },
+        "to": { "type": "string", "pattern": "^(ch[1-9][0-9]*|pl[1-9][0-9]*:sidechain)$" },
+        "from": {
+          "$ref": "#/$defs/endpoint",
+          "description": "WS-164. Toma intermedia del propio canal: su entrada (`in`), un plugin de su cadena (`plN`) o un nodo Sum (`ndN`); es lo único que escribe el motor. Se omite = toma clásica (pre si `pre`, trim si no). Con toma intermedia, `pre: false` sigue el fader, el mute y el solo del canal. Al leer también se aceptan `pre` y `trim` (se normalizan a `pre: true`/`false` sin `from`) y `chN.in` del propio canal (= `in`); un extremo de otro canal o inexistente se descarta con aviso y el envío sale de su toma clásica."
+        },
+        "pre": { "type": "boolean" },
+        "gainDb": { "type": "number" },
+        "mute": { "type": "boolean" }
+      }
+    },
+    "hostNode": {
+      "type": "object",
+      "required": ["id", "kind"],
+      "properties": { "id": { "$ref": "#/$defs/nodeId" }, "kind": { "enum": ["sum", "send"] } }
+    },
+    "connection": {
+      "type": "object",
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "$ref": "#/$defs/endpoint" },
+        "to": { "$ref": "#/$defs/endpoint" },
+        "port": { "enum": ["main", "sidechain"], "description": "Se omite para main." }
+      }
+    },
+    "pluginId": { "type": "string", "pattern": "^pl[1-9][0-9]*$" },
+    "snapshotId": { "type": "string", "pattern": "^sn[1-9][0-9]*$" },
+    "paramId": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$", "description": "Id nativo del formato, en decimal." },
+    "normalized": { "type": "number", "minimum": 0, "maximum": 1 },
+    "ports": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "Entradas o salidas físicas, numeradas desde 1." },
+    "channel": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/channelId" },
+        "name": { "type": "string" },
+        "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "kind": { "enum": ["input", "bus"], "description": "WS-024. Se omite en un canal de entrada." },
+        "busWidth": { "enum": [1, 2], "description": "WS-024. Sólo bus." },
+        "busRole": { "enum": ["fx", "group"], "description": "WS-164. Sólo bus: papel guardado (grupo o bus de efecto). Se omite = \"fx\"; sólo se escribe \"group\". No cambia el audio." },
+        "in": { "$ref": "#/$defs/ports", "description": "Un bus no tiene `in`." },
+        "out": { "$ref": "#/$defs/ports" },
+        "outBus": { "$ref": "#/$defs/channelId", "description": "WS-164. Salida a bus: además de `out`, la salida del canal (tras el fader) entra en este bus (otro canal `kind: \"bus\"`). Sin nivel propio; el pánico no la calla. Se omite si no hay." },
+        "gainDb": { "type": "number" },
+        "mute": { "type": "boolean" },
+        "inputGainDb": { "type": "number", "description": "WS-211 (ADR-0017). Ganancia de entrada del canal en dB, antes del primer plugin (en un bus, sobre la suma de lo que le llega). Rango del motor de −24 a +12 dB (hasta la beta.20, +24), sin suelo de silencio; un valor guardado fuera de rango carga saturado (por debajo, con el aviso session.gainOutOfRange; por encima de +12, con session.inputGainClamped), por eso aquí no hay mínimo ni máximo. Se omite = 0 dB; el motor sólo la escribe si no vale 0. No va en los snapshots. Una versión anterior a WS-211 conserva la clave al guardar pero no la aplica." },
+        "chainOutGainDb": { "type": "number", "description": "WS-211 (ADR-0017), retirada en WS-215. Era la ganancia de salida de la cadena en dB (tras el último plugin y antes del fader), que sólo escribieron la beta.17 y la beta.18. Ya no se aplica: al cargar una sesión que la trae distinta de 0 el motor avisa con session.chainOutGainRetired (un solo aviso con todos los canales afectados) y la descarta, así que al guardar desaparece y el aviso con ella (decisión del proyecto, 2026-11-17; una beta anterior que abra la sesión guardada verá 0 dB). Para el nivel del canal está el fader." },
+        "chain": { "type": "array", "items": { "$ref": "#/$defs/pluginId" } },
+        "sends": { "type": "array", "items": { "$ref": "#/$defs/send" } },
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/hostNode" } },
+        "routing": { "type": "array", "items": { "$ref": "#/$defs/connection" }, "description": "WS-024. Vacío = forma lineal." }
+      },
+      "if": { "properties": { "kind": { "const": "bus" } }, "required": ["kind"] },
+      "then": { "not": { "required": ["in"] } }
+    },
+    "plugin": {
+      "type": "object",
+      "required": ["id", "ref"],
+      "properties": {
+        "id": { "$ref": "#/$defs/pluginId" },
+        "label": { "type": "string" },
+        "bypass": { "type": "boolean" },
+        "sidechainChannels": { "type": "integer", "minimum": 0, "maximum": 2, "description": "WS-024. Ancho del bus de sidechain; 0 = sin bus." },
+        "ref": {
+          "type": "object",
+          "required": ["format", "uid"],
+          "properties": {
+            "format": { "enum": ["VST3", "AU", "CLAP", "LV2"] },
+            "uid": { "type": "string", "minLength": 1 },
+            "name": { "type": "string" },
+            "vendor": { "type": "string" },
+            "version": { "type": "string" },
+            "path": {
+              "type": "string",
+              "pattern": "^(|\\$(VST3|VST3_USER|CLAP|CLAP_USER|SESSION)(/[^/\\\\:]+)*)$",
+              "description": "Raíz simbólica y separador '/'; vacía en AU."
+            }
+          }
+        },
+        "state": {
+          "type": "object",
+          "description": "El blob manda: params es sólo una proyección.",
+          "required": ["codec", "sha256", "base64"],
+          "properties": {
+            "codec": { "enum": ["juce.vst3", "juce.au", "clap.state", "reaper-raw"] },
+            "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "base64": { "type": "string", "pattern": "^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$" }
+          }
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "value"],
+            "properties": {
+              "id": { "$ref": "#/$defs/paramId" },
+              "name": { "type": "string" },
+              "value": { "$ref": "#/$defs/normalized" },
+              "text": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/snapshotId" },
+        "name": { "type": "string" },
+        "scope": { "type": "string", "description": "v1 escribe y aplica \"all\". Otro valor (de una versión posterior o de la Pro) carga con session.unknownScope, actúa como \"all\" y se reescribe tal cual (WS-192)." },
+        "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "description": "WS-024." },
+        "keyTrigger": { "type": "string", "description": "WS-024. Tecla textual (F1, ctrl+1); la interpreta la UI." },
+        "sends": {
+          "type": "object",
+          "description": "WS-024. Niveles de envío por nodo.",
+          "propertyNames": { "$ref": "#/$defs/nodeId" },
+          "additionalProperties": {
+            "type": "object",
+            "properties": { "gainDb": { "type": "number" }, "mute": { "type": "boolean" } }
+          }
+        },
+        "trigger": {
+          "type": "object",
+          "properties": {
+            "midi": {
+              "type": "object",
+              "if": { "required": ["type"], "properties": { "type": { "not": { "const": "programChange" } } } },
+              "else": { "required": ["channel", "program"] },
+              "properties": {
+                "type": { "type": "string", "description": "Se omite o vale programChange. Otro tipo no se interpreta, avisa session.unknownTrigger y el objeto se reescribe tal cual (WS-192)." },
+                "channel": { "type": "integer", "minimum": 1, "maximum": 16 },
+                "program": { "type": "integer", "minimum": 0, "maximum": 127 }
+              }
+            }
+          }
+        },
+        "channels": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/channelId" },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "gainDb": { "type": "number" },
+              "mute": { "type": "boolean" }
+            }
+          }
+        },
+        "plugins": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/pluginId" },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "bypass": { "type": "boolean" },
+              "params": {
+                "type": "object",
+                "propertyNames": { "$ref": "#/$defs/paramId" },
+                "additionalProperties": { "$ref": "#/$defs/normalized" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

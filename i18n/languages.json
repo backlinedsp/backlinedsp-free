@@ -1,0 +1,10 @@
+{
+  "es": {
+    "decimal": ",",
+    "listAnd": "y",
+    "name": "Español",
+    "official": true,
+    "plural": "es",
+    "spaceBeforePercent": true
+  }
+}

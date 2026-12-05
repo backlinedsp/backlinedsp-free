@@ -1,0 +1,52 @@
+# Build
+build/
+out/
+cmake-build-*/
+*.o
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.a
+*.dylib
+*.so
+*.dll
+*.exe
+*.app/
+*.dmg
+*.msi
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.xcodeproj/
+*.xcworkspace/
+*.user
+*.suo
+
+# Dependencias descargadas
+third_party/_deps/
+
+# Sistema
+.DS_Store
+Thumbs.db
+*.log.tmp
+*.stackdump
+
+# Secretos
+*.p12
+*.pfx
+secrets/
+
+# Python
+__pycache__/
+*.pyc
+
+# Remoto web: salida de build y dependencias npm
+remote-ui/dist/
+remote-ui/node_modules/
+
+# Paquetes compilados localmente
+releases/*

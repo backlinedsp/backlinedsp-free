@@ -1,0 +1,24 @@
+BacklineDSP Free
+================
+
+Host de plugins en tiempo real para sonido en vivo. Licencia AGPLv3 (ver LICENSE).
+Avisos de componentes de terceros: THIRD_PARTY_NOTICES.md.
+
+Arranque
+--------
+  backlinedsp-free.exe           abre la aplicación (motor e interfaz).
+  backlinedsp-cli.exe            herramienta de línea de comandos para hablar con el motor.
+  backlinedsp-free.exe --headless --selftest
+                               comprueba que el motor arranca y responde (devuelve 0 si todo va bien).
+
+Los plugins (VST3, CLAP) se buscan en las carpetas habituales del sistema; BacklineDSP no escanea nada al instalarse.
+
+Si tenías Workstage Free
+------------------------
+BacklineDSP Free se instala AL LADO de Workstage Free: no lo modifica ni lo desinstala. Si quieres quitar Workstage,
+hazlo tú desde «Aplicaciones instaladas» de Windows. Tus datos y sesiones de Workstage se traen a BacklineDSP la
+primera vez que arranque (las sesiones .wstage se abren como importación y se guardan como .backline).
+
+Manual
+------
+El manual de usuario se publicará con la versión 1.0 (enlace en la documentación del proyecto).

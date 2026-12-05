@@ -1,0 +1,708 @@
+{
+ "activeSnapshot": "sn1",
+ "channelOrder": [
+  "ch1",
+  "ch2",
+  "ch3",
+  "ch5"
+ ],
+ "channels": {
+  "ch1": {
+   "active": true,
+   "busWidth": null,
+   "chain": [
+    "pl1",
+    "pl2"
+   ],
+   "color": "#E0A030",
+   "compensationSamples": 0,
+   "gainDb": 1.5,
+   "in": [
+    1
+   ],
+   "kind": "input",
+   "latencySamples": 0,
+   "mute": false,
+   "name": "Voz principal",
+   "nodes": [
+    {
+     "id": "nd1",
+     "kind": "sum"
+    }
+   ],
+   "out": [
+    1
+   ],
+   "routing": [
+    {
+     "from": "in",
+     "to": "pl1"
+    },
+    {
+     "from": "in",
+     "to": "pl2"
+    },
+    {
+     "from": "pl1",
+     "to": "nd1"
+    },
+    {
+     "from": "pl2",
+     "to": "nd1"
+    },
+    {
+     "from": "nd1",
+     "to": "pre"
+    },
+    {
+     "from": "ch2.in",
+     "port": "sidechain",
+     "to": "pl2"
+    }
+   ],
+   "sends": [
+    {
+     "gainDb": 0,
+     "id": "nd2",
+     "mute": false,
+     "pre": false,
+     "to": "ch5"
+    }
+   ],
+   "shape": "hostNodes",
+   "solo": false
+  },
+  "ch2": {
+   "active": true,
+   "busWidth": null,
+   "chain": [],
+   "color": "#30A0E0",
+   "compensationSamples": 0,
+   "gainDb": 0,
+   "in": [
+    2
+   ],
+   "kind": "input",
+   "latencySamples": 0,
+   "mute": true,
+   "name": "Voz 2",
+   "nodes": [],
+   "out": [
+    2
+   ],
+   "routing": [],
+   "sends": [],
+   "shape": "linear",
+   "solo": false
+  },
+  "ch3": {
+   "active": true,
+   "busWidth": null,
+   "chain": [],
+   "color": "#60C060",
+   "compensationSamples": 0,
+   "gainDb": -3,
+   "in": [
+    3
+   ],
+   "kind": "input",
+   "latencySamples": 0,
+   "mute": false,
+   "name": "Bajo DI",
+   "nodes": [],
+   "out": [
+    3
+   ],
+   "routing": [],
+   "sends": [
+    {
+     "gainDb": 0,
+     "id": "nd3",
+     "mute": false,
+     "pre": true,
+     "to": "ch5"
+    }
+   ],
+   "shape": "linear",
+   "solo": false
+  },
+  "ch5": {
+   "active": true,
+   "busWidth": 2,
+   "chain": [],
+   "color": "#E06060",
+   "compensationSamples": 0,
+   "gainDb": 0,
+   "in": [],
+   "kind": "bus",
+   "latencySamples": 0,
+   "mute": false,
+   "name": "Bus FX",
+   "nodes": [],
+   "out": [
+    5,
+    6
+   ],
+   "routing": [],
+   "sends": [],
+   "shape": "linear",
+   "solo": false
+  }
+ },
+ "clients": [
+  {
+   "clientId": 1,
+   "kind": "desktop",
+   "name": "Preparación"
+  }
+ ],
+ "control": {
+  "dropped": 0,
+  "lastError": null,
+  "lastMessage": null,
+  "learn": {
+   "armed": false
+  },
+  "map": {
+   "bindingOrder": [
+    "bd1",
+    "bd2",
+    "bd3",
+    "bd4"
+   ],
+   "bindings": {
+    "bd1": {
+     "action": {
+      "channel": "ch2",
+      "kind": "setMute"
+     },
+     "label": "Mute guitarra",
+     "source": "cc:1:20"
+    },
+    "bd2": {
+     "action": {
+      "kind": "stepSnapshot",
+      "step": 1
+     },
+     "label": "Siguiente",
+     "source": "note:10:41"
+    },
+    "bd3": {
+     "action": {
+      "kind": "recallSnapshot",
+      "snapshot": "sn2"
+     },
+     "label": "Canción 2",
+     "source": "pc:1:5"
+    },
+    "bd4": {
+     "action": {
+      "inverted": true,
+      "kind": "setParam",
+      "max": 0.9,
+      "min": 0.1,
+      "node": "pl1",
+      "param": "1"
+     },
+     "label": "Ganancia",
+     "source": "cc:*:7"
+    }
+   },
+   "midiDevice": "",
+   "osc": {
+    "enabled": false,
+    "inPort": 9000,
+    "outHost": "",
+    "outPort": 9001
+   }
+  },
+  "midiOpen": false,
+  "oscOpen": false,
+  "oscPort": null
+ },
+ "editors": {},
+ "engine": {
+  "audio": {
+   "backend": "Simulated",
+   "bufferSize": 64,
+   "callbackGaps": 0,
+   "cpuLoad": 0,
+   "device": {
+    "backend": "Simulated",
+    "bufferSizes": [
+     32,
+     64,
+     128,
+     256,
+     480,
+     512
+    ],
+    "currentSampleRate": 48000,
+    "defaultBufferSize": 64,
+    "defaultInputChannels": [
+     1,
+     2
+    ],
+    "defaultOutputChannels": [
+     1,
+     2
+    ],
+    "defaultSampleRate": 48000,
+    "elapsedMs": 0,
+    "error": null,
+    "inputDevice": "BacklineDSP Simulated I/O",
+    "inputNames": [
+     "Sim In 1",
+     "Sim In 2",
+     "Sim In 3",
+     "Sim In 4",
+     "Sim In 5",
+     "Sim In 6",
+     "Sim In 7",
+     "Sim In 8"
+    ],
+    "method": "openDevice",
+    "outputDevice": "BacklineDSP Simulated I/O",
+    "outputNames": [
+     "Sim Out 1",
+     "Sim Out 2",
+     "Sim Out 3",
+     "Sim Out 4",
+     "Sim Out 5",
+     "Sim Out 6",
+     "Sim Out 7",
+     "Sim Out 8"
+    ],
+    "sampleRates": [
+     44100,
+     48000,
+     96000
+    ],
+    "warnings": [
+     "no existe el backend 'Windows Audio (Exclusive Mode)' en esta máquina: se usa 'Simulated'"
+    ]
+   },
+   "deviceName": "BacklineDSP Simulated I/O",
+   "driverXruns": 0,
+   "effectiveBufferSize": 64,
+   "inputDevice": "BacklineDSP Simulated I/O",
+   "inputLatencySamples": 0,
+   "lastError": null,
+   "loopback": {
+    "bufferSamples": null,
+    "confidenceDb": null,
+    "error": null,
+    "hostAddedSamples": null,
+    "id": 0,
+    "input": null,
+    "latencyMs": null,
+    "latencySamples": null,
+    "measurementsSamples": null,
+    "noiseFloorDb": null,
+    "output": null,
+    "peakDb": null,
+    "phase": "idle",
+    "repetitions": null,
+    "reportedInputSamples": null,
+    "reportedMs": null,
+    "reportedOutputSamples": null,
+    "spreadSamples": null
+   },
+   "maxCallbackNs": 0,
+   "maxGapNs": 0,
+   "measuredPeriodMs": 1.333,
+   "numInputs": 5,
+   "numOutputs": 5,
+   "openMs": 0.6,
+   "outputDevice": "BacklineDSP Simulated I/O",
+   "outputLatencySamples": 0,
+   "overruns": 0,
+   "peakCallbackNs": 1500,
+   "peakGapNs": 1557600,
+   "render": {
+    "graphGeneration": 13,
+    "nonFiniteOutputs": 0,
+    "oversizeBlocks": 0,
+    "recallRetries": 0
+   },
+   "sampleRate": 48000,
+   "state": "running"
+  },
+  "panic": {
+   "on": false,
+   "since": null
+  },
+  "showLocked": false
+ },
+ "latency": {
+  "delays": [],
+  "generation": 13,
+  "maxOutputSamples": 0,
+  "nodes": {
+   "ch1.in": {
+    "in": 0,
+    "out": 0
+   },
+   "ch1.out": {
+    "in": 0,
+    "out": 0
+   },
+   "ch1.pre": {
+    "in": 0,
+    "out": 0
+   },
+   "ch1.trim": {
+    "in": 0,
+    "out": 0
+   },
+   "ch2.in": {
+    "in": 0,
+    "out": 0
+   },
+   "ch2.out": {
+    "in": 0,
+    "out": 0
+   },
+   "ch2.pre": {
+    "in": 0,
+    "out": 0
+   },
+   "ch2.trim": {
+    "in": 0,
+    "out": 0
+   },
+   "ch3.in": {
+    "in": 0,
+    "out": 0
+   },
+   "ch3.out": {
+    "in": 0,
+    "out": 0
+   },
+   "ch3.pre": {
+    "in": 0,
+    "out": 0
+   },
+   "ch3.trim": {
+    "in": 0,
+    "out": 0
+   },
+   "ch5.in": {
+    "in": 0,
+    "out": 0
+   },
+   "ch5.out": {
+    "in": 0,
+    "out": 0
+   },
+   "ch5.pre": {
+    "in": 0,
+    "out": 0
+   },
+   "ch5.trim": {
+    "in": 0,
+    "out": 0
+   },
+   "nd1": {
+    "in": 0,
+    "out": 0
+   },
+   "nd2": {
+    "in": 0,
+    "out": 0
+   },
+   "nd3": {
+    "in": 0,
+    "out": 0
+   },
+   "pl1": {
+    "in": 0,
+    "out": 0
+   },
+   "pl2": {
+    "in": 0,
+    "out": 0
+   }
+  }
+ },
+ "limits": {
+  "channels": {
+   "max": 4,
+   "used": 4
+  },
+  "pluginInstances": {
+   "max": 5,
+   "used": 2
+  },
+  "remoteClients": {
+   "max": 1,
+   "used": 0
+  }
+ },
+ "network": {
+  "addresses": [
+   "192.168.1.136"
+  ],
+  "lan": false,
+  "port": 56469
+ },
+ "plugins": {
+  "pl1": {
+   "active": true,
+   "bypass": false,
+   "editorSize": null,
+   "hasEditor": false,
+   "instance": "notInCatalog",
+   "label": "EQ voz",
+   "latencySamples": 0,
+   "missing": false,
+   "nonFiniteBlocks": 0,
+   "paramOrder": [
+    "1",
+    "2"
+   ],
+   "params": {
+    "1": {
+     "default": 0,
+     "flags": [
+      "automatable"
+     ],
+     "gesture": null,
+     "name": "Band 1 Frequency",
+     "steps": 0,
+     "text": "0.421",
+     "unit": "",
+     "value": 0.4213
+    },
+    "2": {
+     "default": 0,
+     "flags": [
+      "automatable"
+     ],
+     "gesture": null,
+     "name": "Band 1 Gain",
+     "steps": 0,
+     "text": "0.467",
+     "unit": "",
+     "value": 0.4667
+    }
+   },
+   "ref": {
+    "format": "CLAP",
+    "name": "Pro-Q 4",
+    "uid": "com.fabfilter.pro-q.4",
+    "vendor": "FabFilter",
+    "version": "4.0.0"
+   },
+   "sidechainChannels": null,
+   "thumbnail": null
+  },
+  "pl2": {
+   "active": true,
+   "bypass": true,
+   "editorSize": null,
+   "hasEditor": false,
+   "instance": "notInCatalog",
+   "label": "Dinámica voz",
+   "latencySamples": 0,
+   "missing": false,
+   "nonFiniteBlocks": 0,
+   "paramOrder": [
+    "1001",
+    "1002"
+   ],
+   "params": {
+    "1001": {
+     "default": 0,
+     "flags": [
+      "automatable"
+     ],
+     "gesture": null,
+     "name": "Band 1 Threshold",
+     "steps": 0,
+     "text": "0.620",
+     "unit": "",
+     "value": 0.62
+    },
+    "1002": {
+     "default": 0,
+     "flags": [
+      "automatable"
+     ],
+     "gesture": null,
+     "name": "Output Gain",
+     "steps": 0,
+     "text": "0.500",
+     "unit": "",
+     "value": 0.5
+    }
+   },
+   "ref": {
+    "format": "VST3",
+    "name": "TDR Nova",
+    "uid": "0F1E2D3C4B5A69788796A5B4C3D2E1F0",
+    "vendor": "Tokyo Dawn Labs",
+    "version": "2.0.0"
+   },
+   "sidechainChannels": null,
+   "thumbnail": null
+  }
+ },
+ "scanner": {
+  "currentFile": null,
+  "filesDone": 0,
+  "filesTotal": 0,
+  "lastSummary": null,
+  "roots": [
+   {
+    "format": "VST3",
+    "path": "C:\\Program Files\\Common Files\\VST3-usuario"
+   },
+   {
+    "format": "VST3",
+    "path": "C:\\Program Files\\Common Files\\VST3"
+   },
+   {
+    "format": "CLAP",
+    "path": "C:\\Temp\\backlinedsp-cap\\cpf\\CLAP"
+   },
+   {
+    "format": "CLAP",
+    "path": "C:\\Program Files\\Common Files\\CLAP-usuario"
+   }
+  ],
+  "running": false
+ },
+ "session": {
+  "dirty": false,
+  "id": "3253b3eb-8300-4ab1-8bbc-6f3c512f5e49",
+  "latencyBudgetMs": 0,
+  "name": "Bar La Ruta - viernes",
+  "path": "C:/Temp/backlinedsp-cap/sesion.wstage",
+  "readOnly": false
+ },
+ "snapshotOrder": [
+  "sn1",
+  "sn2",
+  "sn3"
+ ],
+ "snapshots": {
+  "sn1": {
+   "channels": {
+    "ch1": {
+     "gainDb": 1.5,
+     "mute": false
+    },
+    "ch2": {
+     "gainDb": 0,
+     "mute": false
+    },
+    "ch3": {
+     "gainDb": -3,
+     "mute": false
+    }
+   },
+   "color": "",
+   "keyTrigger": "",
+   "name": "Canción 1 - balada",
+   "plugins": {
+    "pl1": {
+     "bypass": false,
+     "params": {
+      "1": 0.4213,
+      "2": 0.4667
+     }
+    },
+    "pl2": {
+     "bypass": true,
+     "params": {
+      "1001": 0.62,
+      "1002": 0.5
+     }
+    }
+   },
+   "sends": {},
+   "trigger": {
+    "midi": {
+     "channel": 1,
+     "program": 0,
+     "type": "programChange"
+    }
+   }
+  },
+  "sn2": {
+   "channels": {
+    "ch1": {
+     "gainDb": 0,
+     "mute": false
+    },
+    "ch2": {
+     "gainDb": 0,
+     "mute": false
+    },
+    "ch3": {
+     "gainDb": -3,
+     "mute": false
+    }
+   },
+   "color": "",
+   "keyTrigger": "",
+   "name": "Canción 2 - rock",
+   "plugins": {
+    "pl1": {
+     "bypass": false,
+     "params": {
+      "1": 0.4213,
+      "2": 0.4667
+     }
+    },
+    "pl2": {
+     "bypass": false,
+     "params": {
+      "1001": 0.62,
+      "1002": 0.5
+     }
+    }
+   },
+   "sends": {},
+   "trigger": null
+  },
+  "sn3": {
+   "channels": {
+    "ch1": {
+     "gainDb": 0,
+     "mute": false
+    },
+    "ch2": {
+     "gainDb": 0,
+     "mute": false
+    },
+    "ch3": {
+     "gainDb": -3,
+     "mute": false
+    }
+   },
+   "color": "",
+   "keyTrigger": "",
+   "name": "Final - bises",
+   "plugins": {
+    "pl1": {
+     "bypass": false,
+     "params": {
+      "1": 0.4213,
+      "2": 0.4667
+     }
+    },
+    "pl2": {
+     "bypass": false,
+     "params": {
+      "1001": 0.62,
+      "1002": 0.5
+     }
+    }
+   },
+   "sends": {},
+   "trigger": null
+  }
+ }
+}

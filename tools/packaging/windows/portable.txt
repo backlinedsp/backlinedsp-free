@@ -1,0 +1,13 @@
+BacklineDSP Free - versión portable
+====================================
+
+Este zip no instala nada: descomprímelo donde quieras y ejecuta backlinedsp-free.exe.
+
+Datos de usuario: por ahora BacklineDSP guarda sus datos en %LOCALAPPDATA%\BacklineDSP. Para mantenerlos junto al
+ejecutable (por ejemplo en un pendrive), define antes de arrancar la variable de entorno BACKLINEDSP_DATA_DIR con la
+carpeta deseada, por ejemplo:
+
+    set BACKLINEDSP_DATA_DIR=%~dp0datos
+    backlinedsp-free.exe
+
+(El modo portable automático, que detecta este archivo, está pendiente: ver tarea WS-015 bis.)

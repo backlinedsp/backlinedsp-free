@@ -1,0 +1,3 @@
+{
+  "engine.notice.audio.deviceFailed": "No se pudo abrir el dispositivo de audio: {detail}"
+}

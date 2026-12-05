@@ -1,0 +1,10 @@
+# Finales de línea: el repositorio es LF; git normaliza al añadir al índice (evita diffs de archivo completo por CRLF).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.wav binary
+*.pdf binary
+*.clap binary
+*.vst3 binary
+*.ico binary
+*.icns binary

@@ -1,0 +1,841 @@
+{
+ "_comment": "WS-153 (fase c): consejos de cortes de audio por causa y dispositivo. Lo leen core/ui/tests/Ws153UiTests.cpp (CutsLogic.cpp) y remote-ui/tests/ws153c.test.ts (lib/cuts.ts): los dos lados deben dar exactamente esto. Generado con la tabla de WS-159 §2.6.",
+ "cases": [
+  {
+   "name": "sin cortes",
+   "backend": "ASIO",
+   "counts": {
+    "overload": 0,
+    "late": 0,
+    "driver": 0
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "nothing",
+    "text": "No hace falta tocar nada.",
+    "items": [],
+    "pointsToDevice": false
+   }
+  },
+  {
+   "name": "dos cortes: observa",
+   "backend": "ASIO",
+   "counts": {
+    "overload": 0,
+    "late": 2,
+    "driver": 0
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "observe",
+    "text": "Con tan pocos cortes puede ser casual. Pon a cero y sigue observando antes de cambiar nada.",
+    "items": [],
+    "pointsToDevice": false
+   }
+  },
+  {
+   "name": "Windows Audio / overload",
+   "backend": "Windows Audio",
+   "counts": {
+    "overload": 5,
+    "late": 0,
+    "driver": 0
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "overload",
+      "main": "Baja la carga: pon en bypass el plugin más pesado o quita uno (mira «CPU» en la barra).",
+      "then": [
+       "Cierra los programas que no uses. El búfer lo fija Windows: aquí no se puede cambiar."
+      ]
+     }
+    ],
+    "pointsToDevice": false
+   }
+  },
+  {
+   "name": "Windows Audio / late",
+   "backend": "Windows Audio",
+   "counts": {
+    "overload": 0,
+    "late": 5,
+    "driver": 0
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "late",
+      "main": "Cierra otros programas abiertos.",
+      "then": [
+       "Pon el plan de energía en «Alto rendimiento» y enchufa el portátil.",
+       "Para directo, cambia a la API de baja latencia de tu tarjeta (ASIO)."
+      ]
+     }
+    ],
+    "pointsToDevice": false
+   }
+  },
+  {
+   "name": "Windows Audio / driver",
+   "backend": "Windows Audio",
+   "counts": {
+    "overload": 0,
+    "late": 0,
+    "driver": 5
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "driver",
+      "main": "Revisa el cable y el puerto USB (prueba otro puerto directo, sin concentrador).",
+      "then": [
+       "Actualiza el driver de la tarjeta.",
+       "Si persiste, prueba el modo ASIO de la tarjeta."
+      ]
+     }
+    ],
+    "pointsToDevice": false
+   }
+  },
+  {
+   "name": "Windows Audio (Exclusive Mode) / overload",
+   "backend": "Windows Audio (Exclusive Mode)",
+   "counts": {
+    "overload": 5,
+    "late": 0,
+    "driver": 0
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "overload",
+      "main": "Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia).",
+      "then": [
+       "Quita o pon en bypass el plugin más pesado."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "Windows Audio (Exclusive Mode) / late",
+   "backend": "Windows Audio (Exclusive Mode)",
+   "counts": {
+    "overload": 0,
+    "late": 5,
+    "driver": 0
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "late",
+      "main": "Cierra otros programas abiertos.",
+      "then": [
+       "Pon el plan de energía en «Alto rendimiento» y desactiva el ahorro de USB.",
+       "Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia)."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "Windows Audio (Exclusive Mode) / driver",
+   "backend": "Windows Audio (Exclusive Mode)",
+   "counts": {
+    "overload": 0,
+    "late": 0,
+    "driver": 5
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "driver",
+      "main": "Revisa el cable y el puerto USB, sin concentrador.",
+      "then": [
+       "Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia).",
+       "Actualiza el driver."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "ASIO / overload",
+   "backend": "ASIO",
+   "counts": {
+    "overload": 5,
+    "late": 0,
+    "driver": 0
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "overload",
+      "main": "Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia).",
+      "then": [
+       "Quita o pon en bypass el plugin más pesado."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "ASIO / late",
+   "backend": "ASIO",
+   "counts": {
+    "overload": 0,
+    "late": 5,
+    "driver": 0
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "late",
+      "main": "Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia).",
+      "then": [
+       "Pon el plan de energía en «Alto rendimiento» y cierra otros programas.",
+       "Actualiza el driver ASIO."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "ASIO / driver",
+   "backend": "ASIO",
+   "counts": {
+    "overload": 0,
+    "late": 0,
+    "driver": 5
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "driver",
+      "main": "Sube el búfer en el panel de control del driver ASIO de la tarjeta (a veces es distinto al de BacklineDSP).",
+      "then": [
+       "Revisa el cable y el puerto.",
+       "Actualiza el driver."
+      ]
+     }
+    ],
+    "pointsToDevice": false
+   }
+  },
+  {
+   "name": "DirectSound / overload",
+   "backend": "DirectSound",
+   "counts": {
+    "overload": 5,
+    "late": 0,
+    "driver": 0
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "overload",
+      "main": "Cambia a ASIO o a Windows Audio si tu tarjeta lo ofrece (DirectSound añade mucha latencia y no es fiable en directo).",
+      "then": [
+       "Quita un plugin pesado."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "DirectSound / late",
+   "backend": "DirectSound",
+   "counts": {
+    "overload": 0,
+    "late": 5,
+    "driver": 0
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "late",
+      "main": "Cambia a ASIO o a Windows Audio.",
+      "then": [
+       "Cierra otros programas y pon el plan de energía en «Alto rendimiento»."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "DirectSound / driver",
+   "backend": "DirectSound",
+   "counts": {
+    "overload": 0,
+    "late": 0,
+    "driver": 5
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "driver",
+      "main": "Cambia a ASIO o a Windows Audio.",
+      "then": [
+       "Revisa el cable y el puerto."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "CoreAudio / overload",
+   "backend": "CoreAudio",
+   "counts": {
+    "overload": 5,
+    "late": 0,
+    "driver": 0
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "overload",
+      "main": "Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia).",
+      "then": [
+       "Quita o pon en bypass el plugin más pesado."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "CoreAudio / late",
+   "backend": "CoreAudio",
+   "counts": {
+    "overload": 0,
+    "late": 5,
+    "driver": 0
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "late",
+      "main": "Cierra otros programas abiertos.",
+      "then": [
+       "Desactiva el «Ahorro de energía» del sistema.",
+       "Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia)."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "CoreAudio / driver",
+   "backend": "CoreAudio",
+   "counts": {
+    "overload": 0,
+    "late": 0,
+    "driver": 5
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "driver",
+      "main": "Revisa el cable y el puerto.",
+      "then": [
+       "Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia).",
+       "Actualiza el driver."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "backend desconocido / overload",
+   "backend": "",
+   "counts": {
+    "overload": 5,
+    "late": 0,
+    "driver": 0
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "overload",
+      "main": "Quita o pon en bypass el plugin más pesado.",
+      "then": [
+       "Revisa el dispositivo en Canales › Dispositivo."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "overload 3 + late 2 en exclusivo (justo el 60 %): una sola causa",
+   "backend": "Windows Audio (Exclusive Mode)",
+   "counts": {
+    "overload": 3,
+    "late": 2,
+    "driver": 0
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "overload",
+      "main": "Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia).",
+      "then": [
+       "Quita o pon en bypass el plugin más pesado."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "empate overload 2 + late 2 + driver 1",
+   "backend": "ASIO",
+   "counts": {
+    "overload": 2,
+    "late": 2,
+    "driver": 1
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "overload",
+      "main": "Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia).",
+      "then": [
+       "Quita o pon en bypass el plugin más pesado."
+      ]
+     },
+     {
+      "cause": "late",
+      "main": "Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia).",
+      "then": [
+       "Pon el plan de energía en «Alto rendimiento» y cierra otros programas.",
+       "Actualiza el driver ASIO."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "dominante clara (80 %): una sola causa",
+   "backend": "ASIO",
+   "counts": {
+    "overload": 0,
+    "late": 2,
+    "driver": 8
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "driver",
+      "main": "Sube el búfer en el panel de control del driver ASIO de la tarjeta (a veces es distinto al de BacklineDSP).",
+      "then": [
+       "Revisa el cable y el puerto.",
+       "Actualiza el driver."
+      ]
+     }
+    ],
+    "pointsToDevice": false
+   }
+  },
+  {
+   "name": "SHOW activo / overload en ASIO",
+   "backend": "ASIO",
+   "counts": {
+    "overload": 5,
+    "late": 0,
+    "driver": 0
+   },
+   "showMode": true,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "overload",
+      "main": "Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia). Con SHOW activo no puedes cambiarlo; hazlo en el descanso.",
+      "then": [
+       "Quita o pon en bypass el plugin más pesado."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "SHOW activo / overload en DirectSound",
+   "backend": "DirectSound",
+   "counts": {
+    "overload": 5,
+    "late": 0,
+    "driver": 0
+   },
+   "showMode": true,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "overload",
+      "main": "Cambia a ASIO o a Windows Audio si tu tarjeta lo ofrece (DirectSound añade mucha latencia y no es fiable en directo). Con SHOW activo no puedes cambiarlo; hazlo en el descanso.",
+      "then": [
+       "Quita un plugin pesado."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "sin lista de búferes",
+   "backend": "ASIO",
+   "counts": {
+    "overload": 5,
+    "late": 0,
+    "driver": 0
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "overload",
+      "main": "Sube el búfer un escalón en Canales › Dispositivo.",
+      "then": [
+       "Quita o pon en bypass el plugin más pesado."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "búfer máximo: no hay escalón siguiente",
+   "backend": "ASIO",
+   "counts": {
+    "overload": 5,
+    "late": 0,
+    "driver": 0
+   },
+   "showMode": false,
+   "bufferSize": 512,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "overload",
+      "main": "Sube el búfer un escalón en Canales › Dispositivo.",
+      "then": [
+       "Quita o pon en bypass el plugin más pesado."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  },
+  {
+   "name": "mezcla overload 3 + late 2 + driver 1 en exclusivo",
+   "backend": "Windows Audio (Exclusive Mode)",
+   "counts": {
+    "overload": 3,
+    "late": 2,
+    "driver": 1
+   },
+   "showMode": false,
+   "bufferSize": 128,
+   "bufferSizes": [
+    64,
+    128,
+    256,
+    512
+   ],
+   "sampleRate": 48000,
+   "expect": {
+    "mode": "causes",
+    "text": "",
+    "items": [
+     {
+      "cause": "overload",
+      "main": "Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia).",
+      "then": [
+       "Quita o pon en bypass el plugin más pesado."
+      ]
+     },
+     {
+      "cause": "late",
+      "main": "Cierra otros programas abiertos.",
+      "then": [
+       "Pon el plan de energía en «Alto rendimiento» y desactiva el ahorro de USB.",
+       "Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia)."
+      ]
+     }
+    ],
+    "pointsToDevice": true
+   }
+  }
+ ]
+}

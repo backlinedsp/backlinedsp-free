@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Fragmento de Info.plist de BacklineDSP Free (WS-041, WS-230 c). El bundle lo genera JUCE (juce_add_gui_app); make-dmg.sh
+     fusiona estas claves con PlistBuddy si faltan, ANTES de firmar. Texto en español. -->
+<plist version="1.0">
+<dict>
+    <!-- WS-230 (c): identificador EXPLÍCITO (también fijado en free/CMakeLists.txt con BUNDLE_ID). make-dmg.sh lo comprueba. -->
+    <key>CFBundleIdentifier</key>
+    <string>com.backlinedsp.free</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>BacklineDSP necesita acceder a las entradas de audio para procesar el sonido en directo con tus plugins.</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.3</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Sesión de BacklineDSP</string>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>backline</string>
+            </array>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+        </dict>
+    </array>
+</dict>
+</plist>
