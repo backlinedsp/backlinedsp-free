@@ -1,36 +1,41 @@
+English · [Español](README.es.md)
+
 # BacklineDSP Free
 
-Host de plugins en tiempo real para sonido en vivo: un rack de canales con cadenas de plugins (VST3, AU y CLAP), snapshots
-con recall por MIDI, modo SHOW y control remoto desde el móvil o la tablet. Pensado para ratón y pantalla táctil, y para
-el uso en directo.
+Real-time plugin host for live sound: a channel rack with plugin chains (VST3, AU and CLAP), cues with MIDI recall, SHOW
+mode and remote control from a phone or tablet. Designed for mouse and touch screens, and for live use.
 
-**Estado: beta.** Se usa y se prueba, pero todavía puede cambiar y tener fallos. Importa tus sesiones con cuidado y guarda
-copias antes de un directo. Existirá una edición de pago; esta edición, **BacklineDSP Free**, es libre.
+**Status: beta.** It is in use and being tested, but it may still change and have bugs. Import your sessions with care and
+keep backups before a live show. A paid edition will exist; this edition, **BacklineDSP Free**, is free of charge and open
+source.
 
-## Qué incluye la edición Free
+## What the Free edition includes
 
-- Canales y plugins sin límite de cantidad, con cadenas en serie, paralelos, envíos, sidechain y sumas.
-- Vista Rack y vista Cadena, editor de plugin propio y ajustes por canal.
-- Snapshots con recall por MIDI, modo SHOW que bloquea los cambios peligrosos y botón de pánico.
-- Sesiones guardadas y cargadas (`.backline`); las sesiones antiguas `.wstage` se importan.
-- Un cliente de control remoto (web) conectado a la vez.
-- Windows y macOS.
+- Channels and plugins with no limit on how many, with serial and parallel chains, sends, sidechain and sums.
+- Rack view and Chain view, its own plugin editor and per-channel settings.
+- Cues with MIDI recall, SHOW mode that locks risky changes, and a panic button.
+- Saved and loaded sessions (`.backline`); older `.wstage` sessions are imported.
+- One remote control client (web) connected at a time.
+- Windows and macOS.
 
-## Documentación
+## Documentation
 
-- [Manual de usuario](docs/manual/README.md): instalación, primer sonido, plugins y cadenas, snapshots, SHOW, remoto,
-  atajos, problemas frecuentes y límites de la edición.
-- [Aviso legal](DISCLAIMER.md) y [términos de uso](TERMS.md).
-- [Avisos de terceros](THIRD_PARTY_NOTICES.md): las licencias de las bibliotecas que se incluyen.
+The user manual is currently in Spanish.
 
-## Compilar
+- [User manual](docs/manual/README.md): installation, first sound, plugins and chains, cues, SHOW, remote control,
+  shortcuts, common problems and the limits of this edition.
+- [Legal notice](DISCLAIMER.md) and [terms of use](TERMS.md).
+- [Third-party notices](THIRD_PARTY_NOTICES.md): the licenses of the libraries included.
 
-Hace falta **CMake 3.25 o superior**, Git, una conexión a internet en el primer `configure` (las dependencias con versión
-fija se descargan solas con `FetchContent`) y Python 3 para empaquetar. El primer build tarda un buen rato porque compila JUCE.
+## Build
+
+You need **CMake 3.25 or later**, Git, an internet connection for the first `configure` (fixed-version dependencies are
+downloaded automatically with `FetchContent`) and Python 3 to package. The first build takes a while because it compiles
+JUCE.
 
 ### Windows
 
-Visual Studio 2022 (o sus Build Tools) con la carga de trabajo de C++ y el SDK de Windows.
+Visual Studio 2022 (or its Build Tools) with the C++ workload and the Windows SDK.
 
 ```text
 cmake --preset win-msvc
@@ -38,45 +43,45 @@ cmake --build --preset win-msvc
 ctest --preset win-msvc
 ```
 
-Con `bash tools/build.sh --preset win-msvc` se hacen los tres pasos con un candado (para no compilar dos veces a la vez) y una
-guarda de memoria libre. Los ejecutables quedan en `build/win-msvc/`.
+With `bash tools/build.sh --preset win-msvc` the three steps run together, with a lock (so two builds do not run at the
+same time) and a check for free memory. The executables end up in `build/win-msvc/`.
 
 ### macOS
 
-Xcode 15 o superior (la aplicación completa, no solo las Command Line Tools). Destino mínimo: macOS 13.3.
+Xcode 15 or later (the full app, not only the Command Line Tools). Minimum target: macOS 13.3.
 
 ```text
 cmake --preset mac-clang
 cmake --build --preset mac-clang
 ```
 
-### Remoto web
+### Web remote
 
-El control remoto (`remote-ui/`) necesita Node 22 o superior. Se construye con `-DBACKLINEDSP_BUILD_REMOTE_UI=ON`.
+The remote control (`remote-ui/`) needs Node 22 or later. It is built with `-DBACKLINEDSP_BUILD_REMOTE_UI=ON`.
 
-### Paquetes
+### Packages
 
-`bash tools/package.sh --preset win-msvc` genera el `.zip` portable (y el instalador si tienes Inno Setup 6);
-`bash tools/package.sh --preset mac-clang` genera el `.dmg`. Los paquetes que se compilan así no están firmados.
+`bash tools/package.sh --preset win-msvc` builds the portable `.zip` (and the installer if you have Inno Setup 6);
+`bash tools/package.sh --preset mac-clang` builds the `.dmg`. Packages built this way are not signed.
 
-## Estructura
+## Structure
 
-| Carpeta | Contenido |
+| Folder | Contents |
 |---|---|
-| `core/` | motor: audio, grafo, alojamiento de plugins, sesiones, snapshots, protocolo e interfaz |
-| `free/` | la aplicación BacklineDSP Free |
-| `remote-ui/` | el remoto web |
-| `i18n/` | catálogos de idiomas |
-| `cmake/`, `third_party/` | dependencias y módulos de CMake |
-| `tools/` | scripts de compilación y empaquetado |
-| `docs/manual/` | el manual |
+| `core/` | engine: audio, graph, plugin hosting, sessions, cues, protocol and interface |
+| `free/` | the BacklineDSP Free application |
+| `remote-ui/` | the web remote |
+| `i18n/` | language catalogs |
+| `cmake/`, `third_party/` | dependencies and CMake modules |
+| `tools/` | build and packaging scripts |
+| `docs/manual/` | the user manual |
 
-## Licencia
+## License
 
-BacklineDSP Free se publica bajo la **GNU Affero General Public License v3.0 (AGPLv3)**. El texto completo está en el archivo
-de licencia de la raíz del repositorio. Las bibliotecas de terceros conservan sus licencias, recogidas en
+BacklineDSP Free is released under the **GNU Affero General Public License v3.0 (AGPLv3)**. The full text is in the license
+file at the root of the repository. Third-party libraries keep their own licenses, listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## Soporte
+## Support
 
-Escribe a **soporte@backlinedsp.com**. Antes de avisar de un fallo, mira el capítulo de problemas frecuentes del manual.
+Write to **soporte@backlinedsp.com**. Before reporting a bug, check the common-problems chapter of the manual.
