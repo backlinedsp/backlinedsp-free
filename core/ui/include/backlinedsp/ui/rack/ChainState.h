@@ -9,6 +9,7 @@
 #include "backlinedsp/session/SessionModel.h"
 #include "backlinedsp/ui/DesignTokens.h"
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -55,6 +56,8 @@ struct ChainNodeView
     float latencyMs = 0.0f;     ///< latencia propia del nodo (estimada en el mock)
     float pathLatencyMs = 0.0f; ///< latencia acumulada a la salida del nodo por la ruta más larga (estimada en el mock)
     std::string badge;          ///< "SC <- ch1" (con la flecha) en el plugin que recibe una key
+    std::string badgeShort;     ///< WS-308: la forma corta de `badge` de la Entrada y la Salida (sin «no disponible»);
+                                ///< vacía si no hay
     /// WS-204: de dónde viene la key, uno por origen y en el mismo orden que `badge`: «3 Bombo» (posición del Rack y
     /// nombre), un plugin o «unión». Vacío si no hay key.
     std::vector<std::string> keyOrigins;
@@ -161,22 +164,37 @@ struct SendTarget
     friend bool operator==(const SendTarget&, const SendTarget&) = default;
 };
 
-/// "ramas paralelas", "sidechain", "nodos propios", "no es una cadena"; vacío si es lineal.
+// WS-317 · HILOS. Todo lo que de aquí llega a la biblioteca de textos (`i18n::tr`) es SÓLO DEL HILO DE LA INTERFAZ:
+// `shapeReasonText`, `sidechainBadge`, `sidechainOrigins`, `sidechainTargetName` y `buildChainState` con
+// `ChainText::Compose`. `channelPosition` y `buildChainState(..., ChainText::Skip)` son DE CUALQUIER HILO, sin i18n.
+
+/// "ramas paralelas", "sidechain", "nodos propios", "no es una cadena"; vacío si es lineal. SÓLO INTERFAZ.
 [[nodiscard]] std::string shapeReasonText(ChannelShape shape);
 
-/// Posición 1-based del canal en la sesión (0 si no existe): el "N" de "chN" que ve el usuario.
+/// Posición 1-based del canal en la sesión (0 si no existe): el "N" de "chN" que ve el usuario. DE CUALQUIER HILO.
 [[nodiscard]] int channelPosition(const SessionModel& session, ChannelId channel);
 
-/// "SC <- ch1" (con flecha) si el plugin recibe una key de otro canal por un envío o por routing; vacío si no.
+/// "SC <- ch1" (con flecha) si el plugin recibe una key de otro canal por un envío o por routing; vacío si no. SÓLO
+/// INTERFAZ.
 [[nodiscard]] std::string sidechainBadge(const SessionModel& session, PluginId plugin);
 
 /// WS-204: los orígenes de la key de `plugin` (sin el «KEY ←»), de uno en uno: «3 Bombo», el nombre de un plugin o
-/// «unión». Vacío si no recibe key. `sidechainBadge` los une.
+/// «unión». Vacío si no recibe key. `sidechainBadge` los une. SÓLO INTERFAZ.
 [[nodiscard]] std::vector<std::string> sidechainOrigins(const SessionModel& session, PluginId plugin);
 
-/// "SC Comp (ch3)": cómo se nombra una key en un envío.
+/// "SC Comp (ch3)": cómo se nombra una key en un envío. SÓLO INTERFAZ.
 [[nodiscard]] std::string sidechainTargetName(const SessionModel& session, PluginId plugin);
 
-/// Proyecta un canal. Un canal lineal se dibuja con su routing implícito (toFreeForm). Pura.
-[[nodiscard]] ChainState buildChainState(const SessionModel& session, ChannelId channel);
+/// WS-317: si `buildChainState` compone los textos traducidos (etiquetas de nodo, motivo de la forma, destino de los
+/// envíos, rótulos de key) o los deja vacíos para que los complete quien llame desde el hilo de la interfaz.
+enum class ChainText : std::uint8_t
+{
+    Compose, ///< todos los textos (hilo de la interfaz)
+    Skip     ///< sin i18n: la estructura, las posiciones y las latencias; los textos traducidos quedan vacíos
+};
+
+/// Proyecta un canal. Un canal lineal se dibuja con su routing implícito (toFreeForm). Pura. Con `ChainText::Skip` es
+/// DE CUALQUIER HILO (no llama a la biblioteca de textos); con `Compose`, SÓLO INTERFAZ.
+[[nodiscard]] ChainState buildChainState(const SessionModel& session, ChannelId channel,
+                                         ChainText text = ChainText::Compose);
 } // namespace backlinedsp::ui

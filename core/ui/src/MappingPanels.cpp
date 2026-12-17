@@ -63,22 +63,22 @@ MidiSourceKind defaultKind(MapAction action)
 // MappingRangePanel
 // ---------------------------------------------------------------------------------------------------------------------
 MappingRangePanel::MappingRangePanel()
-    : from_(std::make_unique<NumberStepper>("De (%)", 0, 100, true)),
-      to_(std::make_unique<NumberStepper>("A (%)", 0, 100, true))
+    : from_(std::make_unique<NumberStepper>(tr("app.mapping.range.from"), 0, 100, true)),
+      to_(std::make_unique<NumberStepper>(tr("app.mapping.range.to"), 0, 100, true))
 {
     setWantsKeyboardFocus(true);
-    setTitle(utf8("Rango del parámetro"));
-    from_->setTitle("De (%)");
-    to_->setTitle("A (%)");
+    setTitle(tr("app.mapping.range.title"));
+    from_->setTitle(tr("app.mapping.range.from"));
+    to_->setTitle(tr("app.mapping.range.to"));
     help::set(*from_, "mapping.range-from");
     help::set(*to_, "mapping.range-to");
     help::set(invertedToggle_, "mapping.range-inverted");
     help::set(accept_, "mapping.range-accept");
     help::set(cancel_, "mapping.range-cancel");
-    invertedToggle_.setText(utf8("Invertido"));
-    invertedToggle_.setTitle(utf8("Invertido: el mando al máximo da el valor «de»"));
-    accept_.setText(utf8("Aceptar"));
-    cancel_.setText(utf8("Cancelar"));
+    invertedToggle_.setText(tr("app.mapping.range.inverted"));
+    invertedToggle_.setTitle(tr("app.mapping.range.inverted.title"));
+    accept_.setText(tr("app.mapping.range.accept"));
+    cancel_.setText(tr("app.mapping.range.cancel"));
     for (auto* c :
          std::initializer_list<juce::Component*>{from_.get(), to_.get(), &invertedToggle_, &accept_, &cancel_})
         addAndMakeVisible(*c);
@@ -143,12 +143,13 @@ void MappingRangePanel::setInverted(bool inverted)
 
 juce::String MappingRangePanel::summary() const
 {
-    auto text = utf8("De ") + juce::String(minPercent()) + utf8(" % a ") + juce::String(maxPercent()) + " %";
-    if (inverted_)
-        text += utf8(", invertido");
-    if (minPercent() > maxPercent())
-        text += utf8(" · el rango va al revés a propósito");
-    return text;
+    const bool reversed = minPercent() > maxPercent();
+    const char* key =
+        inverted_ ? (reversed ? "app.mapping.range.summaryInvertedReversed" : "app.mapping.range.summaryInverted")
+                  : (reversed ? "app.mapping.range.summaryReversed" : "app.mapping.range.summary");
+    // i18n-keys: app.mapping.range.summary, app.mapping.range.summaryInverted, app.mapping.range.summaryReversed,
+    // app.mapping.range.summaryInvertedReversed
+    return tr(key, {{"min", minPercent()}, {"max", maxPercent()}});
 }
 
 void MappingRangePanel::styleChanged()
@@ -195,7 +196,8 @@ void MappingRangePanel::paint(juce::Graphics& g)
     paintBox(g, t, box_);
     g.setColour(t.textPrimary());
     g.setFont(t.uiFont(density(), true));
-    g.drawFittedText(utf8("Rango · ") + fromStd(row_.target), titleArea_, juce::Justification::centredLeft, 1);
+    g.drawFittedText(tr("app.mapping.range.heading", {{"target", row_.target}}), titleArea_,
+                     juce::Justification::centredLeft, 1);
     g.setColour(minPercent() > maxPercent() ? t.warnText() : t.textSecondary());
     g.setFont(t.uiFont(density()));
     g.drawFittedText(summary(), summaryArea_, juce::Justification::centredLeft, 1);
@@ -251,14 +253,14 @@ void ListRowButton::paint(juce::Graphics& g)
 // MappingAddPanel
 // ---------------------------------------------------------------------------------------------------------------------
 MappingAddPanel::MappingAddPanel(IRackSource& source)
-    : source_(source), from_(std::make_unique<NumberStepper>("De (%)", 0, 100, true)),
-      to_(std::make_unique<NumberStepper>("A (%)", 0, 100, true)),
-      midiChannel_(std::make_unique<NumberStepper>("Canal MIDI (0 = cualquiera)", 0, 16, false))
+    : source_(source), from_(std::make_unique<NumberStepper>(tr("app.mapping.range.from"), 0, 100, true)),
+      to_(std::make_unique<NumberStepper>(tr("app.mapping.range.to"), 0, 100, true)),
+      midiChannel_(std::make_unique<NumberStepper>(tr("app.mapping.add.midiChannel"), 0, 16, false))
 {
     setWantsKeyboardFocus(true);
-    setTitle(utf8("Añadir asignación"));
-    back_.setText(utf8("Atrás"));
-    cancel_.setText(utf8("Cancelar"));
+    setTitle(tr("app.mapping.add"));
+    back_.setText(tr("app.mapping.add.back"));
+    cancel_.setText(tr("app.mapping.add.cancel"));
     help::set(back_, "mapping.add-back");
     help::set(cancel_, "mapping.add-cancel");
     help::set(search_, "mapping.add-search");
@@ -272,27 +274,27 @@ MappingAddPanel::MappingAddPanel(IRackSource& source)
     help::set(invertedToggle_, "mapping.range-inverted");
     help::set(learnButton_, "mapping.add-learn");
     help::set(addManual_, "mapping.add-manual");
-    kindCc_.setText("CC");
-    kindNote_.setText("Nota");
-    kindPc_.setText("Program Change");
-    invertedToggle_.setText(utf8("Invertido"));
-    learnButton_.setText(utf8("Aprender"));
-    addManual_.setText(utf8("Añadir"));
-    kindCc_.setTitle(utf8("Mensaje CC (mando o fader)"));
-    kindNote_.setTitle(utf8("Mensaje de nota (botón o pedal)"));
-    kindPc_.setTitle(utf8("Mensaje Program Change"));
-    learnButton_.setTitle(utf8("Aprender: mueva el mando o toque la nota"));
-    addManual_.setTitle(utf8("Añadir con el mensaje escrito"));
+    kindCc_.setText(tr("app.mapping.source.cc"));
+    kindNote_.setText(tr("app.mapping.source.note"));
+    kindPc_.setText(tr("app.mapping.source.pc"));
+    invertedToggle_.setText(tr("app.mapping.range.inverted"));
+    learnButton_.setText(tr("app.mapping.add.learn"));
+    addManual_.setText(tr("app.mapping.add.manual"));
+    kindCc_.setTitle(tr("app.mapping.add.kind.cc.title"));
+    kindNote_.setTitle(tr("app.mapping.add.kind.note.title"));
+    kindPc_.setTitle(tr("app.mapping.add.kind.pc.title"));
+    learnButton_.setTitle(tr("app.mapping.add.learn.title"));
+    addManual_.setTitle(tr("app.mapping.add.manual.title"));
     search_.setMultiLine(false);
     search_.setReturnKeyStartsNewLine(false);
-    search_.setTextToShowWhenEmpty(utf8("Buscar parámetro"), theme().textSecondary());
-    search_.setTitle(utf8("Buscar parámetro"));
+    search_.setTextToShowWhenEmpty(tr("app.mapping.add.search"), theme().textSecondary());
+    search_.setTitle(tr("app.mapping.add.search"));
     number_.setMultiLine(false);
     number_.setReturnKeyStartsNewLine(false);
     number_.setInputRestrictions(3, "0123456789");
     number_.setJustification(juce::Justification::centredLeft);
     search_.setJustification(juce::Justification::centredLeft);
-    number_.setTitle(utf8("Número del mensaje, de 0 a 127"));
+    number_.setTitle(tr("app.mapping.add.number.title"));
 
     for (auto* c : std::initializer_list<juce::Component*>{
              &viewport_, &back_, &cancel_, &search_, from_.get(), to_.get(), midiChannel_.get(), &number_, &kindCc_,
@@ -361,23 +363,22 @@ void MappingAddPanel::open(std::optional<ChannelId> channel)
 
 juce::String MappingAddPanel::title() const
 {
-    const auto base = utf8("Añadir asignación · ");
     switch (step_)
     {
     case Step::Action:
-        return base + utf8("¿Qué hace?");
+        return tr("app.mapping.add.step.action");
     case Step::Snapshot:
-        return base + utf8("¿Qué cue?");
+        return tr("app.mapping.add.step.cue");
     case Step::Channel:
-        return base + utf8("¿Qué canal?");
+        return tr("app.mapping.add.step.channel");
     case Step::Plugin:
-        return base + utf8("¿Qué plugin?");
+        return tr("app.mapping.add.step.plugin");
     case Step::Param:
-        return base + utf8("¿Qué parámetro?");
+        return tr("app.mapping.add.step.param");
     case Step::Source:
-        return base + utf8("¿Con qué mensaje?");
+        return tr("app.mapping.add.step.source");
     }
-    return base;
+    return tr("app.mapping.add");
 }
 
 juce::String MappingAddPanel::problem() const
@@ -607,7 +608,7 @@ void MappingAddPanel::learn()
     if (onLearnStarted)
         onLearnStarted();
     if (onResult)
-        onResult(CommandResult::Ok, utf8("Esperando MIDI…"));
+        onResult(CommandResult::Ok, tr("app.mapping.learning"));
     if (onClose)
         onClose();
 }
@@ -631,7 +632,7 @@ void MappingAddPanel::addManual()
     if (onAdded)
         onAdded();
     if (onResult)
-        onResult(CommandResult::Ok, utf8("Asignación añadida"));
+        onResult(CommandResult::Ok, tr("app.mapping.status.added"));
     if (onClose)
         onClose();
 }
@@ -649,16 +650,20 @@ void MappingAddPanel::rebuild()
     case Step::Action:
         for (const auto& c : addActionChoices())
             entries_.push_back({std::to_string(static_cast<int>(c.action)),
-                                c.text + (c.enabled ? std::string() : "  ·  " + c.disabledReason), c.hint, c.enabled});
+                                c.enabled ? c.text
+                                          : i18n::tr("app.mapping.add.entry.disabled",
+                                                     {{"action", c.text}, {"reason", c.disabledReason}}),
+                                c.hint, c.enabled});
         break;
     case Step::Snapshot:
         for (std::size_t i = 0; i < st.snapshots.size(); ++i)
-            entries_.push_back({"sn" + std::to_string(st.snapshots[i].id.value),
-                                std::to_string(i + 1) + " · " + st.snapshots[i].name,
-                                {},
-                                true});
+            entries_.push_back(
+                {"sn" + std::to_string(st.snapshots[i].id.value),
+                 i18n::tr("app.mapping.add.entry.cue", {{"number", i + 1}, {"name", st.snapshots[i].name}}),
+                 {},
+                 true});
         if (entries_.empty())
-            entries_.push_back({"none", "No hay cues", {}, false});
+            entries_.push_back({"none", i18n::tr("app.mapping.add.empty.cues"), {}, false});
         break;
     case Step::Channel:
     {
@@ -668,7 +673,8 @@ void MappingAddPanel::rebuild()
             const bool ok = !needsPlugins || !st.channels[i].slots.empty();
             entries_.push_back(
                 {"ch" + std::to_string(st.channels[i].id.value),
-                 std::to_string(i + 1) + " · " + st.channels[i].name + (ok ? std::string() : "  ·  sin plugins"),
+                 i18n::tr(ok ? "app.mapping.add.entry.channel" : "app.mapping.add.entry.channelNoPlugins",
+                          {{"number", i + 1}, {"name", st.channels[i].name}}),
                  {},
                  ok});
         }
@@ -680,7 +686,7 @@ void MappingAddPanel::rebuild()
                 for (const auto& slot : c.slots)
                     entries_.push_back({"pl" + std::to_string(slot.id.value), slot.label, {}, true});
         if (entries_.empty())
-            entries_.push_back({"none", "Este canal no tiene plugins", {}, false});
+            entries_.push_back({"none", i18n::tr("app.mapping.add.empty.plugins"), {}, false});
         break;
     case Step::Param:
     {
@@ -701,14 +707,13 @@ void MappingAddPanel::rebuild()
                 entries_.push_back({"pa" + std::to_string(p.id.value), name, {}, true});
         }
         if (matches > entries_.size())
-            entries_.push_back(
-                {"more", "Hay " + std::to_string(matches) + " parámetros: afine la búsqueda", {}, false});
+            entries_.push_back({"more", i18n::tr("app.mapping.add.tooMany", {{"count", matches}}), {}, false});
         if (entries_.empty())
-            entries_.push_back({"none",
-                                detail.params.empty() ? "Este plugin no publica parámetros todavía"
-                                                      : "Ningún parámetro coincide con la búsqueda",
-                                {},
-                                false});
+            entries_.push_back(
+                {"none",
+                 i18n::tr(detail.params.empty() ? "app.mapping.add.empty.noParams" : "app.mapping.add.empty.noMatch"),
+                 {},
+                 false});
         break;
     }
     case Step::Source:
@@ -719,15 +724,16 @@ void MappingAddPanel::rebuild()
     for (const auto& e : entries_)
     {
         // En el primer paso la frase corta de cada acción va junto al nombre; el texto de la entrada queda limpio.
-        auto b = std::make_unique<ListRowButton>(fromStd(e.text) + (step_ == Step::Action && !e.hint.empty()
-                                                                        ? utf8("  ·  ") + fromStd(e.hint)
-                                                                        : juce::String()));
+        auto b = std::make_unique<ListRowButton>(
+            step_ == Step::Action && !e.hint.empty()
+                ? tr("app.mapping.add.entry.withHint", {{"entry", e.text}, {"hint", e.hint}})
+                : fromStd(e.text));
         b->setStyle(theme(), density());
         b->setEnabled(e.enabled);
         b->setAlpha(e.enabled ? 1.0f : 0.5f);
         help::set(*b, step_ == Step::Action ? "mapping.add-action" : "mapping.add-target");
         if (!e.hint.empty())
-            b->setTitle(fromStd(e.text + ". " + e.hint));
+            b->setTitle(tr("app.mapping.add.entry.titleWithHint", {{"entry", e.text}, {"hint", e.hint}}));
         const auto id = e.id;
         b->onClick = [this, id]
         {
@@ -765,7 +771,7 @@ void MappingAddPanel::styleChanged()
     midiChannel_->setStyle(theme(), density());
     for (auto& b : buttons_)
         b->setStyle(theme(), density());
-    search_.setTextToShowWhenEmpty(utf8("Buscar parámetro"), theme().textSecondary());
+    search_.setTextToShowWhenEmpty(tr("app.mapping.add.search"), theme().textSecondary());
     resized();
     repaint();
 }
@@ -834,7 +840,8 @@ void MappingAddPanel::layoutSource()
     const int numberW = std::max(ctl * 2, 96);
     number_.setBounds(channelRow.removeFromRight(numberW));
     channelRow.removeFromRight(gap);
-    numberLabelArea_ = channelRow.removeFromRight(textWidth(theme().uiFont(density()), utf8("Número")) + gap);
+    numberLabelArea_ =
+        channelRow.removeFromRight(textWidth(theme().uiFont(density()), tr("app.mapping.add.number")) + gap);
     midiChannel_->setBounds(channelRow);
     area.removeFromTop(gap);
 
@@ -960,14 +967,19 @@ void MappingAddPanel::paint(juce::Graphics& g)
     const auto& st = source_.state();
     if (step_ != Step::Action)
     {
-        crumb = fromStd(mapActionLabel(draft_.action));
+        // Lo elegido hasta ahora: acción, y según ella el cue, el plugin o el canal, y el parámetro. Cada combinación
+        // posible tiene su plantilla (la acción de recuperar un cue no lleva plugin ni parámetro y al revés).
+        const auto action = mapActionLabel(draft_.action);
+        std::optional<std::string> cue;
+        std::optional<std::string> target;
+        std::optional<std::string> param;
         if (draft_.action == MapAction::RecallSnapshot && draft_.snapshot.isValid())
-            crumb += utf8(" › ") + fromStd(snapshotTargetText(st, draft_.snapshot));
+            cue = snapshotTargetText(st, draft_.snapshot);
         if ((draft_.action == MapAction::Param || draft_.action == MapAction::Bypass) && draft_.plugin.isValid())
-            crumb += utf8(" › ") + fromStd(pluginTargetText(st, draft_.plugin));
+            target = pluginTargetText(st, draft_.plugin);
         else if (draft_.channel.isValid() && (draft_.action == MapAction::Mute || draft_.action == MapAction::Param ||
                                               draft_.action == MapAction::Bypass))
-            crumb += utf8(" › ") + fromStd(channelTargetText(st, draft_.channel));
+            target = channelTargetText(st, draft_.channel);
         if (draft_.action == MapAction::Param && draft_.param)
         {
             std::string name;
@@ -976,16 +988,28 @@ void MappingAddPanel::paint(juce::Graphics& g)
                     name = p.name;
             for (std::size_t pos = name.find('|'); pos != std::string::npos; pos = name.find('|', pos))
                 name.replace(pos, 1, " › ");
-            crumb += utf8(" › ") + (name.empty() ? juce::String(draft_.param->value) : fromStd(name));
+            param = name.empty() ? std::to_string(draft_.param->value) : name;
         }
+        if (cue)
+            crumb = tr("app.mapping.add.crumb.cue", {{"action", action}, {"cue", *cue}});
+        else if (target && param)
+            crumb =
+                tr("app.mapping.add.crumb.targetParam", {{"action", action}, {"target", *target}, {"param", *param}});
+        else if (target)
+            crumb = tr("app.mapping.add.crumb.target", {{"action", action}, {"target", *target}});
+        else if (param)
+            crumb = tr("app.mapping.add.crumb.param", {{"action", action}, {"param", *param}});
+        else
+            crumb = fromStd(action);
     }
     g.setColour(t.textSecondary());
     g.setFont(t.uiFont(density()));
     if (step_ == Step::Source)
     {
-        g.drawFittedText(crumb + "\n" + utf8("Pulse Aprender y mueva el mando, o escriba el número y pulse Añadir."),
-                         hintArea_, juce::Justification::topLeft, 2);
-        console::drawHeader(g, t, density(), utf8("Número"), numberLabelArea_, juce::Justification::centredRight);
+        // Dos líneas independientes (lo elegido y la instrucción): no se reordenan entre sí.
+        g.drawFittedText(crumb + "\n" + tr("app.mapping.add.hint"), hintArea_, juce::Justification::topLeft, 2);
+        console::drawHeader(g, t, density(), tr("app.mapping.add.number"), numberLabelArea_,
+                            juce::Justification::centredRight);
         if (!problemArea_.isEmpty())
         {
             g.setColour(t.warnText());

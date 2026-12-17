@@ -38,6 +38,7 @@ target_sources(backlinedsp-core PRIVATE
     src/protocol/DataMigration.cpp # WS-230 (b)
     src/protocol/Scratch.cpp # WS-278: carpeta de trabajo (BACKLINEDSP_SCRATCH_DIR)
     src/protocol/ProtocolServer.cpp
+    src/protocol/EngineTexts.cpp # WS-334: textos y argumentos de avisos y errores del motor (R1 de 2a1: fuera de engine/)
     src/protocol/EngineClient.cpp
     src/engine/SessionEditor.cpp
     src/engine/RoutingEditor.cpp

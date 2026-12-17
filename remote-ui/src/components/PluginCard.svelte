@@ -10,6 +10,7 @@
   import { thumbnailRequestWidth, type ThumbnailCache } from '../lib/thumbnails';
   import type { MeterBus } from '../lib/meters';
   import ActivityBar from './ActivityBar.svelte';
+  import { t } from '../lib/i18n';
   import { fitLabelAction } from '../lib/text';
   import Icon from './Icon.svelte';
 
@@ -47,6 +48,16 @@
   const showActivity = $derived(card.state === 'active');
   const meta = $derived(cardMeta(card, { position, showFormat: true, showVendor: true }));
   const metaParts = $derived(meta.split(' · '));
+  // Nombre accesible del cuerpo de la tarjeta: una plantilla por caso (abierta o cerrada, con o sin estado).
+  const toggleLabel = $derived(
+    open
+      ? stateText
+        ? t('remote.card.toggle.closeState', { name: card.name, state: stateText })
+        : t('remote.card.toggle.close', { name: card.name })
+      : stateText
+        ? t('remote.card.toggle.openState', { name: card.name, state: stateText })
+        : t('remote.card.toggle.open', { name: card.name })
+  );
 
   $effect(() => {
     if (!box || typeof IntersectionObserver === 'undefined') {
@@ -96,7 +107,7 @@
 </script>
 
 <div class="card" class:compact={form === 'compact'} class:open data-state={card.state} data-family={card.family}>
-  <button class="body" aria-expanded={open} aria-label={`${card.name}${stateText ? `, ${stateText}` : ''}. Toca para ${open ? 'cerrar' : 'abrir'} los parámetros clave`} onclick={tap}>
+  <button class="body" aria-expanded={open} aria-label={toggleLabel} onclick={tap}>
     <span
       class="box"
       class:thumb={url !== null && wantsThumb}
@@ -127,9 +138,9 @@
       {/if}
     </span>
   </button>
-  <button class="byp toggle-bypass" aria-pressed={card.bypass} aria-label={`Bypass de ${card.name}`} onclick={onbypass}>B</button>
+  <button class="byp toggle-bypass" aria-pressed={card.bypass} aria-label={t('remote.card.bypass.a11y', { name: card.name })} onclick={onbypass}>{t('remote.card.bypass.letter')}</button>
   {#if showMore}
-    <button class="more" aria-label={`Abrir los parámetros de ${card.name}`} onclick={onmore}>
+    <button class="more" aria-label={t('remote.card.openParams.a11y', { name: card.name })} onclick={onmore}>
       <Icon name="more" size={20} />
     </button>
   {/if}

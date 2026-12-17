@@ -3,6 +3,8 @@
 
 #include "backlinedsp/audio/AudioEngine.h"
 
+#include "audio/DeviceFault.h" // WS-334 (3a)
+
 #include <algorithm>
 
 namespace backlinedsp
@@ -37,7 +39,7 @@ AudioDeviceDescription AudioEngine::describeDevice(const AudioDeviceSetup& setup
     description.backend = setup.backend;
     description.inputDevice = setup.inputDevice;
     description.outputDevice = setup.outputDevice;
-    description.error = "esta implementación de AudioEngine no describe dispositivos";
+    audio_detail::DeviceFault::of(engine_texts::causeDeviceNoDescribe()).applyTo(description);
     return description;
 }
 

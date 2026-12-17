@@ -18,6 +18,18 @@ namespace backlinedsp::ui
 {
 // ---- Rótulos --------------------------------------------------------------------------------------------------------
 
+/// WS-347: el nombre de la sesión tal como se muestra. El motor publica «Sin título» (en español, sin `args`) para una
+/// sesión sin ruta; ese caso, y sólo ése, se devuelve vacío para que `sessionLabel` lo ponga en el idioma de la
+/// interfaz. Un nombre con ruta (el archivo de la sesión, dato del usuario) no se toca nunca. Pura.
+/// Definida en `EngineText.cpp` (el literal del motor no puede ir escrito en este grupo: lint de WS-306).
+/// Pendiente de core-dev: que `session.new` admita el nombre y el cliente lo mande (hoy no hay campo).
+[[nodiscard]] std::string shownSessionName(const std::string& name, const std::string& sessionPath);
+
+/// WS-347: igual que `shownSessionName`, pero para los textos donde el nombre se inserta en una frase («cambios de
+/// «Sin título»»): el literal del motor sin ruta sale como `app.shell.session.untitled` («Sin título» / «Untitled»), no
+/// vacío, de modo que el español es idéntico al de siempre y el inglés no enseña el literal español. Pura.
+[[nodiscard]] std::string displaySessionName(const std::string& name, const std::string& sessionPath);
+
 /// «Gira otoño» o «Gira otoño ●» (cambios sin guardar). Sin nombre, «Sin título». Pura.
 [[nodiscard]] std::string sessionLabel(const std::string& name, bool dirty);
 
@@ -100,12 +112,35 @@ struct SessionPlan
 // ---- Textos de lo que sí se avisa (fallos y sucesos que el usuario no provocó)
 // ----------------------------------------
 
+/// WS-308 (X5): el motivo de un fallo de sesión y de dónde viene. Un mensaje del MOTOR (dato, puede acabar en punto)
+/// pierde el punto final para cerrar la frase con el de la plantilla; un motivo del CATÁLOGO (`fromCatalog`) ya viene
+/// sin punto y no se toca nunca. Un `std::string` o literal sin más es un mensaje del motor.
+struct SessionReason
+{
+    std::string text;
+    bool fromCatalog = false;
+
+    SessionReason() = default;
+    SessionReason(std::string engineMessage) : text(std::move(engineMessage))
+    {
+    }
+    SessionReason(const char* engineMessage) : text(engineMessage != nullptr ? engineMessage : "")
+    {
+    }
+    [[nodiscard]] static SessionReason catalog(std::string translated)
+    {
+        SessionReason r;
+        r.text = std::move(translated);
+        r.fromCatalog = true;
+        return r;
+    }
+};
 /// «No se pudo abrir «X»: <motivo>.» (el motivo del motor; sin él, uno genérico). Pura.
-[[nodiscard]] std::string textOpenFailed(const std::string& path, const std::string& reason);
+[[nodiscard]] std::string textOpenFailed(const std::string& path, const SessionReason& reason);
 /// «No se pudo guardar «X»: <motivo>.» Pura.
-[[nodiscard]] std::string textSaveFailed(const std::string& name, const std::string& reason);
+[[nodiscard]] std::string textSaveFailed(const std::string& name, const SessionReason& reason);
 /// «No se pudo crear una sesión nueva: <motivo>.» / «No se pudo volver a la versión guardada: <motivo>.» Pura.
-[[nodiscard]] std::string textSessionActionFailed(SessionRequestKind kind, const std::string& reason);
+[[nodiscard]] std::string textSessionActionFailed(SessionRequestKind kind, const SessionReason& reason);
 /// Un archivo que el sistema entregó con el modo SHOW activo. Pura.
 [[nodiscard]] std::string textExternalOpenBlockedByShow(const std::string& path);
 /// Un archivo entregado por el sistema que no es una sesión. Pura.
@@ -235,5 +270,5 @@ struct MenuExtras
 [[nodiscard]] int menuIndexForMnemonic(char upperCaseLetter) noexcept;
 
 /// Motivo corto de una entrada bloqueada por el modo SHOW (el mismo en todas).
-[[nodiscard]] const char* menuShowReason() noexcept;
+[[nodiscard]] std::string menuShowReason();
 } // namespace backlinedsp::ui

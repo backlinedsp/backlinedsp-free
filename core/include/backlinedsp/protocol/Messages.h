@@ -102,6 +102,14 @@ struct ErrorInfo
     /// vacío viaja en `code` en lugar del código de core (`code` vale Internal); al leer, un `code` que no es de core
     /// se guarda aquí con `code` = Internal. Vacío en todo lo de core: su JSON no cambia.
     std::string moduleCode;
+    /// WS-334 (fase 2a1, ADR-0019 §9): argumentos para componer `message` en el idioma del cliente
+    /// (`i18n::trJson("engine.error." + code[.form], args)`): objeto JSON plano con las mismas reglas que
+    /// `Notice::args` (datos como texto, enteros, `form`, como mucho una causa). Vacío = este error no tiene forma en
+    /// los catálogos y todos los clientes muestran `message`, que siempre va en español como respaldo. Es propio:
+    /// `details` sigue siendo dato para la lógica del cliente ({"used": 5, "max": 5}) y no se reutiliza. Opcional en el
+    /// JSON: sólo se escribe si no está vacío y se lee como un objeto. Último miembro: hay inicializaciones por
+    /// posición de `ErrorInfo`.
+    JsonText args;
 };
 
 /// `result` (motor -> cliente): respuesta a un comando con `id`. Llega después de los deltas que provocó.
@@ -156,6 +164,13 @@ struct Notice
     /// WS-257: canal o bus del que habla el aviso; en el JSON `"channelId": "ch2"`. Opcional, como `nodeId`. Un aviso
     /// lleva como mucho uno de los dos.
     ChannelId channelId;
+    /// WS-334 (ADR-0019 §9, enmienda): argumentos para componer el texto en el idioma del cliente
+    /// (`i18n::trJson("engine.notice." + code, args)`): objeto JSON plano con textos que son datos (nombre de plugin o
+    /// de canal, texto de un plugin o de un driver), enteros, `form` y como mucho una causa `{"code", "args"}`. Vacío =
+    /// este aviso no tiene forma en los catálogos y todos los clientes muestran `message`, que siempre va en español
+    /// como respaldo (CLI, informe y clientes antiguos). Opcional en el JSON: sólo se escribe si no está vacío y al
+    /// leer sólo se acepta un objeto. Último miembro: hay inicializaciones por posición de `Notice`.
+    JsonText args;
 };
 
 /// `meters` (motor -> clientes suscritos), a la frecuencia pedida y como máximo kMeterRateHz.

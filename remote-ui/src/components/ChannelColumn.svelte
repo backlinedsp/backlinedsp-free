@@ -6,6 +6,7 @@
   import { channelCards, miniPanelParams, moreSummary } from '../lib/cards';
   import { CHANNEL_COLOURS, INK, type Metrics } from '../lib/design';
   import { formatDb, originText, projectPlugin, type ChannelView } from '../lib/projection';
+  import { t } from '../lib/i18n';
   import { layoutStrip } from '../lib/stripLayout';
   import type { Model, RemoteStore } from '../lib/store';
   import { fitLabelAction } from '../lib/text';
@@ -69,11 +70,13 @@
   const pluginsFull = $derived(pluginLimit.max !== null && pluginLimit.used >= pluginLimit.max);
   const allBypassed = $derived(cards.length > 0 && cards.every((card) => card.bypass));
   const isGraph = $derived(channel.shape !== 'linear');
+  // «Cadena · {reason}»: una plantilla con el motivo (como `app.rack.strip.chain` del escritorio).
+  const chainSubtitle = $derived(t('remote.channel.chain', { reason: channel.shapeReason }));
   const subtitleParts = $derived<(string | string[])[]>([
     originText(channel),
-    ...(isGraph ? [[`Cadena: ${channel.shapeReason}`, 'Cadena']] : [])
+    ...(isGraph ? [[chainSubtitle, t('remote.mode.chain')]] : [])
   ].filter((part) => part !== ''));
-  const subtitle = $derived([originText(channel), ...(isGraph ? [`Cadena: ${channel.shapeReason}`] : [])].filter((part) => part !== '').join(' · '));
+  const subtitle = $derived([originText(channel), ...(isGraph ? [chainSubtitle] : [])].filter((part) => part !== '').join(' · '));
 
   // Si el plugin abierto desaparece de la cadena, el panel se cierra.
   $effect(() => {
@@ -106,7 +109,7 @@
   class:inactive={!channel.active}
   bind:clientWidth={stripWidth}
   style:--channel={colour ?? 'var(--line-strong)'}
-  aria-label={`Canal ${number}: ${channel.name}`}
+  aria-label={t('remote.channel.label', { number, name: channel.name })}
 >
   <div class="colour" aria-hidden="true"></div>
   <header>
@@ -116,7 +119,7 @@
       <span class="caption sub" use:fitLabelAction={{ text: subtitle, segments: subtitleParts }}>{subtitle}</span>
     </div>
     {#if isGraph}
-      <button class="icon-btn" aria-label={`Ver la cadena de ${channel.name}`} onclick={() => onopenchain(channel.id)}>
+      <button class="icon-btn" aria-label={t('remote.channel.viewChain', { name: channel.name })} onclick={() => onopenchain(channel.id)}>
         <Icon name="chain" />
       </button>
     {/if}
@@ -124,8 +127,8 @@
       <button
         class="icon-btn"
         disabled={loadLocked || pluginsFull}
-        aria-label={`Añadir un plugin a ${channel.name}`}
-        title={loadLocked ? 'Bloqueado por el modo SHOW' : pluginsFull ? 'Límite de plugins de la edición' : 'Elegir un plugin del catálogo'}
+        aria-label={t('remote.channel.addPlugin', { name: channel.name })}
+        title={loadLocked ? t('remote.show.locked') : pluginsFull ? t('remote.limits.plugins') : t('remote.channel.pickPlugin')}
         onclick={() => onaddplugin(channel.id)}
       >
         <Icon name="add" />
@@ -133,9 +136,9 @@
     {/if}
   </header>
 
-  <div class="cards" style:height="{layout.cardZone}px" aria-label={`Cadena de ${channel.name}`}>
+  <div class="cards" style:height="{layout.cardZone}px" aria-label={t('remote.channel.chainOf', { name: channel.name })}>
     {#if !channel.active}
-      <p class="caption note">Canal inactivo (límite de Free)</p>
+      <p class="caption note">{t('remote.channel.inactive')}</p>
     {:else}
       {#each layout.visible as index (index)}
         {#if index < cards.length}
@@ -170,21 +173,21 @@
         {/if}
       {/each}
       {#if hasHidden}
-        <button class="more-card" onclick={openMore} aria-label={`${summary.title}: ${showLocked ? 'abrir' : 'ver la cadena'}`}>
+        <button class="more-card" onclick={openMore} aria-label={showLocked ? t('remote.strip.more.a11yOpen', { n: layout.hidden }) : t('remote.strip.more.a11yChain', { n: layout.hidden })}>
           <span class="more-text">
-            <strong>+{layout.hidden} más</strong>
+            <strong>{summary.title}</strong>
             <span class="caption">
               {#if summary.bypass > 0}<Icon name="bypass" size={14} />{summary.bypass}{/if}
               {#if summary.failed > 0}<span class="fail"><Icon name="error" size={14} />{summary.failed}</span>{/if}
               {#if summary.positions}{summary.positions}{/if}
             </span>
           </span>
-          <span class="go caption">{showLocked ? 'Abrir' : 'Cadena'}<Icon name="chevronRight" size={18} /></span>
+          <span class="go caption">{showLocked ? t('remote.strip.open') : t('remote.mode.chain')}<Icon name="chevronRight" size={18} /></span>
         </button>
       {:else if layout.addTarget}
         <button class="add-zone" disabled={loadLocked || pluginsFull} onclick={() => onaddplugin(channel.id)}>
           <Icon name="add" size={20} />
-          {pluginsFull ? `Límite de Free: ${pluginLimit.max} plugins` : 'Añadir plugin'}
+          {pluginsFull ? t('remote.limits.freePlugins', { n: pluginLimit.max ?? 0 }) : t('remote.channel.addPluginShort')}
         </button>
       {/if}
     {/if}
@@ -197,18 +200,18 @@
         <Meter
           bus={store.meters}
           width={metrics.meterWidth}
-          label={`Entrada de ${channel.name}`}
+          label={t('remote.channel.meterIn', { name: channel.name })}
           pick={(frame) => channel.inputs.map((n) => frame.in[n - 1]).filter((line) => line !== undefined)}
         />
-        <span class="caption tag">IN</span>
+        <span class="caption tag">{t('remote.meter.in')}</span>
       </div>
       <div class="meter-col">
-        <Meter bus={store.meters} width={metrics.meterWidth} label={`Salida de ${channel.name}`} pick={(frame) => frame.channels.get(channel.id)} />
-        <span class="caption tag">OUT</span>
+        <Meter bus={store.meters} width={metrics.meterWidth} label={t('remote.channel.meterOut', { name: channel.name })} pick={(frame) => frame.channels.get(channel.id)} />
+        <span class="caption tag">{t('remote.meter.out')}</span>
       </div>
     </div>
     <VFader
-      label={`Fader de ${channel.name}`}
+      label={t('remote.channel.fader', { name: channel.name })}
       value={channel.gainDb}
       onstart={() => {}}
       onchange={(db) => store.setChannelTrim(channel.id, db)}
@@ -217,14 +220,14 @@
   </div>
 
   <div class="msb">
-    <button class="mute" class:on={channel.mute} aria-pressed={channel.mute} aria-label="Mute" onclick={() => store.setChannelMute(channel.id, !channel.mute)}>M</button>
-    <button class="solo" class:on={channel.solo} aria-pressed={channel.solo} aria-label="Solo" onclick={() => store.setChannelSolo(channel.id, !channel.solo)}>S</button>
+    <button class="mute" class:on={channel.mute} aria-pressed={channel.mute} aria-label={t('remote.channel.mute')} onclick={() => store.setChannelMute(channel.id, !channel.mute)}>{t('remote.channel.mute.letter')}</button>
+    <button class="solo" class:on={channel.solo} aria-pressed={channel.solo} aria-label={t('remote.channel.solo')} onclick={() => store.setChannelSolo(channel.id, !channel.solo)}>{t('remote.channel.solo.letter')}</button>
     <button
       class="byp toggle-bypass"
       aria-pressed={allBypassed}
-      aria-label="Bypass del canal"
+      aria-label={t('remote.channel.bypass')}
       disabled={cards.length === 0}
-      onclick={() => store.setChainBypass(channel.id, !allBypassed)}>B</button
+      onclick={() => store.setChainBypass(channel.id, !allBypassed)}>{t('remote.channel.bypass.letter')}</button
     >
   </div>
 </article>

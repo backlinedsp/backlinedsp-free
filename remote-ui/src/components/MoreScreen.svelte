@@ -2,6 +2,7 @@
   // «Más» del teléfono (WS-114 e): la lista de lo que no cabe en la pestaña inferior. Canales y Mapping son de sólo
   // lectura, y la Cadena también; Ajustes y los plugins como siempre.
   import { MORE_ENTRIES, PHONE_TARGET_MIN, type NavTab } from '../lib/modes';
+  import { t } from '../lib/i18n';
   import Icon from './Icon.svelte';
 
   interface Props {
@@ -10,13 +11,13 @@
 
   let { onopen }: Props = $props();
   const notes: Partial<Record<NavTab, string>> = {
-    channels: 'Sólo lectura',
-    mapping: 'Sólo lectura',
-    chain: 'Sólo lectura'
+    channels: t('remote.more.readOnly'),
+    mapping: t('remote.more.readOnly'),
+    chain: t('remote.more.readOnly')
   };
 </script>
 
-<section class="more" aria-label="Más" style:--phone-min="{PHONE_TARGET_MIN}px">
+<section class="more" aria-label={t('remote.nav.more')} style:--phone-min="{PHONE_TARGET_MIN}px">
   <ul>
     {#each MORE_ENTRIES as entry (entry.tab)}
       <li>

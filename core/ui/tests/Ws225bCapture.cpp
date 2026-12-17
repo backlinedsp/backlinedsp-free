@@ -4,6 +4,9 @@
 // ficha). La vista se pinta en una imagen: no se crea ninguna ventana de escritorio, no se abre ningún dispositivo y no
 // se simula ninguna entrada. Uso: backlinedsp-ws225b-capture <directorio-de-salida>. No es un test: se lanza a mano.
 
+#include "CaptureLanguage.h"
+#include "CaptureSamples.h"
+#include "CaptureSession.h" // WS-333
 #include "ChainTestSupport.h"
 #include "backlinedsp/ui/RackView.h"
 #include "backlinedsp/ui/rack/MockEngine.h"
@@ -30,27 +33,52 @@ void saveImage(const juce::Image& image, const juce::File& file)
     std::cout << "guardado " << file.getFullPathName() << "\n";
 }
 
+// WS-328: los nombres de ejemplo siguen el idioma de captura (español sin la variable, como siempre).
+const char* S(const char* es, const char* en)
+{
+    return backlinedsp::ui::capture_lang::sample(es, en);
+}
+
 /// `inputs` entradas, el grupo «Batería» (ch inputs+1: Bombo, Caja, Toms y Aéreos) y un bus «Reverb» (inputs+2).
 SessionModel session(int inputs)
 {
-    static const char* names[] = {"Voz",   "Coro",          "Bombo",  "Caja", "Toms",  "Bajo",  "Gtr L",
-                                  "Gtr R", "A\xC3\xA9reos", "Teclas", "Sax",  "Tromp", "Perc",  "Pad",
-                                  "Click", "Voz 2",         "FX ret", "Amb",  "Piano", "Violin"};
+    const char* const names[] = {S("Voz", "Lead Vox"),
+                                 S("Coro", "BGV"),
+                                 S("Bombo", "Kick"),
+                                 S("Caja", "Snare"),
+                                 "Toms",
+                                 S("Bajo", "Bass DI"),
+                                 "Gtr L",
+                                 "Gtr R",
+                                 S("A\xC3\xA9reos", "OH"),
+                                 S("Teclas", "Keys"),
+                                 "Sax",
+                                 S("Tromp", "Trpt"),
+                                 "Perc",
+                                 "Pad",
+                                 "Click",
+                                 S("Voz 2", "Vox 2"),
+                                 "FX ret",
+                                 "Amb",
+                                 "Piano",
+                                 "Violin"};
     SessionModel s;
-    s.name = "Directo";
+    s.name = S("Directo", "Live");
     s.audio.sampleRate = 48000.0;
     const auto group = static_cast<std::uint32_t>(inputs + 1);
     for (int i = 1; i <= inputs; ++i)
     {
-        const std::string name = i <= 20 ? std::string(names[i - 1]) : "Canal " + std::to_string(i);
+        const std::string name =
+            i <= 20 ? std::string(names[i - 1]) : std::string(S("Canal ", "Channel ")) + std::to_string(i);
         auto c = makeChannel(static_cast<std::uint32_t>(i), name.c_str(), i, 1);
         if (i == 3 || i == 4 || i == 5 || i == 9)
             c.outBus = ChannelId{group};
         s.channels.push_back(c);
     }
     auto g = makeChannel(group,
-                         "Bater\xC3\xAD"
-                         "a",
+                         S("Bater\xC3\xAD"
+                           "a",
+                           "Drums"),
                          0, 1);
     g.kind = ChannelKind::Bus;
     g.busRole = BusRole::Group;
@@ -67,7 +95,7 @@ struct Rig
 {
     Rig(Density d, int width, int height, int inputs)
     {
-        engine = std::make_unique<MockEngine>(session(inputs), EditionLimits::unlimited());
+        engine = backlinedsp::ui::capture_lang::makeMockEngine(session(inputs), EditionLimits::unlimited());
         RackViewOptions options;
         options.density = d;
         options.animate = false;
@@ -114,6 +142,7 @@ void report(Rig& r, const std::string& tag)
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-328
     if (argc < 2)
     {
         std::cerr << "uso: backlinedsp-ws225b-capture <directorio>\n";

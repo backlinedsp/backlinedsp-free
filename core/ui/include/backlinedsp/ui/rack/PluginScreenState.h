@@ -80,6 +80,7 @@ struct PluginScreenState
     std::int64_t editorHandle = 0;  ///< WS-092: HWND de la ventana del editor (`result.window`); 0 = no se conoce
     EditorSizeInfo editorSize;      ///< WS-115: tamaño natural del editor (`known` = el motor lo publica)
     std::string editorError;        ///< rechazo del motor a la última orden de editor ("" = ninguno) (WS-032 b)
+    std::string editorErrorCode;    ///< WS-347: código del rechazo (`PluginDetail::editorErrorCode`)
     std::vector<ParamRow> params;   ///< visibles, agrupados (los sin grupo primero) y en el orden del plugin
     std::vector<ParamGroup> groups; ///< tramos de `params`; vacío si no hay ningún parámetro visible
     int hiddenParams = 0;
@@ -107,7 +108,8 @@ struct PluginScreenState
 /// Texto para el usuario cuando el editor nativo no está disponible (WS-032 b). `hasEditor` = lo que dice el catálogo;
 /// `engineMessage` = el rechazo del motor ("" = ninguno). Sin editor propio (también un CLAP sin GUI) explica que
 /// queda la interfaz genérica; con editor pero rechazado por el motor, lo cuenta con el texto del motor.
-[[nodiscard]] std::string editorUnavailableText(bool hasEditor, const std::string& engineMessage);
+[[nodiscard]] std::string editorUnavailableText(bool hasEditor, const std::string& engineMessage,
+                                                std::string_view engineCode = {});
 
 /// Parte "Grupo|Nombre" en grupo y nombre. Sin barra, el grupo es vacío. Quita espacios sobrantes.
 struct SplitName

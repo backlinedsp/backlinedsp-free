@@ -1,4 +1,5 @@
 #include "backlinedsp/ui/rack/TemplateLogic.h"
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/DesignText.h"
 
 #include <nlohmann/json.hpp>
@@ -18,6 +19,19 @@ namespace backlinedsp::ui
 namespace
 {
 using json = nlohmann::json;
+
+/// WS-334 (4c): `warningCauses`, lista paralela a `warnings`. Un objeto se guarda como su texto JSON; `null` u otro
+/// valor, como vacío. Si no es una lista o su tamaño no coincide con `expected`, se descarta entera (se enseñan los
+/// textos del motor). No traduce nada: es la capa de respuestas.
+std::vector<std::string> causeList(const json& object, const char* key, std::size_t expected)
+{
+    std::vector<std::string> out;
+    if (!object.contains(key) || !object[key].is_array() || object[key].size() != expected)
+        return out;
+    for (const auto& item : object[key])
+        out.push_back(item.is_object() ? item.dump(-1, ' ', false, json::error_handler_t::replace) : std::string{});
+    return out;
+}
 
 std::vector<std::string> stringList(const json& object, const char* key)
 {
@@ -86,7 +100,7 @@ std::string sanitizeFileStem(const std::string& name)
         ++start;
     out = out.substr(start);
     if (out.empty())
-        out = "plantilla";
+        out = i18n::tr("app.default.template");
     std::string upper = out.substr(0, out.find('.'));
     for (auto& ch : upper)
         if (ch >= 'a' && ch <= 'z')
@@ -96,7 +110,7 @@ std::string sanitizeFileStem(const std::string& name)
                                            "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"};
     for (const auto* r : reserved)
         if (upper == r)
-            return "plantilla " + out;
+            return i18n::tr("app.default.template") + " " + out;
     if (out.size() > 120)
         out.resize(120);
     return out;
@@ -117,6 +131,7 @@ bool parseChainTransfer(std::string_view text, ChainTransferResult& out)
     if (doc.is_discarded() || !doc.is_object())
         return false;
     out.warnings = stringList(doc, "warnings");
+    out.warningCauses = causeList(doc, "warningCauses", out.warnings.size()); // WS-334 (4c)
     if (out.kind == ChainTransferResult::Kind::Export)
     {
         if (!doc.contains("exported") || !doc["exported"].is_number_integer())
@@ -158,11 +173,26 @@ double chainLatencyMs(const ChannelView& channel)
     return ms;
 }
 
+std::vector<std::string> transferSummaryPieces(int pluginCount, double latencyMs, double sampleRate)
+{
+    std::vector<std::string> pieces;
+    pieces.push_back(i18n::tr("app.templates.summary.plugins", {{"count", pluginCount}}));
+    if (latencyMs >= 0.0)
+    {
+        const std::string ms = formatMs(latencyMs);
+        const std::string rate = kHzText(sampleRate);
+        pieces.push_back(i18n::tr("app.templates.summary.latency",
+                                  {{"ms", std::string_view(ms)}, {"rate", std::string_view(rate)}}));
+    }
+    return pieces;
+}
+
 std::string transferSummary(int pluginCount, double latencyMs, double sampleRate)
 {
-    std::string out = std::to_string(pluginCount) + (pluginCount == 1 ? " plugin" : " plugins");
-    if (latencyMs >= 0.0)
-        out += " · " + formatMs(latencyMs) + " a " + kHzText(sampleRate);
+    // Piezas autónomas unidas con « · ».
+    std::string out;
+    for (const auto& piece : transferSummaryPieces(pluginCount, latencyMs, sampleRate))
+        out += (out.empty() ? "" : " · ") + piece;
     return out;
 }
 
@@ -205,13 +235,41 @@ std::string fitTitleWithName(const std::string& prefix, const std::string& name,
     return fitted.empty() ? fallback : prefix + fitted + suffix;
 }
 
+std::string fitTitleWithName(const std::function<std::string(const std::string&)>& make, const std::string& name,
+                             const std::string& fallback, float maxWidth, const TextMeasure& measure)
+{
+    const auto whole = make(name);
+    if (measure(whole) <= maxWidth)
+        return whole;
+    // El nombre pierde palabras y acaba en «…» (el título entero se mide con cada candidato).
+    std::vector<std::string> words;
+    std::size_t pos = 0;
+    while (pos < name.size())
+    {
+        const auto end = name.find(' ', pos);
+        const auto stop = end == std::string::npos ? name.size() : end;
+        if (stop > pos)
+            words.push_back(name.substr(pos, stop - pos));
+        pos = stop + 1;
+    }
+    while (!words.empty())
+    {
+        std::string candidate;
+        for (const auto& w : words)
+            candidate += (candidate.empty() ? "" : " ") + w;
+        candidate += "…"; // ellipsis
+        const auto title = make(candidate);
+        if (measure(title) <= maxWidth)
+            return title;
+        words.pop_back();
+    }
+    return fallback;
+}
+
 std::string fitTemplateRow(const std::string& name, const std::string& summary, const std::string& date, float maxWidth,
                            const TextMeasure& measure)
 {
-    const std::string sep = "  \xC2\xB7  "; // «  ·  »
-    const std::string tail = date.empty() ? std::string{} : sep + date;
-    const float room = maxWidth - measure(tail);
-    // 1) Todo el resumen; 2) el resumen sin sus últimas piezas; 3) sólo el nombre, recortado por palabra.
+    // Texto ya compuesto (sólo lo usan las pruebas y quien no tenga las piezas): se parte por « · ».
     std::vector<std::string> pieces;
     const std::string pieceSep = " \xC2\xB7 ";
     for (std::size_t pos = 0; pos <= summary.size();)
@@ -224,6 +282,17 @@ std::string fitTemplateRow(const std::string& name, const std::string& summary, 
             break;
         pos = end + pieceSep.size();
     }
+    return fitTemplateRow(name, pieces, date, maxWidth, measure);
+}
+
+std::string fitTemplateRow(const std::string& name, const std::vector<std::string>& pieces, const std::string& date,
+                           float maxWidth, const TextMeasure& measure)
+{
+    const std::string sep = "  \xC2\xB7  "; // «  ·  »
+    const std::string pieceSep = " \xC2\xB7 ";
+    const std::string tail = date.empty() ? std::string{} : sep + date;
+    const float room = maxWidth - measure(tail);
+    // 1) Todo el resumen; 2) el resumen sin sus últimas piezas; 3) sólo el nombre, recortado por palabra.
     for (std::size_t count = pieces.size(); count > 0; --count)
     {
         std::string left = name;
@@ -285,7 +354,7 @@ TransferPlan planTransfer(const RackState& rack, const TransferSource& source, C
     if (dst == nullptr)
     {
         plan.block = TransferBlock::NotFound;
-        plan.blockReason = "No permitido: el canal ya no existe";
+        plan.blockReason = i18n::tr("app.templates.block.notFound");
         return plan;
     }
     plan.destinationName = channelDisplayName(rack, destination);
@@ -302,39 +371,40 @@ TransferPlan planTransfer(const RackState& rack, const TransferSource& source, C
     if (plan.latencyKnown && plan.budgetMs > 0.0 && tenths(plan.totalMs) > tenths(plan.budgetMs))
     {
         plan.exceedsBudget = true;
-        plan.budgetWarning = "Superará el presupuesto de " + formatMs(plan.budgetMs) + ": " + formatMs(plan.totalMs);
+        plan.budgetWarning =
+            i18n::tr("app.library.insert.warning", {{"budget", std::string_view(formatMs(plan.budgetMs))},
+                                                    {"total", std::string_view(formatMs(plan.totalMs))}});
     }
 
     if (source.channel.isValid() && source.channel == destination)
     {
         plan.block = TransferBlock::SameChannel;
-        plan.blockReason = "No permitido: el origen y el destino son el mismo canal";
+        plan.blockReason = i18n::tr("app.templates.block.sameChannel");
     }
     else if (source.pluginCount <= 0)
     {
         plan.block = TransferBlock::Empty;
-        plan.blockReason = "No permitido: no hay plugins que copiar";
+        plan.blockReason = i18n::tr("app.templates.block.empty");
     }
     else if (rack.showMode)
     {
         plan.block = TransferBlock::ShowMode;
-        plan.blockReason = "No permitido: el modo SHOW bloquea cargar plugins";
+        plan.blockReason = i18n::tr("app.templates.block.showMode");
     }
     else if (!dst->active)
     {
         plan.block = TransferBlock::Inactive;
-        plan.blockReason = "No permitido: el canal está fuera de la edición";
+        plan.blockReason = i18n::tr("app.templates.block.inactive");
     }
     else if (dst->shape != ChannelShape::Linear)
     {
         plan.block = TransferBlock::NotLinear;
-        plan.blockReason = "No permitido: el canal tiene routing libre; edítalo en la vista Cadena";
+        plan.blockReason = i18n::tr("app.templates.block.notLinear");
     }
     else if (!isUnlimited(plan.limit) && plan.usedAfter > plan.limit)
     {
         plan.block = TransferBlock::Limit;
-        plan.blockReason = "No permitido: la edición admite " + std::to_string(plan.limit) + " plugins y quedarían " +
-                           std::to_string(plan.usedAfter);
+        plan.blockReason = i18n::tr("app.templates.block.limit", {{"limit", plan.limit}, {"after", plan.usedAfter}});
     }
     else
         plan.block = TransferBlock::None;
@@ -413,17 +483,17 @@ std::string describeTemplateResult(TemplateResult result)
     switch (result)
     {
     case TemplateResult::Empty:
-        return "Escribe un nombre para la plantilla";
+        return i18n::tr("app.templates.result.empty");
     case TemplateResult::Duplicate:
-        return "Ya existe una plantilla con ese nombre";
+        return i18n::tr("app.templates.result.duplicate");
     case TemplateResult::TooLong:
-        return "El nombre es demasiado largo (máximo " + std::to_string(kMaxTemplateNameChars) + " caracteres)";
+        return i18n::tr("app.templates.result.tooLong", {{"max", kMaxTemplateNameChars}});
     case TemplateResult::NotFound:
-        return "Esa plantilla ya no existe";
+        return i18n::tr("app.templates.result.notFound");
     case TemplateResult::IoError:
-        return "No se pudo escribir en la carpeta de plantillas";
+        return i18n::tr("app.templates.result.ioError");
     case TemplateResult::NotAChain:
-        return "Ese archivo no parece una cadena de Reaper (.RfxChain)";
+        return i18n::tr("app.templates.result.notAChain");
     case TemplateResult::Ok:
     case TemplateResult::NoChange:
         break;
@@ -590,7 +660,7 @@ TemplateResult TemplateStore::checkName(const std::string& name, const std::stri
 
 std::string TemplateStore::suggestName(const std::string& channelName, const std::string& date) const
 {
-    std::string base = channelName.empty() ? std::string("Canal") : channelName;
+    std::string base = channelName.empty() ? i18n::tr("app.default.channelWord") : channelName;
     base += " · " + date;
     if (utf8Chars(base) > kMaxTemplateNameChars - 4)
     {

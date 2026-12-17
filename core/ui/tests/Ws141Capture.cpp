@@ -6,6 +6,9 @@
 // Uso: backlinedsp-ws141-capture <directorio-de-salida> <prefijo> [normal|touch]      (prefijo: «antes» o «despues»)
 // Genera 05-<prefijo>-<pantalla>-<tema>-<densidad>-<ancho>.png
 
+#include "CaptureLanguage.h" // WS-328
+#include "CaptureSession.h"  // WS-333
+#include "CaptureSource.h"   // WS-333
 #include "backlinedsp/ui/AppShell.h"
 #include "backlinedsp/ui/ConfirmButton.h"
 #include "backlinedsp/ui/FontRegistry.h"
@@ -42,7 +45,8 @@ std::unique_ptr<MockEngine> loadMock()
 {
     std::unique_ptr<MockEngine> engine;
     std::string error;
-    if (!MockEngine::loadFile(BACKLINEDSP_RACK_FIXTURE, MockScenario::Demo, kReferenceLimits, engine, error))
+    if (!backlinedsp::ui::capture_lang::loadMockEngine(BACKLINEDSP_RACK_FIXTURE, MockScenario::Demo, kReferenceLimits,
+                                                       engine, error))
     {
         std::cerr << "no se pudo cargar el fixture: " << error << "\n";
         std::exit(2);
@@ -54,19 +58,20 @@ std::unique_ptr<MockEngine> loadMock()
 struct Session
 {
     std::unique_ptr<MockEngine> engine = loadMock();
+    backlinedsp::ui::capture_lang::CaptureSourceHolder source{*engine}; // WS-333
     std::unique_ptr<AppShell> shell;
     juce::uint32 now = 1000;
 
     Session(Density density, ThemeMode theme, int w, int h)
     {
         for (const char* name : {"Segundo tema", "Balada final", "Bis"})
-            engine->saveSnapshot(name);
+            engine->saveSnapshot(backlinedsp::ui::capture_lang::sampleName(name)); // WS-333
         AppShellOptions options;
         options.density = density;
         options.theme = theme;
         options.animate = false;
         options.autoRefresh = false;
-        shell = std::make_unique<AppShell>(*engine, options);
+        shell = std::make_unique<AppShell>(source.get(), options);
         shell->setSize(w, h);
         SettingsInfo info;
         info.dataDir = "C:/Users/tecnico/AppData/Local/BacklineDSP";
@@ -96,7 +101,8 @@ int main(int argc, char** argv)
         return 2;
     }
     juce::ScopedJuceInitialiser_GUI juceInit;
-    if (argc > 2 && std::string(argv[2]) == "foco") // foco de teclado frente a seleccionado, en los cinco temas
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-328: BACKLINEDSP_TEST_LANG (sin ella, español)
+    if (argc > 2 && std::string(argv[2]) == "foco")        // foco de teclado frente a seleccionado, en los cinco temas
     {
         juce::Image image(juce::Image::RGB, 5 * 150, 130, true);
         {

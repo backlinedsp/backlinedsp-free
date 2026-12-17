@@ -2,6 +2,7 @@
 
 #include "backlinedsp/ui/ConsoleStyle.h"
 #include "backlinedsp/ui/DesignText.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include <algorithm>
 #include <array>
@@ -53,7 +54,7 @@ public:
     HistoryRowsView()
     {
         help::set(*this, "cortes.historial");
-        setTitle("Historial de cortes de audio");
+        setTitle(tr("app.cuts.panel.history.a11y"));
     }
 
     void setRows(std::vector<HistoryRow> rows)
@@ -220,24 +221,25 @@ public:
                         &interruptZone_, &adviceZone_, &historyZone_})
             addChildComponent(*z);
         reset_.setIcon(Icon::Undo);
-        reset_.setText(ws("Poner a cero"));
-        reset_.setAccessibleName(ws("Poner a cero el contador de cortes de audio"));
+        reset_.setText(tr("app.cuts.reset"));
+        reset_.setAccessibleName(tr("app.cuts.reset.a11y"));
         device_.setIcon(Icon::Io);
-        device_.setText(ws("Ir a Dispositivo"));
-        device_.setAccessibleName(ws("Ir a Canales, Dispositivo"));
+        device_.setText(tr("app.cuts.goToDevice"));
+        device_.setAccessibleName(tr("app.cuts.goToDevice.a11y"));
         export_.setIcon(Icon::Folder);
-        export_.setText(ws("Exportar informe"));
-        export_.setAccessibleName(ws("Exportar informe de diagnóstico"));
+        export_.setText(tr("app.cuts.export"));
+        export_.setAccessibleName(tr("app.settings.diagnostics.export"));
         copy_.setIcon(Icon::Copy);
-        copy_.setText(ws("Copiar"));
-        copy_.setAccessibleName(ws("Copiar resumen de cortes"));
-        const std::pair<HistoryFilter, const char*> filters[] = {{HistoryFilter::SinceReset, "Desde el último cero"},
-                                                                 {HistoryFilter::CutsOnly, "Solo cortes"},
-                                                                 {HistoryFilter::All, "Todo"}};
+        copy_.setText(tr("app.cuts.copy"));
+        copy_.setAccessibleName(tr("app.cuts.copy.a11y"));
+        const std::pair<HistoryFilter, juce::String> filters[] = {
+            {HistoryFilter::SinceReset, tr("app.cuts.filter.sinceReset")},
+            {HistoryFilter::CutsOnly, tr("app.cuts.filter.cutsOnly")},
+            {HistoryFilter::All, tr("app.cuts.filter.all")}};
         for (std::size_t i = 0; i < 3; ++i)
         {
-            filterButtons_[i].setText(ws(filters[i].second));
-            filterButtons_[i].setAccessibleName(ws(filters[i].second));
+            filterButtons_[i].setText(filters[i].second);
+            filterButtons_[i].setAccessibleName(filters[i].second);
             filterButtons_[i].setToggleable(false);
             filterButtons_[i].setNoIcon(true);
             const auto f = filters[i].first;
@@ -398,7 +400,7 @@ public:
             }
             else
             {
-                h1 = text(tx, y, tw, summary_.total == 1 ? "corte de audio" : "cortes de audio", TypeRole::BodyStrong,
+                h1 = text(tx, y, tw, i18n::tr("app.cuts.panel.cuts", {{"count", summary_.total}}), TypeRole::BodyStrong,
                           t.fg);
                 if (summary_.since)
                     h2 = text(tx, y + h1, tw, cuts::sinceText(*summary_.since), TypeRole::Body, t.fg2);
@@ -410,9 +412,7 @@ public:
 
         if (stopped)
         {
-            y += text(x0, y, W, "El audio no está en marcha. Abre un dispositivo en Canales › Dispositivo.",
-                      TypeRole::Body, t.fg2) +
-                 gap;
+            y += text(x0, y, W, i18n::tr("app.cuts.panel.stopped"), TypeRole::Body, t.fg2) + gap;
             placeButton(device_, x0, y, device_.idealWidth());
             y += ctl + gap;
         }
@@ -427,7 +427,7 @@ public:
                     const int cx = x0 + reset_.getWidth() + gap;
                     Item it;
                     it.kind = Item::Text;
-                    it.text = ws("Se guardan en el historial.");
+                    it.text = tr("app.cuts.panel.savedInHistory");
                     it.layout = makeLayout(it.text, font(TypeRole::Caption), colour(t.fg3),
                                            static_cast<float>(std::max(40, W - reset_.getWidth() - gap)));
                     const int h = layoutHeight(it.layout);
@@ -438,19 +438,11 @@ public:
             }
             if (!summary_.known)
             {
-                y +=
-                    text(x0, y, W,
-                         "Este motor no distingue la causa de los cortes. Actualiza BacklineDSP para ver el desglose y "
-                         "el historial.",
-                         TypeRole::Body, t.fg2) +
-                    gap;
+                y += text(x0, y, W, i18n::tr("app.cuts.panel.noCauses"), TypeRole::Body, t.fg2) + gap;
             }
             else
             {
-                y += text(x0, y, W,
-                          "Los cortes de los primeros 2 s y los parones del sistema no se suman aquí (ver abajo).",
-                          TypeRole::Caption, t.fg3) +
-                     gap * 2;
+                y += text(x0, y, W, i18n::tr("app.cuts.panel.notSummed"), TypeRole::Caption, t.fg3) + gap * 2;
 
                 // 2. Desglose por causa: siempre las tres filas.
                 const auto dominant = cuts::dominantCause(summary_);
@@ -467,13 +459,14 @@ public:
                     const int textX = innerX + numColW + gap;
                     const int textW = std::max(60, x0 + W - textX);
                     int ry = top + gap;
-                    const auto tag = ws("la más frecuente");
+                    const auto tag = tr("app.cuts.panel.mostFrequent");
                     const int tagW = isDominant ? textWidth(font(TypeRole::Caption), tag) + 2 : 0;
                     const int nameW = std::max(60, textW - (tagW > 0 ? tagW + gap : 0));
                     const int nameH = text(textX, ry, nameW, cuts::causeName(cause, mac), TypeRole::BodyStrong, t.fg);
                     if (isDominant)
                         text(textX + textW - tagW, ry + (nameH - lineOf(TypeRole::Caption)) / 2, tagW,
-                             "la más frecuente", TypeRole::Caption, t.fg3, juce::Justification::topRight);
+                             i18n::tr("app.cuts.panel.mostFrequent"), TypeRole::Caption, t.fg3,
+                             juce::Justification::topRight);
                     ry += nameH;
                     ry += text(textX, ry, textW, cuts::causeSentence(cause, mac), TypeRole::Body, t.fg2);
                     ry += gap / 2;
@@ -516,7 +509,7 @@ public:
                     }
                     else
                     {
-                        y += text(x0, y, W, "Todavía no ha habido ningún corte", TypeRole::Body, t.fg2);
+                        y += text(x0, y, W, i18n::tr("app.cuts.panel.noneYet"), TypeRole::Body, t.fg2);
                     }
                     zone(lastZone_, {x0, top, W, y - top});
                     y += gap * 2;
@@ -526,21 +519,18 @@ public:
                 if (summary_.startup == 0 && summary_.interruptions == 0)
                 {
                     const int top = y;
-                    y += text(x0, y, W, "Nada aparte: 0 al arrancar · 0 parones", TypeRole::Caption, t.fg3);
+                    y += text(x0, y, W, i18n::tr("app.cuts.panel.nothingElse"), TypeRole::Caption, t.fg3);
                     zone(startupZone_, {x0, top, W, y - top});
                     y += gap * 2;
                 }
                 else
                 {
-                    y += header(x0, y, W, "No cuentan en el total", t.fg2) + gap / 2;
-                    const std::tuple<std::uint64_t, const char*, const char*, juce::Component*> rows[] = {
-                        {summary_.startup, "Al arrancar el audio",
-                         "Es normal algún corte en los 2 primeros segundos tras abrir el dispositivo; no se cuentan.",
-                         &startupZone_},
-                        {summary_.interruptions, "Parones del sistema",
-                         "El equipo se paró más de 1 segundo (suspensión o bloqueo del sistema). No es un fallo de la "
-                         "mesa.",
-                         &interruptZone_}};
+                    y += header(x0, y, W, i18n::tr("app.cuts.panel.excludedHeader"), t.fg2) + gap / 2;
+                    const std::tuple<std::uint64_t, std::string, std::string, juce::Component*> rows[] = {
+                        {summary_.startup, i18n::tr("app.cuts.excluded.startup"),
+                         i18n::tr("app.cuts.excluded.startupSentence"), &startupZone_},
+                        {summary_.interruptions, i18n::tr("app.cuts.excluded.stalls"),
+                         i18n::tr("app.cuts.excluded.stallsSentence"), &interruptZone_}};
                     for (const auto& [count, name, sentence, zoneComp] : rows)
                     {
                         const int top = y;
@@ -579,7 +569,7 @@ public:
                     const std::size_t boxItem = items_.size();
                     fill({x0, boxTop, W, 10}, t.surface2, static_cast<float>(m.radiusCard)); // el alto se corrige abajo
                     int by = boxTop + gap;
-                    by += header(bx, by, bw, "Qué probar primero", t.fg2) + gap / 2;
+                    by += header(bx, by, bw, i18n::tr("app.cuts.panel.tryFirst"), t.fg2) + gap / 2;
                     if (advice.mode != cuts::Advice::Mode::Causes)
                     {
                         by += text(bx, by, bw, advice.text, TypeRole::Body, t.fg2);
@@ -597,7 +587,7 @@ public:
                             by += text(bx, by, bw, item.main, TypeRole::Body, t.fg) + gap / 2;
                             if (!item.then.empty())
                             {
-                                by += text(bx, by, bw, "Después:", TypeRole::BodyStrong, t.fg2);
+                                by += text(bx, by, bw, i18n::tr("app.cuts.panel.then"), TypeRole::BodyStrong, t.fg2);
                                 for (const auto& step : item.then)
                                     by += text(bx + gap, by, bw - gap, "• " + step, TypeRole::Body, t.fg2);
                             }
@@ -617,9 +607,8 @@ public:
                 // 6. Historial.
                 {
                     const int top = y;
-                    y += header(x0, y, W, "Historial", t.fg2);
-                    y += text(x0, y, W, "Los últimos 200 sucesos; se guardan aunque pongas a cero.", TypeRole::Caption,
-                              t.fg3);
+                    y += header(x0, y, W, i18n::tr("app.cuts.panel.historyHeader"), t.fg2);
+                    y += text(x0, y, W, i18n::tr("app.cuts.panel.historyNote"), TypeRole::Caption, t.fg3);
                     zone(historyZone_, {x0, top, W, y - top});
                     y += gap;
                     // Conmutadores del filtro: cada uno con su ancho; si no caben en una fila, pasan a la siguiente.
@@ -642,15 +631,11 @@ public:
                     }
                     y = fy + ctl + gap;
                     if (log_.dropped > 0)
-                        y += text(x0, y, W,
-                                  "Hay " + std::to_string(log_.dropped) + " sucesos anteriores que ya no se guardan.",
+                        y += text(x0, y, W, i18n::tr("app.cuts.panel.droppedOlder", {{"count", log_.dropped}}),
                                   TypeRole::Caption, t.fg3) +
                              gap / 2;
                     if (log_.droppedEvents > 0)
-                        y += text(x0, y, W,
-                                  std::to_string(log_.droppedEvents) + (log_.droppedEvents == 1
-                                                                            ? " corte no llegó al historial."
-                                                                            : " cortes no llegaron al historial."),
+                        y += text(x0, y, W, i18n::tr("app.cuts.panel.droppedEvents", {{"count", log_.droppedEvents}}),
                                   TypeRole::Caption, t.fg3) +
                              gap / 2;
                     auto rows = cuts::historyRows(log_.entries, filter_, mac, ctx_.sampleRate);
@@ -664,17 +649,15 @@ public:
                                 }
                     if (!log_.ok)
                     {
-                        y += text(x0, y, W, "No se pudo leer el historial. Se reintenta solo.", TypeRole::Body,
-                                  t.dangerText) +
-                             gap;
+                        y += text(x0, y, W, i18n::tr("app.cuts.panel.readFailed"), TypeRole::Body, t.dangerText) + gap;
                     }
                     if (!log_.loaded && log_.ok)
                     {
-                        y += text(x0, y, W, "Cargando…", TypeRole::Body, t.fg3) + gap;
+                        y += text(x0, y, W, i18n::tr("app.cuts.panel.loading"), TypeRole::Body, t.fg3) + gap;
                     }
                     else if (rows.empty() && log_.ok)
                     {
-                        y += text(x0, y, W, "Aún no hay nada que mostrar.", TypeRole::Body, t.fg3) + gap;
+                        y += text(x0, y, W, i18n::tr("app.cuts.panel.historyEmpty"), TypeRole::Body, t.fg3) + gap;
                     }
                     history_.setRows(rows);
                     const int hh = history_.layoutFor(W);
@@ -809,7 +792,7 @@ public:
                 onAction(info_.actionId);
         };
         addChildComponent(action_);
-        setTitle("Función bloqueada");
+        setTitle(tr("app.cuts.panel.locked"));
         setWantsKeyboardFocus(false);
     }
 
@@ -1023,23 +1006,23 @@ public:
     {
         help::set(*this, "cortes.panel");
         close_.setIcon(Icon::Close);
-        close_.setText(ws("Cerrar"));
-        close_.setAccessibleName(ws("Cerrar el panel de cortes"));
+        close_.setText(tr("app.cuts.panel.close"));
+        close_.setAccessibleName(tr("app.cuts.panel.close.a11y"));
         help::set(close_, "cortes.cerrar");
         close_.onClick = [this] { owner_.close(); };
         addAndMakeVisible(close_);
         // «Cortes» es de core y va siempre la primera; la barra de pestañas sólo se ve si alguna extensión aporta otra.
         coreTab_.setTabStyle(true);
-        coreTab_.setText(ws("Cortes"));
-        coreTab_.setAccessibleName(ws("Pestaña Cortes de audio"));
+        coreTab_.setText(tr("app.cuts.panel.tab"));
+        coreTab_.setAccessibleName(tr("app.cuts.panel.tab.a11y"));
         coreTab_.setNoIcon(true);
         coreTab_.onClick = [this] { owner_.setTab(std::string_view{}); };
         help::set(coreTab_, "cortes.pestana");
         addChildComponent(coreTab_);
         // WS-253 (a), ronda 4: la parte «Avisos» (primera pestaña, sólo si la ventana la activa)
         alertsTab_.setTabStyle(true);
-        alertsTab_.setText(ws("Avisos"));
-        alertsTab_.setAccessibleName(ws("Parte Avisos del panel"));
+        alertsTab_.setText(tr("app.cuts.panel.tabAlerts"));
+        alertsTab_.setAccessibleName(tr("app.cuts.panel.tabAlerts.a11y"));
         alertsTab_.setNoIcon(true);
         alertsTab_.onClick = [this] { owner_.setTab(CortesPanel::kAlertsTabId); };
         help::set(alertsTab_, "cortes.avisos");
@@ -1058,7 +1041,7 @@ public:
         extViewport_.setScrollBarsShown(true, false);
         extViewport_.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::nonHover);
         addChildComponent(extViewport_);
-        setTitle("Panel de cortes de audio");
+        setTitle(tr("app.cuts.panel.card.a11y"));
         body_.onReset = [this]
         {
             if (owner_.onReset)
@@ -1122,9 +1105,9 @@ public:
     /// La barra de pestañas se ve si alguna extensión aporta una o si la ventana activó la parte «Avisos».
     void syncTabBar()
     {
-        coreTab_.setText(owner_.alertsPart_ ? ws("Historial de cortes") : ws("Cortes"));
-        coreTab_.setAccessibleName(owner_.alertsPart_ ? ws("Parte Historial de cortes del panel")
-                                                      : ws("Pestaña Cortes de audio"));
+        coreTab_.setText(owner_.alertsPart_ ? tr("app.cuts.panel.tabHistory") : tr("app.cuts.panel.tab"));
+        coreTab_.setAccessibleName(owner_.alertsPart_ ? tr("app.cuts.panel.tabHistory.a11y")
+                                                      : tr("app.cuts.panel.tab.a11y"));
         coreTab_.setVisible(hasTabBar());
         alertsTab_.setVisible(owner_.alertsPart_);
     }
@@ -1289,7 +1272,7 @@ public:
             g.fillRect(0, headH + metrics().ctl + gap - 1, getWidth(), 1);
         g.setColour(colour(t.fg));
         g.setFont(font(TypeRole::Heading));
-        g.drawText(ws(owner_.alertsPart_ ? "Avisos y cortes de audio" : "Cortes de audio (xruns)"), gap + 4, 0,
+        g.drawText(owner_.alertsPart_ ? tr("app.cuts.panel.headingAlerts") : tr("app.cuts.panel.heading"), gap + 4, 0,
                    close_.getX() - gap - 8, headH, juce::Justification::centredLeft, true);
     }
 
@@ -1452,7 +1435,7 @@ CortesPanel::CortesPanel()
     card_ = std::make_unique<Card>(*this);
     addChildComponent(*card_);
     setWantsKeyboardFocus(true);
-    setTitle("Cortes de audio");
+    setTitle(tr("app.cuts.panel.a11y"));
     help::set(*this, "cortes.panel");
     setVisible(false);
 }

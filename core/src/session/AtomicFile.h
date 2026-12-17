@@ -20,7 +20,11 @@ struct AtomicWriteFaults
 struct AtomicWriteResult
 {
     bool ok = false;
-    std::string error;
+    std::string error; ///< el motivo en español (registro, CLI y clientes antiguos)
+    /// WS-334 (2a3): el mismo motivo con forma, para que el cliente lo componga en su idioma
+    /// (`engine_texts::causeIo(causeCode, causeDetail, error)`). `causeDetail` es el texto del sistema (no se traduce).
+    std::string causeCode;
+    std::string causeDetail;
 };
 
 /// Ruta del temporal de `file` ("a.wstage" -> "a.wstage.tmp").

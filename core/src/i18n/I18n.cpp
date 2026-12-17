@@ -1,5 +1,6 @@
 // WS-259 / ADR-0019: textos por clave estable. C++20 sin JUCE; nlohmann/json sólo aquí dentro.
 // Estado global del hilo de mensajes de la UI (como LocalisedStrings de JUCE): sin cerrojos, el motor no lo usa.
+// WS-313: la regla «un solo hilo» se vigila con `checkThread()` (ver abajo).
 #include "backlinedsp/i18n/I18n.h"
 
 #include "backlinedsp/i18n/Embedded.h"
@@ -9,15 +10,19 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <cassert>
 #include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstdio>
+#include <deque>
 #include <fstream>
 #include <iterator>
 #include <map>
 #include <set>
 #include <sstream>
+#include <thread>
 #include <tuple>
 #include <unordered_map>
 
@@ -260,6 +265,56 @@ std::optional<std::string> readFile(const fs::path& path)
 
 State makeState();
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Vigilancia del hilo dueño (WS-313). Sin cerrojo: dos atómicos y una comparación por llamada.
+// Dueño = el último hilo que llamó a setLanguage/resetForTests; mientras no haya ninguno, el primero que use la API.
+
+std::atomic<std::thread::id> gOwner{std::thread::id{}};
+std::atomic<int> gViolations{0};
+std::atomic<bool> gWarned{false};
+std::atomic<bool> gFatal{true};
+
+void claimOwner() noexcept
+{
+    gOwner.store(std::this_thread::get_id(), std::memory_order_relaxed);
+}
+
+void warn(const State& s, const std::string& message);
+State& state();
+
+/// Llamar al principio de cada función pública que toque el estado compartido.
+void checkThread() noexcept
+{
+    const auto me = std::this_thread::get_id();
+    auto owner = gOwner.load(std::memory_order_relaxed);
+    if (owner == me)
+        return;
+    if (owner == std::thread::id{})
+    {
+        // Nadie lo ha fijado aún: este hilo pasa a ser el dueño (si otro se adelanta, se juzga contra ése).
+        if (gOwner.compare_exchange_strong(owner, me, std::memory_order_relaxed))
+            return;
+        if (owner == me)
+            return;
+    }
+    gViolations.fetch_add(1, std::memory_order_relaxed);
+#ifndef NDEBUG
+    if (gFatal.load(std::memory_order_relaxed))
+        assert(false && "i18n usada desde un hilo que no es el dueño (WS-313, ADR-0019 §2)");
+#endif
+    if (!gWarned.exchange(true, std::memory_order_relaxed))
+    {
+        try
+        {
+            warn(state(),
+                 "i18n usada desde un hilo que no es el de la interfaz (WS-313): la API no es segura entre hilos");
+        }
+        catch (...)
+        {
+        }
+    }
+}
+
 State& state()
 {
     static State s = makeState();
@@ -455,6 +510,25 @@ std::vector<std::string> availableCodes(const State& s)
     return {codes.begin(), codes.end()};
 }
 
+/// ¿Alguna fuente trae catálogo incrustado de `language`? (aunque no esté publicado)
+bool hasEmbeddedCatalog(const State& s, const std::string& language)
+{
+    for (const auto& src : s.sources)
+    {
+        if (!src.embeddedJson)
+            continue;
+        try
+        {
+            if (!src.embeddedJson(language).empty())
+                return true;
+        }
+        catch (...)
+        {
+        }
+    }
+    return false;
+}
+
 /// Idioma disponible que corresponde a `candidate`: exacto (sin mirar mayúsculas) y, si no, el mismo idioma base.
 std::optional<std::string> matchAvailable(const std::vector<std::string>& codes, std::string_view candidate)
 {
@@ -576,7 +650,7 @@ std::string formatValue(const Value& v, bool commaDecimal)
 }
 
 /// Sustituye {nombre}; `{{` y `}}` dan llaves literales; un marcador sin argumento se queda visible.
-std::string interpolate(std::string_view tpl, std::initializer_list<Arg> args, bool commaDecimal)
+std::string interpolate(std::string_view tpl, std::span<const Arg> args, bool commaDecimal)
 {
     std::string out;
     out.reserve(tpl.size() + 16);
@@ -615,6 +689,38 @@ std::string interpolate(std::string_view tpl, std::initializer_list<Arg> args, b
             out += c;
     }
     return out;
+}
+
+std::string interpolate(std::string_view tpl, std::initializer_list<Arg> args, bool commaDecimal)
+{
+    return interpolate(tpl, std::span<const Arg>(args.begin(), args.size()), commaDecimal);
+}
+
+/// true si todos los marcadores {nombre} de `tpl` tienen argumento (mismas reglas de lectura que interpolate).
+bool markersBound(std::string_view tpl, std::span<const Arg> args)
+{
+    for (std::size_t i = 0; i < tpl.size(); ++i)
+    {
+        const char c = tpl[i];
+        if ((c == '{' || c == '}') && i + 1 < tpl.size() && tpl[i + 1] == c)
+        {
+            ++i; // llave escapada
+            continue;
+        }
+        if (c != '{')
+            continue;
+        std::size_t j = i + 1;
+        while (j < tpl.size() && isMarkerChar(tpl[j]))
+            ++j;
+        if (j < tpl.size() && tpl[j] == '}' && j > i + 1)
+        {
+            const auto name = tpl.substr(i + 1, j - i - 1);
+            if (std::none_of(args.begin(), args.end(), [&](const Arg& a) { return a.name == name; }))
+                return false;
+            i = j;
+        }
+    }
+    return true;
 }
 
 std::size_t codePoints(std::string_view s)
@@ -688,6 +794,7 @@ std::function<std::vector<std::string_view>(std::string_view)> embeddedProvider(
 
 void addSource(CatalogSource source)
 {
+    checkThread();
     auto& s = state();
     if (source.domain.empty() || source.prefixes.empty() ||
         std::any_of(source.prefixes.begin(), source.prefixes.end(),
@@ -720,6 +827,7 @@ void addSource(CatalogSource source)
 
 void setUserDirectory(fs::path dir)
 {
+    checkThread();
     auto& s = state();
     s.userDir = std::move(dir);
     s.loaded.clear();
@@ -729,6 +837,7 @@ void setUserDirectory(fs::path dir)
 
 bool setLanguage(std::string_view code)
 {
+    checkThread(); // WS-313: reclama el dueño sólo si no lo hay; otro hilo cuenta como violación
     auto& s = state();
     const auto norm = normalizeCode(code);
     if (norm.empty())
@@ -771,11 +880,13 @@ bool setLanguage(std::string_view code)
 
 std::string_view language() noexcept
 {
+    checkThread();
     return state().language;
 }
 
 std::vector<Language> available()
 {
+    checkThread();
     auto& s = state();
     const auto& reference = catalogOf(s, std::string(kBaseLanguage));
     std::vector<Language> out;
@@ -803,27 +914,44 @@ std::vector<Language> available()
 std::string resolveInitial(std::optional<std::string_view> commandLine, std::optional<std::string_view> preference,
                            std::span<const std::string> systemLanguages)
 {
+    checkThread();
     const auto& s = state();
     const auto codes = availableCodes(s);
     // El pseudo-idioma no se publica, pero --lang=qps-ploc sirve para las capturas de revisión (ADR-0019 anexo C).
     if (commandLine && normalizeCode(*commandLine) == kPseudoLanguage)
         return std::string(kPseudoLanguage);
     if (commandLine)
+    {
+        // WS-295 (d4 ampliado, D9 de WS-221): una petición explícita acepta cualquier idioma con catálogo incrustado
+        // aunque aún no esté en languages.json. La preferencia guardada y el idioma del sistema, no.
+        const auto norm = normalizeCode(*commandLine);
+        if (!norm.empty() &&
+            std::none_of(codes.begin(), codes.end(), [&](const auto& c) { return iequals(c, norm); }) &&
+            hasEmbeddedCatalog(s, norm))
+            return norm;
         if (const auto m = matchAvailable(codes, *commandLine))
             return *m;
+    }
+    // WS-295 (C2): el pseudo-idioma sólo se elige por petición explícita, aunque su catálogo esté en la carpeta de
+    // usuario.
+    auto chosen = codes;
+    chosen.erase(
+        std::remove_if(chosen.begin(), chosen.end(), [](const auto& c) { return iequals(c, kPseudoLanguage); }),
+        chosen.end());
     if (preference)
-        if (const auto m = matchAvailable(codes, *preference))
+        if (const auto m = matchAvailable(chosen, *preference))
             return *m;
     for (const auto& sys : systemLanguages)
-        if (const auto m = matchAvailable(codes, sys))
+        if (const auto m = matchAvailable(chosen, sys))
             return *m;
-    if (const auto m = matchAvailable(codes, kFallbackLanguage); m && iequals(*m, kFallbackLanguage))
+    if (const auto m = matchAvailable(chosen, kFallbackLanguage); m && iequals(*m, kFallbackLanguage))
         return *m;
     return std::string(kBaseLanguage);
 }
 
 static std::string trImpl(std::string_view key, std::initializer_list<Arg> args)
 {
+    checkThread();
     auto& s = state();
     std::optional<std::int64_t> count;
     bool fractional = false;
@@ -856,8 +984,146 @@ static std::string trImpl(std::string_view key, std::initializer_list<Arg> args)
     return interpolate(*text, args, comma);
 }
 
+/// WS-334 (fase 4): un objeto número `{"number": x, "decimals": n[, "sign": "always"]}` escrito con `n` decimales
+/// fijos, el separador del idioma y el menos U+2212 (−0 incluido). nullopt si está mal formado (ver I18n.h).
+static std::optional<std::string> formatNumberObject(const Json& object, bool commaDecimal)
+{
+    const auto number = object.find("number");
+    const auto decimals = object.find("decimals");
+    if (number == object.end() || !number->is_number() || decimals == object.end() || !decimals->is_number())
+        return std::nullopt;
+    // R3 (revisión de 4ab): `2.0` vale como 2 (JSON.parse no distingue entero de real); cualquier otro real, no.
+    std::int64_t n = 0;
+    if (decimals->is_number_integer() || decimals->is_number_unsigned())
+        n = decimals->get<std::int64_t>();
+    else
+    {
+        const double d = decimals->get<double>();
+        if (!(d >= 0.0 && d <= 3.0) || d != std::floor(d))
+            return std::nullopt;
+        n = static_cast<std::int64_t>(d);
+    }
+    const double x = number->get<double>();
+    if (!std::isfinite(x) || n < 0 || n > 3)
+        return std::nullopt;
+    bool alwaysSign = false;
+    if (const auto sign = object.find("sign"); sign != object.end())
+    {
+        if (!sign->is_string() || sign->get_ref<const std::string&>() != "always")
+            return std::nullopt;
+        alwaysSign = true;
+    }
+    std::array<char, 400> buf{}; // |x| < 1e300 cabe en notación fija con 3 decimales
+    const auto res =
+        std::to_chars(buf.data(), buf.data() + buf.size(), std::fabs(x), std::chars_format::fixed, static_cast<int>(n));
+    if (res.ec != std::errc{})
+        return std::nullopt;
+    std::string out(buf.data(), res.ptr);
+    if (commaDecimal)
+        std::replace(out.begin(), out.end(), '.', ',');
+    if (std::signbit(x))
+        return "\xE2\x88\x92" + out; // U+2212 MINUS SIGN
+    return alwaysSign ? "+" + out : out;
+}
+
+/// WS-334: compone `key` con un objeto JSON de argumentos (ver I18n.h). `depth` = nivel del objeto: 0 el texto, 1 una
+/// causa, 2 una causa dentro de una causa (en ese último no caben más causas).
+static std::optional<std::string> composeJsonObject(State& s, std::string_view key, const Json& object,
+                                                    std::string_view causePrefix, int depth)
+{
+    std::string fullKey(key);
+    if (const auto form = object.find("form"); form != object.end())
+    {
+        if (!form->is_string() || form->get_ref<const std::string&>().empty())
+            return std::nullopt;
+        fullKey += '.' + form->get_ref<const std::string&>();
+    }
+    std::deque<std::string> composedCauses; // dueño de los textos de las causas mientras viven los Arg
+    std::vector<Arg> args;
+    for (auto it = object.begin(); it != object.end(); ++it)
+    {
+        const std::string& name = it.key();
+        const Json& value = it.value();
+        if (name == "form")
+            continue;
+        if (name == "count" && !value.is_number())
+            return std::nullopt; // `count` elige el plural: si no es un número no hay forma segura de componer
+        if (value.is_string())
+            args.emplace_back(name, Value{std::string_view(value.get_ref<const std::string&>())});
+        else if (value.is_number_integer())
+            args.emplace_back(name, Value{value.get<std::int64_t>()});
+        else if (value.is_number_unsigned())
+            args.emplace_back(name, Value{static_cast<std::int64_t>(value.get<std::uint64_t>())});
+        else if (value.is_number_float())
+            args.emplace_back(name, Value{value.get<double>()});
+        else if (value.is_object())
+        {
+            if (value.contains("number")) // objeto número: no es una causa y vale en cualquier nivel
+            {
+                auto number = formatNumberObject(value, infoOf(s, s.language).commaDecimal);
+                if (!number)
+                    return std::nullopt;
+                composedCauses.push_back(std::move(*number));
+                args.emplace_back(name, Value{std::string_view(composedCauses.back())});
+                continue;
+            }
+            if (depth >= 2)
+                return std::nullopt; // un tercer nivel de causas
+            const auto code = value.find("code");
+            if (code == value.end() || !code->is_string() || code->get_ref<const std::string&>().empty())
+                return std::nullopt;
+            static const Json kNoArgs = Json::object();
+            const auto causeArgs = value.find("args");
+            if (causeArgs != value.end() && !causeArgs->is_object())
+                return std::nullopt;
+            auto cause = composeJsonObject(s, std::string(causePrefix) + code->get_ref<const std::string&>(),
+                                           causeArgs != value.end() ? *causeArgs : kNoArgs, causePrefix, depth + 1);
+            if (!cause)
+                return std::nullopt;
+            composedCauses.push_back(std::move(*cause));
+            args.emplace_back(name, Value{std::string_view(composedCauses.back())});
+        }
+    }
+
+    std::optional<std::int64_t> count;
+    bool fractional = false;
+    for (const auto& a : args)
+    {
+        if (a.name != "count")
+            continue;
+        if (const auto* i = std::get_if<std::int64_t>(&a.value))
+            count = *i;
+        else if (const auto* d = std::get_if<double>(&a.value))
+        {
+            if (std::isfinite(*d) && *d == std::floor(*d) && std::fabs(*d) < 9.0e15)
+                count = static_cast<std::int64_t>(*d);
+            else
+                fractional = true;
+        }
+        break;
+    }
+    const std::string* text = lookup(s, fullKey, count, fractional);
+    if (text == nullptr || !markersBound(*text, args))
+        return std::nullopt;
+    const bool comma = infoOf(s, s.language).commaDecimal;
+    if (s.language == kPseudoLanguage)
+        return interpolate(pseudoLocalize(*text), args, comma);
+    return interpolate(*text, args, comma);
+}
+
+static std::optional<std::string> trJsonImpl(std::string_view key, std::string_view argsJson,
+                                             std::string_view causePrefix)
+{
+    checkThread();
+    const Json object = Json::parse(argsJson, nullptr, false);
+    if (!object.is_object())
+        return std::nullopt;
+    return composeJsonObject(state(), key, object, causePrefix, 0);
+}
+
 static bool hasImpl(std::string_view key)
 {
+    checkThread();
     auto& s = state();
     static constexpr std::array<std::string_view, 6> suffixes = {"", "_zero", "_one", "_two", "_few", "_many"};
     for (const auto& lang : fallbackChain(s, s.language))
@@ -877,6 +1143,7 @@ NumberStyle numberStyle() noexcept
 {
     try
     {
+        checkThread();
         const auto& s = state();
         const auto info = infoOf(s, s.language);
         NumberStyle style;
@@ -892,6 +1159,7 @@ NumberStyle numberStyle() noexcept
 
 static std::string listImpl(std::span<const std::string> items)
 {
+    checkThread();
     const auto& s = state();
     if (items.empty())
         return {};
@@ -934,6 +1202,18 @@ bool has(std::string_view key)
     }
 }
 
+std::optional<std::string> trJson(std::string_view key, std::string_view argsJson, std::string_view causePrefix)
+{
+    try
+    {
+        return trJsonImpl(key, argsJson, causePrefix);
+    }
+    catch (...)
+    {
+        return std::nullopt;
+    }
+}
+
 std::string list(std::span<const std::string> items)
 {
     try
@@ -948,13 +1228,41 @@ std::string list(std::span<const std::string> items)
 
 void resetForTests()
 {
+    claimOwner();
     state() = makeState();
 }
 
 namespace detail
 {
+int threadViolationCountForTests() noexcept
+{
+    return gViolations.load(std::memory_order_relaxed);
+}
+
+void resetThreadViolationsForTests() noexcept
+{
+    gViolations.store(0, std::memory_order_relaxed);
+    gWarned.store(false, std::memory_order_relaxed);
+}
+
+int reportThreadViolations(std::string_view caseName, std::FILE* out) noexcept
+{
+    const int n = gViolations.load(std::memory_order_relaxed);
+    if (n != 0 && out != nullptr)
+        std::fprintf(
+            out, "[i18n] WS-313: el caso «%.*s» llamó a la biblioteca %d vez/veces desde un hilo que no es el dueño\n",
+            static_cast<int>(caseName.size()), caseName.data(), n);
+    return n;
+}
+
+void setThreadViolationFatalForTests(bool fatal) noexcept
+{
+    gFatal.store(fatal, std::memory_order_relaxed);
+}
+
 void setEmbeddedLanguagesForTests(std::string_view json)
 {
+    checkThread();
     auto& s = state();
     s.embeddedLanguagesOverride = std::string(json);
     s.loaded.clear();
@@ -964,6 +1272,7 @@ void setEmbeddedLanguagesForTests(std::string_view json)
 
 void setWarningHandler(std::function<void(std::string_view)> handler)
 {
+    checkThread();
     state().warning = std::move(handler);
 }
 

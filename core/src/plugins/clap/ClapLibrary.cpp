@@ -1,6 +1,7 @@
 // Carga de binarios CLAP (WS-014): ver ClapLibrary.h.
 
 #include "plugins/clap/ClapLibrary.h"
+#include "protocol/EngineTexts.h"
 
 #include <clap/entry.h>
 #include <clap/factory/plugin-factory.h>
@@ -100,7 +101,7 @@ std::shared_ptr<ClapLibrary> ClapLibrary::open(const fs::path& file, std::string
     SetThreadErrorMode(previousMode, nullptr);
     if (module == nullptr)
     {
-        error = "no se pudo cargar el binario (" + lastErrorText() + ")";
+        error = engine_texts::loaderClapBinary(lastErrorText());
         return nullptr;
     }
     library->handle_ = module;
@@ -117,7 +118,7 @@ std::shared_ptr<ClapLibrary> ClapLibrary::open(const fs::path& file, std::string
     {
         if (bundle != nullptr)
             CFRelease(bundle);
-        error = "no se pudo cargar el bundle";
+        error = engine_texts::loaderClapBundle();
         return nullptr;
     }
     library->handle_ = bundle;
@@ -127,7 +128,7 @@ std::shared_ptr<ClapLibrary> ClapLibrary::open(const fs::path& file, std::string
     if (handle == nullptr)
     {
         const char* message = dlerror();
-        error = std::string("no se pudo cargar el binario (") + (message != nullptr ? message : "?") + ")";
+        error = engine_texts::loaderClapBinary(message != nullptr ? message : "?");
         return nullptr;
     }
     library->handle_ = handle;
@@ -138,18 +139,18 @@ std::shared_ptr<ClapLibrary> ClapLibrary::open(const fs::path& file, std::string
     {
         if (notAPlugin != nullptr)
             *notAPlugin = true;
-        error = "el binario no exporta clap_entry";
+        error = engine_texts::loaderClapNoEntry();
         return nullptr; // el destructor descarga el binario
     }
     if (!clap_version_is_compatible(library->entry_->clap_version))
     {
-        error = "versión de CLAP incompatible (" + std::to_string(library->entry_->clap_version.major) + "." +
-                std::to_string(library->entry_->clap_version.minor) + ")";
+        error = engine_texts::loaderClapVersion(std::to_string(library->entry_->clap_version.major) + "." +
+                                                std::to_string(library->entry_->clap_version.minor));
         return nullptr;
     }
     if (library->entry_->init == nullptr || !library->entry_->init(utf8Of(file).c_str()))
     {
-        error = "clap_entry.init devolvió false";
+        error = engine_texts::loaderClapEntryInit();
         return nullptr;
     }
     library->initialized_ = true;

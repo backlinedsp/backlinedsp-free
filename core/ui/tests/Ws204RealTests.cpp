@@ -6,6 +6,7 @@
 // plugins de la sesión no se cargan), sin ventanas reales, sin dispositivos de audio y sin entrada simulada. Nombres de
 // caso sólo ASCII (ctest/Windows). Lo que se cuenta sale por «[08]» para la evidencia.
 
+#include "OutcomeSupport.h"
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/RackView.h"
@@ -197,12 +198,13 @@ TEST_CASE_METHOD(JuceFixture,
     CHECK(rig.count("send.add") == adds + 1);
     CHECK(rig.count("send.remove") == removes);
     CHECK(rig.routingOrders() == routing); // ninguna orden de routing
-    CHECK(rig.outcomes.back().errorCode.empty());
-    CHECK(static_cast<int>(rig.outcomes.size()) == outcomesBefore + 1); // y ninguna otra orden de ningún tipo
+    // WS-316: la respuesta de SU orden, no la última de la lista (después puede llegar un aviso del motor).
+    (void)backlinedsp::testing::expectAnswer(rig, "send.add", static_cast<std::size_t>(outcomesBefore));
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(outcomesBefore),
+                                              1); // y ninguna otra orden de ningún tipo
     std::cout << "[08] 3. " << taps << " toques; ordenes nuevas al motor: " << (rig.outcomes.size() - outcomesBefore)
-              << " (" << rig.outcomes.back().type << "); envio del canal " << sends.front().first
-              << " pre=" << sends.front().second.pre << " nivel=" << sends.front().second.gainDb << " dB; celda = \""
-              << rig.cellText(*chain, comp) << "\"\n";
+              << " (send.add); envio del canal " << sends.front().first << " pre=" << sends.front().second.pre
+              << " nivel=" << sends.front().second.gainDb << " dB; celda = \"" << rig.cellText(*chain, comp) << "\"\n";
 
     // Cambiar de origen: «4 ...» (el otro canal con id 4 de la sesión): quita el anterior y añade uno nuevo, un solo
     // envío.
@@ -264,7 +266,7 @@ TEST_CASE_METHOD(JuceFixture, "ws204 real: with SHOW the list is dimmed and no o
     const int orders = static_cast<int>(rig.outcomes.size());
     REQUIRE(chain->chooseEntry("key:3"));
     (void)rig.waitFor([] { return false; }, 150ms);
-    CHECK(static_cast<int>(rig.outcomes.size()) == orders); // la orden ni siquiera sale
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(orders), 0); // la orden ni siquiera sale
     CHECK(rig.keySends(comp).empty());
     // Y el motor, si se le pidiera, también contesta bloqueado.
     CHECK(rig.source.addSend(ChannelId{3}, SendTarget::toSidechain(comp), true, 0.0f, false) == CommandResult::Locked);

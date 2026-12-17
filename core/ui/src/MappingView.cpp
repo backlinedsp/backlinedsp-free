@@ -21,6 +21,13 @@ juce::String fromStd(const std::string& s)
     return juce::String::fromUTF8(s.c_str());
 }
 
+/// «acción · objetivo» (o sólo la acción si no hay objetivo): lo que hace una fila, para los nombres accesibles.
+juce::String whatOf(const MappingRow& row)
+{
+    return row.target.empty() ? fromStd(row.actionText)
+                              : tr("app.mapping.row.what", {{"action", row.actionText}, {"target", row.target}});
+}
+
 int textWidth(const juce::Font& font, const juce::String& text)
 {
     return juce::GlyphArrangement::getStringWidthInt(font, text);
@@ -100,18 +107,20 @@ void MappingRowView::setRow(const MappingRow& row, bool editable, bool keyCaptur
 void MappingRowView::updateTexts()
 {
     const bool busy = row_.learning || row_.capturing;
-    const auto what = fromStd(row_.actionText + (row_.target.empty() ? std::string() : " · " + row_.target));
-    setTitle(fromStd(row_.sourceText + ", " + row_.detail) + ", " + what);
+    const auto what = whatOf(row_);
+    const auto whatText = what.toStdString();
+    setTitle(tr("app.mapping.row.title", {{"source", row_.sourceText}, {"detail", row_.detail}, {"what", whatText}}));
 
     const bool isKey = row_.kind == MappingRow::Kind::SnapshotKey;
     juce::String learnText;
     if (isKey)
-        learnText = row_.capturing ? utf8("Pulsa una tecla…") : (row_.assigned ? utf8("Cambiar") : utf8("Asignar"));
+        learnText = row_.capturing ? tr("app.cues.key.press")
+                                   : (row_.assigned ? tr("app.mapping.row.change") : tr("app.mapping.row.assign"));
     else
-        learnText = row_.learning ? utf8("Cancelar") : utf8("Aprender");
+        learnText = row_.learning ? tr("app.mapping.row.cancel") : tr("app.mapping.row.learn");
     learn_.setText(learnText);
     learn_.setSelected(busy);
-    learn_.setTitle(learnText + ": " + what);
+    learn_.setTitle(tr("app.mapping.row.labelled", {{"label", learnText.toStdString()}, {"what", whatText}}));
     learn_.setVisible(!row_.readOnly);
     bool learnEnabled = busy || editable_;
     if (isKey && !keyCapture_ && !row_.capturing)
@@ -121,12 +130,12 @@ void MappingRowView::updateTexts()
     learn_.setEnabled(learnEnabled);
     learn_.setAlpha(learnEnabled ? 1.0f : kDimmed);
 
-    remove_.setTitle(utf8("Quitar: ") + what);
+    remove_.setTitle(tr("app.mapping.row.remove.title", {{"what", whatText}}));
     remove_.setVisible(!row_.readOnly);
     const bool removeEnabled = editable_ && row_.assigned && !busy;
     remove_.setEnabled(removeEnabled);
     remove_.setAlpha(removeEnabled ? 1.0f : kDimmed);
-    range_.setTitle(utf8("Rango: ") + what);
+    range_.setTitle(tr("app.mapping.row.range.title", {{"what", whatText}}));
     range_.setVisible(row_.hasOptions && row_.assigned && !row_.readOnly);
     const bool rangeEnabled = editable_ && !busy;
     range_.setEnabled(rangeEnabled);
@@ -186,9 +195,9 @@ void MappingRowView::paint(juce::Graphics& g)
 
     draw(columns_.source, row_.sourceText, t.uiFont(density(), true), primary);
     if (row_.learning)
-        draw(columns_.detail, "Esperando MIDI…", t.uiFont(density(), true), ok);
+        draw(columns_.detail, i18n::tr("app.mapping.learning"), t.uiFont(density(), true), ok);
     else if (row_.capturing)
-        draw(columns_.detail, "Pulsa una tecla…", t.uiFont(density(), true), ok);
+        draw(columns_.detail, i18n::tr("app.cues.key.press"), t.uiFont(density(), true), ok);
     else
         // WS-141: el identificador MIDI («CC 7 · canal 1») es mono; «Sin asignar» es una frase.
         if (row_.assigned)
@@ -203,8 +212,8 @@ void MappingRowView::paint(juce::Graphics& g)
     {
         g.setColour(t.textSecondary());
         g.setFont(t.uiFont(density()));
-        g.drawFittedText(utf8("Sólo lectura"), pad + columns_.removeX, top, getWidth() - 2 * pad - columns_.removeX, lh,
-                         juce::Justification::centredRight, 1, 1.0f);
+        g.drawFittedText(tr("app.mapping.row.readOnly"), pad + columns_.removeX, top,
+                         getWidth() - 2 * pad - columns_.removeX, lh, juce::Justification::centredRight, 1, 1.0f);
     }
 }
 
@@ -213,14 +222,14 @@ void MappingRowView::paint(juce::Graphics& g)
 // ---------------------------------------------------------------------------------------------------------------------
 MappingView::MappingView(IRackSource& source) : source_(source)
 {
-    setTitle("Mapping");
+    setTitle(tr("app.mapping.title"));
     addAndMakeVisible(filterEditor_);
     addAndMakeVisible(allSources_);
     for (int i = 0; i < kMapSourceCount; ++i)
     {
         const auto src = static_cast<MapSource>(i);
         auto chip = std::make_unique<WsButton>(fromStd(mapSourceChip(src)));
-        chip->setTitle(utf8("Filtrar por ") + fromStd(mapSourceLabel(src)));
+        chip->setTitle(tr("app.mapping.filter.bySource", {{"source", mapSourceLabel(src)}}));
         help::set(*chip, "mapping.source-chip");
         chip->onClick = [this, src]
         { setSourceFilter(filter_.source && *filter_.source == src ? std::nullopt : std::optional<MapSource>(src)); };
@@ -237,7 +246,7 @@ MappingView::MappingView(IRackSource& source) : source_(source)
     addChildComponent(cancelLearn_);
     addAndMakeVisible(viewport_);
 
-    allSources_.setTitle(utf8("Mostrar todas las fuentes"));
+    allSources_.setTitle(tr("app.mapping.filter.allSources.title"));
     help::set(allSources_, "mapping.all-sources");
     help::set(unassigned_, "mapping.unassigned");
     help::set(settingsLink_, "mapping.settings-link");
@@ -248,19 +257,19 @@ MappingView::MappingView(IRackSource& source) : source_(source)
     help::set(addButton_, "mapping.add");
     help::set(cancelLearn_, "mapping.cancel-learn");
     help::set(filterEditor_, "mapping.filter");
-    unassigned_.setText(utf8("Sin asignar"));
-    unassigned_.setTitle(utf8("Mostrar u ocultar las filas sin asignar"));
-    settingsLink_.setText(utf8("Ajustes › MIDI"));
-    settingsLink_.setTitle(utf8("Abrir Ajustes, sección MIDI: dispositivo de entrada"));
-    channelSelect_.setTitle(utf8("Filtrar por canal"));
-    sourceSelect_.setTitle(utf8("Filtrar por fuente"));
+    unassigned_.setText(tr("app.mapping.filter.unassigned"));
+    unassigned_.setTitle(tr("app.mapping.filter.unassigned.title"));
+    settingsLink_.setText(tr("app.mapping.settingsLink"));
+    settingsLink_.setTitle(tr("app.mapping.settingsLink.title"));
+    channelSelect_.setTitle(tr("app.mapping.filter.channel.title"));
+    sourceSelect_.setTitle(tr("app.mapping.filter.source.title"));
     {
         std::vector<SelectOption> sources;
-        sources.push_back({1, "Todas", false, false, false, 0});
+        sources.push_back({1, i18n::tr("app.mapping.source.all"), false, false, false, 0});
         for (int i = 0; i < kMapSourceCount; ++i)
             sources.push_back({i + 2, mapSourceLabel(static_cast<MapSource>(i)), false, false, false, 0});
         sourceSelect_.setOptions(std::move(sources));
-        sourceSelect_.setText(utf8("Fuente: Todas"));
+        sourceSelect_.setText(tr("app.mapping.source.selectAll"));
         sourceSelect_.onChoose = [this](int id)
         { setSourceFilter(id <= 1 ? std::nullopt : std::optional<MapSource>(static_cast<MapSource>(id - 2))); };
         channelSelect_.onChoose = [this](int id)
@@ -271,17 +280,17 @@ MappingView::MappingView(IRackSource& source) : source_(source)
                                                                  : std::optional<ChannelId>(channels[index].id));
         };
     }
-    addButton_.setText(utf8("Añadir asignación"));
-    addButton_.setTitle(utf8("Añadir una asignación de mando: parámetro, bypass, mute, cue o pánico"));
-    cancelLearn_.setText(utf8("Cancelar aprendizaje"));
-    reassign_.setText(utf8("Reasignar"));
-    reassignCancel_.setText(utf8("Cancelar"));
+    addButton_.setText(tr("app.mapping.add"));
+    addButton_.setTitle(tr("app.mapping.add.title"));
+    cancelLearn_.setText(tr("app.mapping.cancelLearn"));
+    reassign_.setText(tr("app.mapping.reassign"));
+    reassignCancel_.setText(tr("app.mapping.reassignCancel"));
 
     filterEditor_.setMultiLine(false);
     filterEditor_.setReturnKeyStartsNewLine(false);
     filterEditor_.setJustification(juce::Justification::centredLeft);
-    filterEditor_.setTextToShowWhenEmpty(utf8("Filtrar por texto"), theme().textSecondary());
-    filterEditor_.setTitle(utf8("Filtrar las asignaciones por texto"));
+    filterEditor_.setTextToShowWhenEmpty(tr("app.mapping.filter.text"), theme().textSecondary());
+    filterEditor_.setTitle(tr("app.mapping.filter.text.title"));
     styleFilterEditor(filterEditor_, theme());
     filterEditor_.onTextChange = [this] { setFilterText(filterEditor_.getText()); };
     filterEditor_.onEscapeKey = [this] { filterEditor_.setText({}, true); };
@@ -371,7 +380,7 @@ void MappingView::styleChanged()
         r->setStyle(theme(), density());
     styleFilterEditor(filterEditor_, theme());
     filterEditor_.applyFontToAllText(theme().uiFont(density()));
-    filterEditor_.setTextToShowWhenEmpty(utf8("Filtrar por texto"), theme().textSecondary());
+    filterEditor_.setTextToShowWhenEmpty(tr("app.mapping.filter.text"), theme().textSecondary());
     resized();
     repaint();
 }
@@ -439,19 +448,18 @@ void MappingView::updateChannelSelect()
     // «Canal: Todos ▾» con la misma lista de antes: número, nombre y marca de color; la vigente va marcada.
     const auto& st = source_.state();
     std::vector<SelectOption> options;
-    options.push_back({1, "Todos los canales", !filter_.channel, false, false, 0});
-    juce::String current = utf8("Todos");
+    options.push_back({1, i18n::tr("app.mapping.channel.all"), !filter_.channel, false, false, 0});
+    auto text = tr("app.mapping.channel.selectAll");
     int number = 0;
     for (const auto& c : st.channels)
     {
         ++number;
         const bool ticked = filter_.channel && *filter_.channel == c.id;
-        const auto text = std::to_string(number) + " \xC2\xB7 " + c.name;
-        options.push_back({number + 1, text, ticked, false, false, c.colourArgb});
+        options.push_back({number + 1, i18n::tr("app.mapping.channel.option", {{"number", number}, {"name", c.name}}),
+                           ticked, false, false, c.colourArgb});
         if (ticked)
-            current = juce::String(number) + " " + fromStd(c.name);
+            text = tr("app.mapping.channel.select", {{"number", number}, {"name", c.name}});
     }
-    const auto text = utf8("Canal: ") + current;
     if (channelSelect_.options() != options || channelSelect_.text() != text)
     {
         channelSelect_.setOptions(std::move(options));
@@ -506,8 +514,9 @@ void MappingView::updateFilterButtons()
         chips_[static_cast<std::size_t>(i)]->setSelected(filter_.source && static_cast<int>(*filter_.source) == i);
     unassigned_.setSelected(filter_.showUnassigned);
     updateChannelSelect();
-    sourceSelect_.setText(utf8("Fuente: ") +
-                          (filter_.source ? fromStd(mapSourceLabel(*filter_.source)) : utf8("Todas")));
+    sourceSelect_.setText(filter_.source
+                              ? tr("app.mapping.source.select", {{"source", mapSourceLabel(*filter_.source)}})
+                              : tr("app.mapping.source.selectAll"));
     sourceSelect_.setSelected(filter_.source.has_value());
 }
 
@@ -617,7 +626,8 @@ void MappingView::remove(const MappingRow& row)
     const auto ops = opsToRemove(row);
     if (ops.empty())
         return;
-    runOps(ops, row.kind == MappingRow::Kind::SnapshotKey ? utf8("Tecla quitada") : utf8("Asignación quitada"));
+    runOps(ops, row.kind == MappingRow::Kind::SnapshotKey ? tr("app.cues.status.keyRemoved")
+                                                          : tr("app.mapping.status.removed"));
     refresh();
 }
 
@@ -644,8 +654,7 @@ void MappingView::beginKeyCapture(const MappingRow& row)
     if (!keyCaptureAvailable())
     {
         if (onStatus)
-            onStatus(utf8("La tecla se asigna con un teclado físico: en modo Táctil no hay captura."),
-                     NoticeClass::CommandError);
+            onStatus(tr("app.cues.key.noCaptureTouch"), NoticeClass::CommandError);
         return;
     }
     if (!editable_)
@@ -698,7 +707,7 @@ bool MappingView::handleCaptureKey(const KeyChord& chord)
         break;
     case KeyCaptureStep::Kind::Clear:
         endCapture();
-        runOps(opsToRemove(row), utf8("Tecla quitada"));
+        runOps(opsToRemove(row), tr("app.cues.status.keyRemoved"));
         refresh();
         break;
     case KeyCaptureStep::Kind::Reject:
@@ -711,7 +720,7 @@ bool MappingView::handleCaptureKey(const KeyChord& chord)
     case KeyCaptureStep::Kind::Same:
         endCapture();
         if (onStatus)
-            onStatus(utf8("Esa ya es la tecla de este cue"), NoticeClass::CommandError);
+            onStatus(tr("app.cues.status.sameKey"), NoticeClass::CommandError);
         break;
     case KeyCaptureStep::Kind::Conflict:
         capturingRow_.clear();
@@ -728,7 +737,7 @@ bool MappingView::handleCaptureKey(const KeyChord& chord)
     {
         endCapture();
         runOps(opsToSetKey(row, step.assessment.text),
-               utf8("Tecla asignada: ") + fromStd(snapshotKeyText(step.assessment.text, runsOnMac())));
+               tr("app.cues.status.keyAssigned", {{"key", snapshotKeyText(step.assessment.text, runsOnMac())}}));
         refresh();
         break;
     }
@@ -752,8 +761,8 @@ void MappingView::confirmKeyReassign()
         return;
     }
     report(source_.setSnapshotKeyTrigger(snapshot, text),
-           utf8("Tecla reasignada: ") + fromStd(snapshotKeyText(text, runsOnMac())) + utf8(" (antes la usaba «") +
-               fromStd(verdict.otherName) + utf8("»)"));
+           tr("app.cues.status.keyReassigned",
+              {{"key", snapshotKeyText(text, runsOnMac())}, {"name", verdict.otherName}}));
     refresh();
 }
 
@@ -767,8 +776,8 @@ juce::String MappingView::keyMessage() const
     if (conflict_)
         return fromStd(keyInUseText(*conflict_));
     if (!capturingRow_.empty())
-        return keyReason_.isNotEmpty() ? keyReason_ + utf8(" Esc cancela.")
-                                       : utf8("Pulsa la tecla · Esc cancela · Retroceso quita la tecla");
+        return keyReason_.isNotEmpty() ? tr("app.cues.key.captureReason", {{"reason", keyReason_.toStdString()}})
+                                       : tr("app.mapping.key.capturing");
     return {};
 }
 
@@ -894,7 +903,7 @@ void MappingView::openRange(const MappingRow& row)
                 report(CommandResult::Invalid);
                 return;
             }
-            runOps(ops, utf8("Rango cambiado"));
+            runOps(ops, tr("app.mapping.status.rangeChanged"));
             refresh();
         };
         addChildComponent(*rangePanel_);
@@ -961,7 +970,7 @@ void MappingView::resized()
     top.removeFromRight(m.gap);
     {
         const auto titleFont = theme().uiFontAt(density(), static_cast<float>(m.fontHeight) * 1.3f, true);
-        const int titleNeed = textWidth(titleFont, utf8("Mapping")) + m.gap +
+        const int titleNeed = textWidth(titleFont, tr("app.mapping.title")) + m.gap +
                               textWidth(theme().uiFont(density()), countText()) + 2 * m.gap;
         const auto deviceText = indicatorMark() + fromStd(header_.device);
         const int statusNeed = textWidth(theme().uiFont(density(), true), deviceText) +
@@ -1017,14 +1026,20 @@ void MappingView::resized()
     int channelW = 0;
     if (hasChannels)
     {
-        channelW = channelSelect_.selectWidthFor(utf8("Canal: 0 Nombre de canal largo"));
-        for (const auto& o : channelSelect_.options())
-            channelW = std::max(channelW, channelSelect_.selectWidthFor(utf8("Canal: ") + fromStd(o.text)));
+        // Sondas de ancho: las mismas opciones que el desplegable, con el prefijo «Canal: ».
+        channelW = channelSelect_.selectWidthFor(tr("app.mapping.channel.probe"));
+        channelW = std::max(channelW, channelSelect_.selectWidthFor(tr("app.mapping.channel.probeAll")));
+        int number = 0;
+        for (const auto& c : source_.state().channels)
+            channelW = std::max(channelW, channelSelect_.selectWidthFor(tr("app.mapping.channel.probeOne",
+                                                                           {{"number", ++number}, {"name", c.name}})));
         channelW = std::max(channelW, 5 * ctl);
     }
-    int sourceW = sourceSelect_.selectWidthFor(utf8("Fuente: Remoto"));
-    for (const auto& o : sourceSelect_.options())
-        sourceW = std::max(sourceW, sourceSelect_.selectWidthFor(utf8("Fuente: ") + fromStd(o.text)));
+    int sourceW = sourceSelect_.selectWidthFor(tr("app.mapping.source.selectAll"));
+    for (int i = 0; i < kMapSourceCount; ++i)
+        sourceW = std::max(sourceW,
+                           sourceSelect_.selectWidthFor(tr("app.mapping.source.select",
+                                                           {{"source", mapSourceLabel(static_cast<MapSource>(i))}})));
     const int unassignedW = chipW(unassigned_);
     constexpr int kFilterMin = 160;
     const int channelPart = hasChannels ? m.gap + channelW : 0;
@@ -1091,7 +1106,7 @@ void MappingView::paint(juce::Graphics& g)
     // Título y recuento
     g.setColour(t.textPrimary());
     g.setFont(t.uiFontAt(density(), static_cast<float>(m.fontHeight) * 1.3f, true));
-    const auto title = utf8("Mapping");
+    const auto title = tr("app.mapping.title");
     const int titleW = textWidth(g.getCurrentFont(), title) + m.gap;
     g.drawText(title, titleArea_.withWidth(titleW), juce::Justification::centredLeft);
     g.setColour(t.textSecondary());
@@ -1131,7 +1146,7 @@ void MappingView::paint(juce::Graphics& g)
         }
         else if (!header_.learnLine.empty() || learn_.active())
         {
-            text = header_.learnLine.empty() ? utf8("Esperando MIDI…") : fromStd(header_.learnLine);
+            text = header_.learnLine.empty() ? tr("app.mapping.learning") : fromStd(header_.learnLine);
             colour = t.okText();
         }
         else if (!lockText().isEmpty())
@@ -1141,7 +1156,7 @@ void MappingView::paint(juce::Graphics& g)
         }
         else if (!header_.error.empty())
         {
-            text = utf8("Último error: ") + fromStd(header_.error);
+            text = tr("app.mapping.header.lastError", {{"error", header_.error}});
             colour = t.warnText();
         }
         g.setColour(colour);
@@ -1155,17 +1170,17 @@ void MappingView::paint(juce::Graphics& g)
         // WS-180 (e): cabeceras de tabla en mayúsculas espaciadas, como la franja de modos.
         g.setColour(t.textSecondary());
         g.setFont(console::headerFont(density()));
-        const auto head = [&](const MappingColumns::Span& span, const char* text, juce::Justification j)
+        const auto head = [&](const MappingColumns::Span& span, const juce::String& text, juce::Justification j)
         {
-            g.drawFittedText(console::headerText(utf8(text)), rowsLeft_ + span.x + 1, columnsArea_.getY(), span.w,
+            g.drawFittedText(console::headerText(text), rowsLeft_ + span.x + 1, columnsArea_.getY(), span.w,
                              columnsArea_.getHeight(), j, 1, 1.0f);
         };
-        head(headerColumns_.source, "Fuente", juce::Justification::centredLeft);
-        head(headerColumns_.detail, "Detalle", juce::Justification::centredLeft);
-        head(headerColumns_.action, "Acción", juce::Justification::centredLeft);
-        head(headerColumns_.target, "Objetivo", juce::Justification::centredLeft);
-        head(headerColumns_.options, "Opciones", juce::Justification::centredLeft);
-        head(headerColumns_.value, "Valor", juce::Justification::centredRight);
+        head(headerColumns_.source, tr("app.mapping.column.source"), juce::Justification::centredLeft);
+        head(headerColumns_.detail, tr("app.mapping.column.detail"), juce::Justification::centredLeft);
+        head(headerColumns_.action, tr("app.mapping.column.action"), juce::Justification::centredLeft);
+        head(headerColumns_.target, tr("app.mapping.column.target"), juce::Justification::centredLeft);
+        head(headerColumns_.options, tr("app.mapping.column.options"), juce::Justification::centredLeft);
+        head(headerColumns_.value, tr("app.mapping.column.value"), juce::Justification::centredRight);
     }
 
     if (shown_.empty())

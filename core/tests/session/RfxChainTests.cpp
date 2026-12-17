@@ -2,12 +2,15 @@
 // formato (no hay Reaper en la maquina: ver WS-038). Nombres de test en ASCII (ctest/Windows).
 
 #include "TestTmp.h" // WS-250
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/protocol/Codec.h"
 #include "backlinedsp/session/RfxChain.h"
 #include "engine/RfxCommands.h"
 #include "engine/ShowMode.h"
+#include "protocol/EngineTexts.h" // WS-334 (fase 4ab, L3)
 
 #include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <filesystem>
@@ -709,4 +712,161 @@ TEST_CASE("Rfx99 chain.importRfx con slot inserta en esa posicion y sin slot al 
     const auto back = parseClientMessage(text, error);
     REQUIRE(back.has_value());
     CHECK(std::get<ChainImportRfx>(std::get<CommandEnvelope>(*back).command).slot == 2);
+}
+
+namespace
+{
+/// WS-334 (fase 4ab, L3): la causa de cada aviso recompone su texto con `engine.status.chain.warning`.
+void checkWarningCauses(const std::vector<std::string>& warnings, const std::vector<std::string>& causes)
+{
+    REQUIRE(causes.size() == warnings.size());
+    for (std::size_t i = 0; i < warnings.size(); ++i)
+    {
+        INFO(warnings[i]);
+        const auto cause = engine_texts::causeFromText(causes[i]);
+        REQUIRE(cause.is_object());
+        CHECK(engine_texts::argsDepth(nlohmann::json{{"cause", cause}}) == 1);
+        const auto rebuilt = i18n::trJson("engine.status.chain.warning", nlohmann::json{{"cause", cause}}.dump());
+        REQUIRE(rebuilt.has_value());
+        CHECK(*rebuilt == warnings[i]);
+    }
+}
+} // namespace
+
+TEST_CASE("Rfx los avisos de export y de import llevan su causa y conservan su texto (WS-334 L3)", "[rfx][ws334]")
+{
+    i18n::resetForTests();
+    // Export: canal no lineal, CLAP y un plugin sin estado con `includeState`.
+    {
+        auto session = makeSession();
+        const ChannelId ch{1};
+        makePlugin(session, ch, PluginFormatId::Vst3, kEqUid, "Synthetic EQ");
+        makePlugin(session, ch, PluginFormatId::Clap, "com.test.clapfx", "Clap FX");
+        ConnectionModel c;
+        c.from = {EndpointKind::In, 0};
+        c.to = {EndpointKind::Plugin, 1};
+        session.channels[0].routing.push_back(c);
+        session.channels[0].chain.push_back(PluginId{9}); // un hueco: el plugin no existe en la sesión
+        RfxExportOptions options;
+        options.embedState = true;
+        const auto chain = exportChannelChain(session, ch, nullptr, options);
+        REQUIRE(chain.has_value());
+        REQUIRE(chain->warnings.size() == 5);
+        CHECK(chain->warnings[0] == "El canal ch1 tiene routing libre: se exporta s\xC3\xB3lo su cadena en orden, sin "
+                                    "paralelos ni env\xC3\xADos");
+        CHECK(chain->warnings[1] ==
+              "plugin.noState: Synthetic EQ (BacklineDSP Test) no entreg\xC3\xB3 estado, se exporta sin \xC3\xA9l");
+        CHECK(chain->warnings[2] == "CLAP Clap FX (BacklineDSP Test): la forma de Reaper no est\xC3\xA1 verificada, se "
+                                    "exporta como comentario");
+        CHECK(chain->warnings[3] ==
+              "plugin.noState: Clap FX (BacklineDSP Test) no entreg\xC3\xB3 estado, se exporta sin \xC3\xA9l");
+        CHECK(chain->warnings[4] == "El plugin pl9 no existe en la sesi\xC3\xB3n: se omite");
+        checkWarningCauses(chain->warnings, chain->warningCauses);
+    }
+    // Import: canal con routing libre y un formato que el host no soporta.
+    {
+        auto session = makeSession();
+        ConnectionModel c;
+        c.from = {EndpointKind::In, 0};
+        c.to = {EndpointKind::Pre, 0};
+        session.channels[0].routing.push_back(c);
+        const auto report =
+            importChainIntoChannel(session, ChannelId{1}, parseOk(fixture("vst2.RfxChain")), nullptr, nullptr);
+        REQUIRE(report.status == ImportReport::Status::Ok);
+        REQUIRE(report.warnings.size() == 2);
+        CHECK(report.warnings[0] == "El canal ch1 tiene routing libre: los plugins se a\xC3\xB1"
+                                    "aden al final de la cadena sin conexiones");
+        CHECK(report.warnings[1] ==
+              "SynthVerb (Test Audio): formato VST no soportado por este host, queda como faltante");
+        checkWarningCauses(report.warnings, report.warningCauses);
+    }
+    // Lectura: cada incidencia del lector lleva su causa en `args`.
+    {
+        const auto result =
+            parseRfxChain("<FXCHAIN\nBYPASS 0 0 0\n<JS \"loser/foo\" \"\"\n>\nBYPASS 0 0 0\n<VST \"VST3: A (B)\" "
+                          "\"a.vst3\" 0 \"\" 1{" +
+                          std::string(kEqUid) + "} \"\"\n!!!no-es-base64!!!\n>\n<VST \"\" \"\" 0 \"\" 1{12}\n>\n");
+        REQUIRE_FALSE(result.issues.empty());
+        std::vector<std::string> messages;
+        std::vector<std::string> causes;
+        for (const auto& issue : result.issues)
+        {
+            messages.push_back(issue.message);
+            causes.push_back(issue.args);
+        }
+        checkWarningCauses(messages, causes);
+        CHECK(std::any_of(messages.begin(), messages.end(), [](const std::string& m)
+                          { return m == "El estado de A no es base64 v\xC3\xA1lido: se ignora"; }));
+        CHECK(std::any_of(messages.begin(), messages.end(),
+                          [](const std::string& m)
+                          {
+                              return m.rfind("Bloque '", 0) == 0 &&
+                                     m.find("no soportado (JSFX u otro): se omite") != std::string::npos;
+                          }));
+    }
+    {
+        const auto result = parseRfxChain("hola mundo\n");
+        REQUIRE(result.issues.size() == 1);
+        CHECK(result.issues[0].message == "El texto no contiene una cadena de FX de Reaper");
+        checkWarningCauses({result.issues[0].message}, {result.issues[0].args});
+    }
+    // Un aviso del estado vivo (`plugin.noState`) también lleva su causa.
+    const auto live = engine_texts::causeChainExportLiveState("pl3 (EQ)");
+    CHECK(engine_texts::causeMessage(live) ==
+          "plugin.noState: pl3 (EQ) no entreg\xC3\xB3 su estado vivo, se exporta el \xC3\xBAltimo conocido");
+}
+
+namespace
+{
+/// WS-334 (L3, R1 del arquitecto): `warningCauses` del JSON de una orden: mismo tamaño que `warnings` y cada elemento
+/// recompone su texto con `engine.status.chain.warning`.
+void checkCommandWarnings(const std::string& data)
+{
+    const auto json = nlohmann::json::parse(data);
+    const auto& warnings = json.at("warnings");
+    REQUIRE(json.contains("warningCauses"));
+    const auto& causes = json.at("warningCauses");
+    REQUIRE(causes.size() == warnings.size());
+    for (std::size_t i = 0; i < warnings.size(); ++i)
+    {
+        REQUIRE(causes[i].is_object());
+        const auto rebuilt = i18n::trJson("engine.status.chain.warning", nlohmann::json{{"cause", causes[i]}}.dump());
+        REQUIRE(rebuilt.has_value());
+        CHECK(*rebuilt == warnings[i].get<std::string>());
+    }
+}
+} // namespace
+
+TEST_CASE("Rfx las ordenes chain.exportRfx y chain.importRfx publican warningCauses paralelo a warnings (WS-334 L3)",
+          "[rfx][ws334]")
+{
+    i18n::resetForTests();
+    auto session = makeSession();
+    makePlugin(session, ChannelId{1}, PluginFormatId::Vst3, kEqUid, "Synthetic EQ");
+    makePlugin(session, ChannelId{1}, PluginFormatId::Clap, "com.test.clapfx", "Clap FX");
+    ConnectionModel c;
+    c.from = {EndpointKind::In, 0};
+    c.to = {EndpointKind::Plugin, 1};
+    session.channels[0].routing.push_back(c);
+    const auto file = tempDir() / "avisos.RfxChain";
+    const auto utf8 = file.generic_u8string();
+    const std::string path(utf8.begin(), utf8.end());
+
+    const auto exported = runChainExportRfx(session, nullptr, ChainExportRfx{ChannelId{1}, path, false});
+    REQUIRE(exported.ok());
+    CHECK(nlohmann::json::parse(exported.data).at("warnings").size() == 2); // routing libre y CLAP
+    checkCommandWarnings(exported.data);
+
+    // Importar el archivo sobre un canal con routing libre, con un bloque JSFX y un estado roto añadidos al texto.
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::app);
+        out << "<JS \"loser/foo\" \"\"\n>\n";
+    }
+    auto target = makeSession();
+    target.channels[1].routing.push_back(c);
+    const auto imported = runChainImportRfx(target, nullptr, kReferenceLimits, ChainImportRfx{ChannelId{2}, path});
+    REQUIRE(imported.ok());
+    const auto json = nlohmann::json::parse(imported.data);
+    CHECK(json.at("warnings").size() >= 2);
+    checkCommandWarnings(imported.data);
 }

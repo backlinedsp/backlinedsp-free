@@ -3,6 +3,7 @@
   // snapshot, bindings MIDI, OSC) con el filtro por texto y por fuente y el último valor recibido. Sin Aprender, Añadir ni
   // Quitar: el aprendizaje exige estar junto al equipo.
   import { MAP_SOURCES, filterMappingRows, mappingHeader, projectMappingRows, type MapSource } from '../lib/mapping';
+  import { t } from '../lib/i18n';
   import type { Model } from '../lib/store';
 
   interface Props {
@@ -19,18 +20,18 @@
   const header = $derived(mappingHeader(model.doc, all.length));
 </script>
 
-<section class="mapping" aria-label="Mapping">
+<section class="mapping" aria-label={t('remote.mode.mapping')}>
   <header>
-    <h2>Mapping <span class="muted">· {header.count} {header.count === 1 ? 'asignación' : 'asignaciones'}</span></h2>
+    <h2>{t('remote.mode.mapping')} <span class="muted">· {t('remote.mapping.count', { count: header.count })}</span></h2>
     <p class="status">{header.deviceText}</p>
     <p class="muted" aria-live="polite">{header.lastMessage}</p>
     {#if header.error}<p class="warn">{header.error}</p>{/if}
-    <p class="muted note">Sólo lectura: aprender, añadir y quitar asignaciones se hace junto al equipo.</p>
+    <p class="muted note">{t('remote.mapping.readOnly')}</p>
   </header>
 
   <div class="filter">
-    <input type="search" bind:value={text} placeholder="Filtrar" aria-label="Filtrar asignaciones" autocomplete="off" />
-    <button class:selected={source === null} aria-pressed={source === null} onclick={() => (source = null)}>Todas</button>
+    <input type="search" bind:value={text} placeholder={t('remote.mapping.filter')} aria-label={t('remote.mapping.filter.a11y')} autocomplete="off" />
+    <button class:selected={source === null} aria-pressed={source === null} onclick={() => (source = null)}>{t('remote.mapping.all')}</button>
     {#each MAP_SOURCES as entry (entry.source)}
       <button class:selected={source === entry.source} aria-pressed={source === entry.source} onclick={() => (source = source === entry.source ? null : entry.source)}>
         {entry.chip}
@@ -38,7 +39,7 @@
     {/each}
   </div>
 
-  <ul class="rows" aria-label="Asignaciones">
+  <ul class="rows" aria-label={t('remote.mapping.list.a11y')}>
     {#each rows as row (row.id)}
       <li class:broken={row.broken}>
         <div class="from"><strong>{row.sourceText}</strong><span class="mono">{row.detail}</span></div>
@@ -50,7 +51,7 @@
         {#if row.lastValue}<span class="mono value">{row.lastValue}</span>{/if}
       </li>
     {:else}
-      <li class="empty muted">{all.length === 0 ? 'No hay asignaciones.' : 'Ninguna asignación coincide con el filtro.'}</li>
+      <li class="empty muted">{all.length === 0 ? t('remote.mapping.empty') : t('remote.mapping.noMatch')}</li>
     {/each}
   </ul>
 </section>

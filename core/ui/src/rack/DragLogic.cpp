@@ -1,4 +1,5 @@
 #include "backlinedsp/ui/rack/DragLogic.h"
+#include "backlinedsp/i18n/I18n.h"
 
 #include <algorithm>
 
@@ -26,7 +27,7 @@ DropTarget dropTargetForY(int y, std::span<const CardSpan> cards, int slotCount)
 
 std::string pluginLimitReason(int used, int max)
 {
-    return "Límite de la edición: " + std::to_string(used) + "/" + std::to_string(max) + " plugins";
+    return i18n::tr("app.rack.drag.limit", {{"used", used}, {"max", max}});
 }
 
 namespace
@@ -50,37 +51,36 @@ DropDecision decideLibraryDrop(const DropInput& in)
     const bool replace = in.target.kind == DropKind::Card;
     const DropAction action = replace ? DropAction::Replace : DropAction::Add;
     if (in.showMode)
-        return invalid(action, "SHOW activo: no se pueden añadir ni reemplazar plugins");
+        return invalid(action, i18n::tr("app.rack.drag.showLockedAdd"));
     if (!in.toEditable)
-        return invalid(action, "Este canal tiene routing libre: edítalo en la vista Cadena");
+        return invalid(action, i18n::tr("app.rack.drag.graphChannel"));
     DropDecision d;
     d.action = action;
     d.gap = in.target.index;
     if (replace)
     {
         if (in.sameRef)
-            return invalid(action, "Es el mismo plugin: no hay nada que reemplazar");
+            return invalid(action, i18n::tr("app.rack.drag.samePlugin"));
     }
     else
     {
         if (!in.toActive)
-            return invalid(action, "El canal está inactivo por el límite de la edición");
+            return invalid(action, i18n::tr("app.rack.drag.inactive"));
         if (in.pluginsMax != EditionLimits::kUnlimited && in.pluginsUsed >= in.pluginsMax)
             return invalid(action, pluginLimitReason(in.pluginsUsed, in.pluginsMax));
     }
     if (in.budgetExceeded)
-        return invalid(action, in.budgetReason.empty() ? std::string("Supera el presupuesto de latencia del canal")
-                                                       : in.budgetReason);
+        return invalid(action, in.budgetReason.empty() ? i18n::tr("app.rack.drag.budget") : in.budgetReason);
     d.valid = true;
     if (replace)
     {
         d.confirm = true;
-        d.hint = "Reemplazar";
-        d.confirmText = "¿Sustituir «" + in.targetName + "» por «" + in.draggedName +
-                        "»? Se pierde el estado del plugin sustituido.";
+        d.hint = i18n::tr("app.rack.drag.replace");
+        d.confirmText =
+            i18n::tr("app.rack.drag.confirmReplace", {{"target", in.targetName}, {"dragged", in.draggedName}});
     }
     else
-        d.hint = "Añadir aquí";
+        d.hint = i18n::tr("app.rack.drag.addHere");
     return d;
 }
 } // namespace
@@ -94,9 +94,9 @@ DropDecision decideDrop(const DropInput& in)
     const bool replace = in.target.kind == DropKind::Card;
     const DropAction action = replace ? DropAction::Replace : (in.copyModifier ? DropAction::Copy : DropAction::Move);
     if (in.showMode)
-        return invalid(action, "SHOW activo: mover, copiar y reemplazar están bloqueados");
+        return invalid(action, i18n::tr("app.rack.drag.showLockedDrop"));
     if (!in.toEditable || (action == DropAction::Move && !in.fromEditable))
-        return invalid(action, "Este canal tiene routing libre: edítalo en la vista Cadena");
+        return invalid(action, i18n::tr("app.rack.drag.graphChannel"));
 
     DropDecision d;
     d.action = action;
@@ -110,24 +110,24 @@ DropDecision decideDrop(const DropInput& in)
             return d;
         }
         if (in.sameRef)
-            return invalid(action, "Es el mismo plugin: no hay nada que reemplazar");
+            return invalid(action, i18n::tr("app.rack.drag.samePlugin"));
         d.valid = true;
         d.confirm = true;
-        d.hint = "Reemplazar";
-        d.confirmText = "¿Sustituir «" + in.targetName + "» por «" + in.draggedName +
-                        "»? Se pierde el estado del plugin sustituido.";
+        d.hint = i18n::tr("app.rack.drag.replace");
+        d.confirmText =
+            i18n::tr("app.rack.drag.confirmReplace", {{"target", in.targetName}, {"dragged", in.draggedName}});
         return d;
     case DropAction::Copy:
         if (!in.toActive)
-            return invalid(action, "El canal está inactivo por el límite de la edición");
+            return invalid(action, i18n::tr("app.rack.drag.inactive"));
         if (in.pluginsMax != EditionLimits::kUnlimited && in.pluginsUsed >= in.pluginsMax)
             return invalid(action, pluginLimitReason(in.pluginsUsed, in.pluginsMax));
         d.valid = true;
-        d.hint = "Copiar aquí";
+        d.hint = i18n::tr("app.rack.drag.copyHere");
         return d;
     case DropAction::Move:
         d.valid = true;
-        d.hint = "Mover aquí";
+        d.hint = i18n::tr("app.rack.drag.moveHere");
         if (in.from == in.to && (in.target.index == in.fromIndex || in.target.index == in.fromIndex + 1))
         {
             d.noop = true; // el hueco anterior o posterior al propio slot: se queda donde está
@@ -193,12 +193,11 @@ std::string undoLabel(const RackUndo& undo)
     switch (undo.kind)
     {
     case UndoKind::Move:
-        return "Deshacer: mover «" + undo.label + "»";
+        return i18n::tr("app.rack.drag.undoMove", {{"label", undo.label}});
     case UndoKind::Copy:
-        return "Deshacer: copiar «" + undo.label + "»";
+        return i18n::tr("app.rack.drag.undoCopy", {{"label", undo.label}});
     case UndoKind::CopyChain:
-        return "Deshacer: copiar la cadena (" + std::to_string(undo.count) +
-               (undo.count == 1 ? " plugin)" : " plugins)");
+        return i18n::tr("app.rack.drag.undoCopyChain", {{"count", undo.count}});
     case UndoKind::None:
         break;
     }
@@ -209,15 +208,15 @@ UndoPlan planUndo(const RackState& state, const RackUndo& undo)
 {
     UndoPlan plan;
     plan.kind = undo.kind;
-    const std::string stale = "No se puede deshacer: el rack cambió desde entonces";
+    const std::string stale = i18n::tr("app.rack.drag.stale");
     if (undo.empty())
     {
-        plan.reason = "No hay nada que deshacer";
+        plan.reason = i18n::tr("app.rack.drag.nothingToUndo");
         return plan;
     }
     if (state.showMode)
     {
-        plan.reason = "SHOW activo: deshacer está bloqueado";
+        plan.reason = i18n::tr("app.rack.drag.showLockedUndo");
         return plan;
     }
     if (undo.kind == UndoKind::Move)
@@ -281,15 +280,15 @@ KeyMovePlan planKeyboardMove(const RackState& state, PluginId plugin, MoveDir di
     const auto* owner = channelHolding(state, plugin, &index);
     if (owner == nullptr)
     {
-        plan.reason = "Elemento no encontrado";
+        plan.reason = i18n::tr("app.rack.result.notFound");
         return plan;
     }
     if (state.showMode)
     {
-        plan.reason = "SHOW activo: mover está bloqueado";
+        plan.reason = i18n::tr("app.rack.drag.showLockedMove");
         return plan;
     }
-    const std::string graph = "Este canal tiene routing libre: edítalo en la vista Cadena";
+    const std::string graph = i18n::tr("app.rack.drag.graphChannel");
     if (owner->shape != ChannelShape::Linear)
     {
         plan.reason = graph;
@@ -302,7 +301,7 @@ KeyMovePlan planKeyboardMove(const RackState& state, PluginId plugin, MoveDir di
     case MoveDir::Up:
         if (index == 0)
         {
-            plan.reason = "Ya es el primero de la cadena";
+            plan.reason = i18n::tr("app.rack.drag.alreadyFirst");
             return plan;
         }
         plan.gap = index - 1;
@@ -311,7 +310,7 @@ KeyMovePlan planKeyboardMove(const RackState& state, PluginId plugin, MoveDir di
     case MoveDir::Down:
         if (index + 1 >= count)
         {
-            plan.reason = "Ya es el último de la cadena";
+            plan.reason = i18n::tr("app.rack.drag.alreadyLast");
             return plan;
         }
         plan.gap = index + 2;
@@ -324,7 +323,8 @@ KeyMovePlan planKeyboardMove(const RackState& state, PluginId plugin, MoveDir di
         const int next = dir == MoveDir::PrevStrip ? pos - 1 : pos + 1;
         if (next < 0 || next >= static_cast<int>(state.channels.size()))
         {
-            plan.reason = dir == MoveDir::PrevStrip ? "No hay tira a la izquierda" : "No hay tira a la derecha";
+            plan.reason =
+                dir == MoveDir::PrevStrip ? i18n::tr("app.rack.drag.stripLeft") : i18n::tr("app.rack.drag.stripRight");
             return plan;
         }
         const auto& dst = state.channels[static_cast<std::size_t>(next)];

@@ -1306,8 +1306,9 @@ struct JucePluginEditorHost::Impl
         {
             ++handoffUnconfirmedCount();
             ForegroundKeeper::appendLog(
-                "WS-183: el primer plano no pasó de la ventana del editor " + handleText(window) + " a " +
-                handleText(target) + (decision.target == ForegroundTarget::Owner ? " (la principal)" : " (flotante)") +
+                "Cesión del primer plano no confirmada: no pasó de la ventana del editor " + handleText(window) +
+                " a " + handleText(target) +
+                (decision.target == ForegroundTarget::Owner ? " (la principal)" : " (flotante)") +
                 (accepted ? "; el sistema aceptó la petición, pero sigue en " + handleText(now)
                           : "; el sistema rechazó la petición") +
                 "; no se reintenta");
@@ -1444,8 +1445,8 @@ struct JucePluginEditorHost::Impl
                 std::string(
                     before.lateFitCorrections > 0
                         ? "la vigilancia del ajuste vio el editor fuera del área o una vista nativa mayor que el "
-                          "cuerpo (WS-126)"
-                        : "el plugin rechazó o deshizo la escala (WS-115)") +
+                          "cuerpo"
+                        : "el plugin rechazó o deshizo la escala") +
                 "; traza: " + before.scaleTrace;
         auto again = placement;
         again.frame = entry->surface->frame();

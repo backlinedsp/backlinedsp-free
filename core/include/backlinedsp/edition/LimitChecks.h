@@ -5,6 +5,7 @@
 // Funciones puras sobre el modelo de sesión: el motor las llama en main antes de aplicar un comando.
 
 #include "backlinedsp/edition/EditionLimits.h"
+#include "backlinedsp/protocol/Messages.h"
 #include "backlinedsp/protocol/Protocol.h"
 #include "backlinedsp/session/SessionModel.h"
 
@@ -21,6 +22,7 @@ struct LimitError
     int used = 0;
     int max = 0;
     std::string message; ///< texto para el usuario, en español
+    JsonText args; ///< WS-334: argumentos para componerlo en el idioma del cliente (ErrorInfo::args); vacío = sin forma
 };
 
 /// ¿Cabe un canal más? nullopt = sí. Cuenta los canales activos (los que pasan del límite no procesan). Pura.

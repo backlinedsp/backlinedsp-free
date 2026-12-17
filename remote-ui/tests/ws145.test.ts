@@ -124,7 +124,9 @@ const whitelist: { file: string; text: string; reason: string }[] = [
 
 describe('WS-145 «cue» en los textos visibles del remoto', () => {
   it('ninguna cadena visible de src/, public/ e index.html dice «snapshot» o «Snap» (salvo la lista blanca)', () => {
-    const files = [...walk(srcDir), ...walk(publicDir), indexHtml].filter((f) => /\.(svelte|ts|js|html|webmanifest|json)$/.test(f));
+    const files = [...walk(srcDir), ...walk(publicDir), indexHtml].filter((f) => /\.(svelte|ts|js|html|webmanifest|json)$/.test(f))
+      // WS-334 (2c): el catálogo del motor incrustado son los textos del MOTOR (su español lo gobierna la tarea del español del motor).
+      .filter((f) => !f.endsWith('i18n.generated/engineCatalogs.ts'));
     expect(files.length).toBeGreaterThan(25);
     const offenders: string[] = [];
     const used = new Set<string>();

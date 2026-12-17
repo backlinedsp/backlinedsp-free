@@ -1,5 +1,7 @@
 #include "backlinedsp/session/RfxChain.h"
 
+#include "protocol/EngineTexts.h" // WS-334 (fase 4ab, L3)
+
 #include "backlinedsp/session/ActiveSet.h"
 #include "plugins/PluginUid.h"
 #include "session/BlobCodec.h"
@@ -166,7 +168,7 @@ void splitDisplayName(const std::string& display, RfxChainPlugin& plugin)
 }
 
 /// El token de identidad de un `<VST`: `1484571694{HEX}` (VST3), `1919247213<HEX>` o un número (VST2).
-std::optional<std::string> readVstId(const std::string& token, RfxChainPlugin& plugin)
+std::optional<engine_texts::Cause> readVstId(const std::string& token, RfxChainPlugin& plugin)
 {
     const auto open = token.find('{');
     if (open != std::string::npos && plugin.type == "VST3")
@@ -178,7 +180,7 @@ std::optional<std::string> readVstId(const std::string& token, RfxChainPlugin& p
             plugin.uid = upper(hex);
             return std::nullopt;
         }
-        return "El class ID del plugin " + plugin.name + " no tiene 32 dígitos hexadecimales";
+        return engine_texts::causeChainParseBadClassId(plugin.name);
     }
     plugin.uid = token.substr(0, token.find('<')); // VST2: el número de identificador
     return std::nullopt;
@@ -205,7 +207,7 @@ public:
         }
         if (inPlugin_)
         {
-            issue(IssueSeverity::Warning, "El bloque del último plugin no se cierra con '>'");
+            issue(IssueSeverity::Warning, engine_texts::causeChainParseUnclosed());
             finishPlugin();
         }
 
@@ -213,15 +215,15 @@ public:
         if (sawContent_ || !chain_.plugins.empty())
             result.chain = std::move(chain_);
         else
-            issue(IssueSeverity::Error, "El texto no contiene una cadena de FX de Reaper");
+            issue(IssueSeverity::Error, engine_texts::causeChainParseNotAChain());
         result.issues = std::move(issues_);
         return result;
     }
 
 private:
-    void issue(IssueSeverity severity, std::string message)
+    void issue(IssueSeverity severity, const engine_texts::Cause& cause)
     {
-        issues_.push_back({severity, std::move(message), line_});
+        issues_.push_back({severity, engine_texts::causeMessage(cause), line_, engine_texts::causeToText(cause)});
     }
 
     void topLine(const std::string& line)
@@ -281,7 +283,7 @@ private:
                 plugin.stateUnderstood = true;
             }
             else
-                issue(IssueSeverity::Warning, "El estado de " + plugin.name + " no es base64 válido: se ignora");
+                issue(IssueSeverity::Warning, engine_texts::causeChainParseBadState(plugin.name));
         }
         chain_.plugins.push_back(std::move(plugin));
         sawContent_ = true;
@@ -301,7 +303,7 @@ private:
             plugin.stateUnderstood = true;
         }
         else
-            issue(IssueSeverity::Warning, "El estado de " + plugin.name + " no es base64 válido: se ignora");
+            issue(IssueSeverity::Warning, engine_texts::causeChainParseBadState(plugin.name));
     }
 
     void blockStart(const std::string& line)
@@ -319,7 +321,7 @@ private:
             beginPlugin(kind, tokens);
             return;
         }
-        issue(IssueSeverity::Warning, "Bloque '" + tokens[0] + "' no soportado (JSFX u otro): se omite");
+        issue(IssueSeverity::Warning, engine_texts::causeChainParseUnsupportedBlock(tokens[0]));
         skipDepth_ = 1;
     }
 
@@ -340,7 +342,7 @@ private:
         pendingBypass_ = pendingOffline_ = false;
         base64_.clear();
         if (tokens.size() < 2)
-            issue(IssueSeverity::Warning, "Bloque de plugin sin nombre");
+            issue(IssueSeverity::Warning, engine_texts::causeChainParseNoName());
         else
             splitDisplayName(tokens[1], current_);
         if (kind == "VST")
@@ -386,7 +388,7 @@ private:
                     }
             }
             else
-                issue(IssueSeverity::Warning, "El estado de " + current_.name + " no es base64 válido: se ignora");
+                issue(IssueSeverity::Warning, engine_texts::causeChainParseBadState(current_.name));
         }
         chain_.plugins.push_back(std::move(current_));
         current_ = RfxChainPlugin{};
@@ -514,6 +516,13 @@ std::string describe(const RfxChainPlugin& plugin)
 {
     return plugin.vendor.empty() ? plugin.name : plugin.name + " (" + plugin.vendor + ")";
 }
+
+/// WS-334 (L3): un aviso con su causa: el español de siempre en `warnings` y la causa con forma en `causes`.
+void addWarning(std::vector<std::string>& warnings, std::vector<std::string>& causes, const engine_texts::Cause& cause)
+{
+    warnings.push_back(engine_texts::causeMessage(cause));
+    causes.push_back(engine_texts::causeToText(cause));
+}
 } // namespace
 
 RfxParseResult parseRfxChain(std::string_view text)
@@ -544,8 +553,7 @@ std::optional<RfxChain> exportChannelChain(const SessionModel& session, ChannelI
 
     RfxChain chain;
     if (!model.routing.empty())
-        chain.warnings.push_back("El canal " + toString(channel) +
-                                 " tiene routing libre: se exporta sólo su cadena en orden, sin paralelos ni envíos");
+        addWarning(chain.warnings, chain.warningCauses, engine_texts::causeChainExportFreeRouting(toString(channel)));
 
     for (const auto id : model.chain)
     {
@@ -553,7 +561,7 @@ std::optional<RfxChain> exportChannelChain(const SessionModel& session, ChannelI
                                      [&](const PluginModel& p) { return p.id == id; });
         if (it == session.plugins.end())
         {
-            chain.warnings.push_back("El plugin " + toString(id) + " no existe en la sesión: se omite");
+            addWarning(chain.warnings, chain.warningCauses, engine_texts::causeChainExportPluginMissing(toString(id)));
             continue;
         }
         const auto& plugin = *it;
@@ -573,17 +581,16 @@ std::optional<RfxChain> exportChannelChain(const SessionModel& session, ChannelI
 
         if (plugin.ref.format == PluginFormatId::Lv2)
         {
-            chain.warnings.push_back(describe(out) + ": LV2 no existe en Reaper, se omite");
+            addWarning(chain.warnings, chain.warningCauses, engine_texts::causeChainExportLv2(describe(out)));
             continue;
         }
         if (plugin.ref.format == PluginFormatId::Clap)
-            chain.warnings.push_back("CLAP " + describe(out) +
-                                     ": la forma de Reaper no está verificada, se exporta como comentario");
+            addWarning(chain.warnings, chain.warningCauses, engine_texts::causeChainExportClap(describe(out)));
 
         if (options.embedState)
         {
             if (!plugin.state || plugin.state->data.empty())
-                chain.warnings.push_back("plugin.noState: " + describe(out) + " no entregó estado, se exporta sin él");
+                addWarning(chain.warnings, chain.warningCauses, engine_texts::causeChainExportNoState(describe(out)));
             else if (plugin.state->codec == stateCodecOf(plugin.ref.format))
             {
                 out.state = plugin.state->data;
@@ -592,8 +599,8 @@ std::optional<RfxChain> exportChannelChain(const SessionModel& session, ChannelI
                     out.rawState = wrapVst3State(out.state);
             }
             else
-                chain.warnings.push_back("El estado de " + describe(out) + " no se exporta (códec " +
-                                         plugin.state->codec + " no reconocido)");
+                addWarning(chain.warnings, chain.warningCauses,
+                           engine_texts::causeChainExportCodec(describe(out), plugin.state->codec));
         }
         chain.plugins.push_back(std::move(out));
     }
@@ -621,8 +628,7 @@ ImportReport importChainIntoChannel(SessionModel& session, ChannelId channel, co
         }
     }
     if (!target->routing.empty())
-        report.warnings.push_back("El canal " + toString(channel) +
-                                  " tiene routing libre: los plugins se añaden al final de la cadena sin conexiones");
+        addWarning(report.warnings, report.warningCauses, engine_texts::causeChainImportFreeRouting(toString(channel)));
 
     // Para deshacer si algo no cabe.
     const auto pluginsBefore = session.plugins.size();
@@ -669,6 +675,7 @@ ImportReport importChainIntoChannel(SessionModel& session, ChannelId channel, co
                 failed.status = ImportReport::Status::LimitReached;
                 failed.limit = *limit;
                 failed.warnings = std::move(report.warnings);
+                failed.warningCauses = std::move(report.warningCauses);
                 return failed;
             }
 
@@ -679,8 +686,8 @@ ImportReport importChainIntoChannel(SessionModel& session, ChannelId channel, co
         model.label = !item.label.empty() ? item.label : (item.name.empty() ? model.ref.uid : item.name);
         model.missing = !resolved;
         if (!format)
-            report.warnings.push_back(describe(item) + ": formato " + item.type +
-                                      " no soportado por este host, queda como faltante");
+            addWarning(report.warnings, report.warningCauses,
+                       engine_texts::causeChainImportFormat(describe(item), item.type));
         if (!resolved)
             report.missing.push_back(describe(item));
         if (substituted)

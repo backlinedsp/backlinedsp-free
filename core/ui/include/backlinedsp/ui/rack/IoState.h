@@ -35,6 +35,9 @@ struct LoopbackResult
     int output = 0;            ///< canal físico de salida usado (desde 1; 0 = no consta)
     int input = 0;             ///< canal físico de entrada usado (desde 1; 0 = no consta)
     std::string error;         ///< motivo en `Idle` ("medida cancelada"); vacío = ninguno
+    /// WS-334 (3b): `error` con forma, JSON de la causa `{"code","args"}` (`errorArgs.cause` del motor); vacío = sin
+    /// forma. Sólo se usa para MOSTRAR (`composeStatusText`); `error` sigue siendo la identidad.
+    std::string errorCause;
 
     friend bool operator==(const LoopbackResult&, const LoopbackResult&) = default;
 };
@@ -60,7 +63,11 @@ struct IoState
     CutsSummary cuts;         ///< WS-153: desglose, desde cuándo y último corte (`engine.audio.xruns`)
     float openTimeMs = 0.0f;  ///< lo que tardó el último open()
     std::string lastError;
+    std::string lastErrorCause; ///< WS-334 (3b): `lastError` con forma (JSON de `{"code","args"}`); vacío = sin forma
     std::vector<std::string> warnings; ///< WS-034 (b): avisos de la descripción ("no existe la salida 'X': se usa 'Y'")
+    /// WS-334 (4c): la causa de cada aviso (JSON de `{"code","args"}`, vacío = sin forma), del mismo tamaño que
+    /// `warnings`; vacía si el motor no la manda. Sólo compone el texto (`engine.status.audio.deviceWarning`).
+    std::vector<std::string> warningCauses;
     LoopbackResult loopback;
 
     friend bool operator==(const IoState&, const IoState&) = default;

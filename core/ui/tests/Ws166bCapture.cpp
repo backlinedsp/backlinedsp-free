@@ -5,6 +5,8 @@
 // no se abre ningún dispositivo y no se simula ninguna entrada. Uso: backlinedsp-ws166b-capture <directorio-de-salida>.
 // No es un test: se lanza a mano.
 
+#include "CaptureSamples.h" // WS-328
+#include "CaptureSession.h" // WS-333
 #include "ChainTestSupport.h"
 #include "backlinedsp/ui/ChainView.h"
 #include "backlinedsp/ui/ChannelsView.h"
@@ -41,7 +43,7 @@ void save(juce::Component& c, const juce::File& file)
 SessionModel drumSession()
 {
     SessionModel s;
-    s.name = "Directo";
+    s.name = backlinedsp::ui::capture_lang::sample("Directo", "Live"); // WS-328
     s.audio.sampleRate = 48000.0;
     auto voz = makeChannel(1, "Voz", 1, 0);
     voz.out = {1, 2};
@@ -83,7 +85,7 @@ struct Rig
                 if (p.id == PluginId{3})
                     p.label = p.ref.name = "EQ param\xC3\xA9trico lineal de fase con un nombre larg\xC3\xAD"
                                            "simo";
-        engine = std::make_unique<MockEngine>(std::move(session), EditionLimits::unlimited());
+        engine = backlinedsp::ui::capture_lang::makeMockEngine(std::move(session), EditionLimits::unlimited());
         engine->simulateDevicePorts(2, 2);
         RackViewOptions options;
         options.density = d;

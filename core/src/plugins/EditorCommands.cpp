@@ -2,6 +2,8 @@
 
 #include "plugins/EditorCommands.h"
 
+#include "protocol/EngineTexts.h"
+
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -11,11 +13,13 @@ namespace backlinedsp::plugins_detail
 {
 namespace
 {
-ErrorInfo errorOf(ErrorCode code, std::string message)
+/// WS-334 (2a2): el error con el texto y los `args` de una forma de EngineTexts.
+ErrorInfo errorOf(ErrorCode code, const engine_texts::EngineText& text)
 {
     ErrorInfo error;
     error.code = code;
-    error.message = std::move(message);
+    error.message = text.message;
+    error.args = text.args;
     return error;
 }
 
@@ -32,9 +36,9 @@ JsonText foregroundData(bool foreground, PluginId id, const EditorCommandContext
 std::optional<ErrorInfo> checkNode(PluginId id, const EditorCommandContext& context)
 {
     if (!context.nodeExists || !context.nodeExists(id))
-        return errorOf(ErrorCode::NotFoundNode, "No existe el nodo " + toString(id));
+        return errorOf(ErrorCode::NotFoundNode, engine_texts::notFoundNode(toString(id)));
     if (!context.hasEditor || !context.hasEditor(id))
-        return errorOf(ErrorCode::PluginNoEditor, "El plugin " + toString(id) + " no tiene editor");
+        return errorOf(ErrorCode::PluginNoEditor, engine_texts::pluginNoEditorNone(toString(id)));
     return std::nullopt;
 }
 } // namespace
@@ -69,8 +73,8 @@ EditorCommandOutcome applyEditorCommand(PluginEditorHost& host, const Command& c
                 {
                     const auto shown = host.open(c.nodeId, c.placement, c.focus);
                     if (!shown.ok)
-                        outcome.error =
-                            errorOf(ErrorCode::PluginNoEditor, "No se pudo crear el editor de " + toString(c.nodeId));
+                        outcome.error = errorOf(ErrorCode::PluginNoEditor,
+                                                engine_texts::pluginNoEditorCreateFailed(toString(c.nodeId)));
                     else
                         outcome.data = foregroundData(shown.foreground, c.nodeId, context);
                 }
@@ -79,8 +83,8 @@ EditorCommandOutcome applyEditorCommand(PluginEditorHost& host, const Command& c
                     const auto shown =
                         c.placement ? host.showAt(c.nodeId, *c.placement, c.focus) : host.show(c.nodeId, c.focus);
                     if (!shown.ok)
-                        outcome.error = errorOf(ErrorCode::PluginNoEditor, "El editor de " + toString(c.nodeId) +
-                                                                               " no está abierto: usa editor.open");
+                        outcome.error =
+                            errorOf(ErrorCode::PluginNoEditor, engine_texts::pluginNoEditorNotOpen(toString(c.nodeId)));
                     else
                         outcome.data = foregroundData(shown.foreground, c.nodeId, context);
                 }

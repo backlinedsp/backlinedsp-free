@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "id": "3253b3eb-8300-4ab1-8bbc-6f3c512f5e49",
   "name": "Bar La Ruta - viernes",
-  "savedWith": { "app": "Workstage Free", "version": "0.1.0", "os": "windows" },
+  "savedWith": { "app": "BacklineDSP Free", "version": "0.1.0", "os": "windows" },
   "audio": {
     "sampleRate": 48000, "bufferSize": 64,
     "deviceHint": { "type": "Windows Audio (Exclusive Mode)", "name": "Universal Audio Volt" }

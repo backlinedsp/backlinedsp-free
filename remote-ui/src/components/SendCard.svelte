@@ -2,6 +2,7 @@
   // Tarjeta de envío (WS-044), de sólo lectura en el remoto: destino, pre/post y nivel. Mide
   // lo mismo que una tarjeta de plugin para que el cálculo de la tira (llena, compacta, «+N») sea el mismo.
   import { formatDb, type SendLine } from '../lib/projection';
+  import { t } from '../lib/i18n';
   import Icon from './Icon.svelte';
 
   interface Props {
@@ -10,6 +11,7 @@
   }
 
   let { send, form }: Props = $props();
+  const gain = $derived(formatDb(send.gainDb));
 </script>
 
 <div class="card" class:compact={form === 'compact'}>
@@ -17,7 +19,7 @@
   <span class="text">
     <span class="name">{send.text}</span>
     {#if form === 'full'}
-      <span class="meta caption">{send.pre ? 'pre' : 'post'} · {formatDb(send.gainDb)}{send.mute ? ' · mute' : ''}</span>
+      <span class="meta caption">{send.pre ? (send.mute ? t('remote.send.meta.preMute', { gain }) : t('remote.send.meta.pre', { gain })) : send.mute ? t('remote.send.meta.postMute', { gain }) : t('remote.send.meta.post', { gain })}</span>
     {/if}
   </span>
 </div>

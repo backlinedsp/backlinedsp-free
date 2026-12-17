@@ -8,6 +8,7 @@
 // sin dispositivos de audio y sin entrada simulada. Con WS_166B_OUT=<carpeta> guarda PNG; lo que se cuenta sale por
 // «[08]» para la evidencia. Nombres de TEST_CASE sólo ASCII (ctest/Windows).
 
+#include "OutcomeSupport.h"
 #include "Ws060aSupport.h"
 #include "backlinedsp/ui/AppShell.h"
 #include "backlinedsp/ui/rack/ChainLogic.h"
@@ -211,7 +212,7 @@ TEST_CASE_METHOD(JuceFixture,
         rig.waitFor([&] { return countOf(rig, "channel.remove") == 1; })); // WS-270 r2: la respuesta, no sólo el estado
     s.pump();
     CHECK(countOf(rig, "channel.remove") == 1);
-    CHECK(static_cast<int>(rig.outcomes.size()) == ordersBefore + 1); // UNA orden
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(ordersBefore), 1); // UNA orden
     for (const auto& o : rig.outcomes)
         CHECK(o.errorCode.empty());
     // El motor (WS-164, D8) pasa los dos canales a la salida física del grupo: ya no hay un `outBus` huérfano.
@@ -291,7 +292,7 @@ TEST_CASE_METHOD(JuceFixture,
     REQUIRE(rig.waitFor([&] { return countOf(rig, "send.set") == 2; })); // WS-270 r2: la respuesta, no sólo el estado
     s.pump();
     CHECK(countOf(rig, "send.set") == 2);
-    CHECK(static_cast<int>(rig.outcomes.size()) == ordersBefore + 2); // ninguna otra orden
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(ordersBefore), 2); // ninguna otra orden
     CHECK(chain->column().rowFor(ChannelId{2})->data().tapText == "Entrada (seca)");
     std::cout << "[08] 1 orden send.set {from: in}: toma Input, la fila dice \"Entrada (seca)\"; "
               << (rig.outcomes.size() - static_cast<std::size_t>(ordersBefore)) << " ordenes en total\n";
@@ -356,7 +357,7 @@ TEST_CASE_METHOD(JuceFixture,
     const int orders = static_cast<int>(rig.outcomes.size());
     REQUIRE(chain->chooseEntry("tap:in"));
     (void)rig.waitFor([] { return false; }, std::chrono::milliseconds(150));
-    CHECK(static_cast<int>(rig.outcomes.size()) == orders); // la orden ni siquiera sale
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(orders), 0); // la orden ni siquiera sale
     CHECK(sendOf(rig, 1)->tap.kind == SendTap::Kind::Trim);
     // Y el motor, si se le pidiera, contesta bloqueado.
     SendTap dry;

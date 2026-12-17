@@ -10,6 +10,7 @@
 // - `moduleLookFor`, `moduleEyeLookFor`: de estado a aspecto (LED, texto, rayado, tachado, tinta del ojo).
 // - `chooseModuleMeta`: qué línea de meta y qué ancho de miniatura caben en la celda del nombre.
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/PluginFamily.h"
 #include "backlinedsp/ui/rack/CardLogic.h"
 #include "backlinedsp/ui/rack/EyeLogic.h"
@@ -101,14 +102,15 @@ enum class ModuleTone : std::uint8_t
 struct ModuleLook
 {
     ModuleTone tone = ModuleTone::Ok;
-    bool ledFilled = true;     ///< LED lleno (activo) u hueco (bypass, cargando, inactivo)
-    const char* label = "ON";  ///< «ON», «BYP», «CARGA», «FALLO», «FALTA», «OFF» (UTF-8)
-    bool stripes = false;      ///< rayado ámbar de fondo (bypass)
-    bool strike = false;       ///< nombre tachado (bypass)
-    bool dimName = false;      ///< nombre atenuado (inactivo)
-    bool bypassEnabled = true; ///< la celda de bypass responde al toque
+    bool ledFilled = true; ///< LED lleno (activo) u hueco (bypass, cargando, inactivo)
+    std::string label =
+        i18n::tr("app.plugin.module.on"); ///< «ON», «BYP», «CARGA», «FALLO», «FALTA», «LÍM.» (UTF-8, del catálogo)
+    bool stripes = false;                 ///< rayado ámbar de fondo (bypass)
+    bool strike = false;                  ///< nombre tachado (bypass)
+    bool dimName = false;                 ///< nombre atenuado (inactivo)
+    bool bypassEnabled = true;            ///< la celda de bypass responde al toque
 };
-[[nodiscard]] ModuleLook moduleLookFor(CardState state, bool missing) noexcept;
+[[nodiscard]] ModuleLook moduleLookFor(CardState state, bool missing);
 
 /// Tinta del ojo según su estado.
 enum class ModuleEyeInk : std::uint8_t

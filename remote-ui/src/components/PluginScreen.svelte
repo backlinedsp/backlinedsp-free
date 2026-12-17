@@ -12,6 +12,7 @@
   import { pluginTitleScale } from '../lib/bars';
   import { thumbnailRequestWidth } from '../lib/thumbnails';
   import type { Model, RemoteStore } from '../lib/store';
+  import { t } from '../lib/i18n';
   import Icon from './Icon.svelte';
   import Slider from './Slider.svelte';
 
@@ -33,7 +34,7 @@
     const map = new Map<string, ParamView[]>();
     for (const param of plugin.params) {
       if (keyIds.has(param.id)) continue;
-      const group = splitParamName(param.name).group || 'Otros parámetros';
+      const group = splitParamName(param.name).group || t('remote.plugin.otherParams');
       if (!map.has(group)) {
         map.set(group, []);
         order.push(group);
@@ -77,8 +78,8 @@
   function otherDragging(param: ParamView): string {
     const gesture = param.gesture;
     if (!gesture) return '';
-    if (gesture.source === 'plugin') return 'Moviéndose desde el plugin';
-    if (gesture.clientId !== undefined && gesture.clientId !== myClientId) return 'Otro cliente lo está moviendo';
+    if (gesture.source === 'plugin') return t('remote.param.busy.plugin');
+    if (gesture.clientId !== undefined && gesture.clientId !== myClientId) return t('remote.param.busy.client');
     return '';
   }
 </script>
@@ -106,9 +107,9 @@
   </li>
 {/snippet}
 
-<section class="plugin" aria-label={`Parámetros de ${plugin.label}`}>
+<section class="plugin" aria-label={t('remote.plugin.a11y', { name: plugin.label })}>
   <header>
-    <button class="back" onclick={onback} aria-label="Volver al Rack"><Icon name="back" />Rack</button>
+    <button class="back" onclick={onback} aria-label={t('remote.plugin.back.a11y')}><Icon name="back" />{t('remote.mode.rack')}</button>
     <div class="identity">
       <span class="box" style:--family={card ? familyVar(card.family) : 'var(--surface-3)'}>
         {#if thumbUrl}
@@ -129,17 +130,17 @@
       </div>
     </div>
     <button class="toggle-bypass" aria-pressed={plugin.bypass} onclick={() => store.setPluginBypass(plugin.id, !plugin.bypass)}>
-      <Icon name="bypass" />{plugin.bypass ? 'Bypass activo' : 'Bypass'}
+      <Icon name="bypass" />{plugin.bypass ? t('remote.plugin.bypassOn') : t('remote.plugin.bypass')}
     </button>
   </header>
 
   {#if plugin.missing}
-    <p class="banner">Falta este plugin en el motor: se conservan sus parámetros, pero no suena.</p>
+    <p class="banner">{t('remote.plugin.missing')}</p>
   {/if}
 
   {#if keyParams.length > 0}
-    <h3 class="section caps">Clave</h3>
-    <ul class="params" aria-label="Parámetros clave">
+    <h3 class="section caps">{t('remote.plugin.key')}</h3>
+    <ul class="params" aria-label={t('remote.plugin.key.a11y')}>
       {#each keyParams as param (param.id)}{@render row(param)}{/each}
     </ul>
   {/if}
@@ -158,7 +159,7 @@
   {/each}
 
   {#if plugin.params.length === 0}
-    <p class="muted">Este plugin no expone parámetros.</p>
+    <p class="muted">{t('remote.plugin.noParams')}</p>
   {/if}
 </section>
 

@@ -1,4 +1,5 @@
 #include "backlinedsp/ui/BigMeter.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include "backlinedsp/ui/rack/ColumnLayout.h"
 #include "backlinedsp/ui/rack/ConsoleStripLogic.h"
@@ -13,7 +14,7 @@ constexpr int kClipHeight = 6;
 BigMeter::BigMeter()
 {
     setInterceptsMouseClicks(false, false);
-    setTitle("Medidor de salida");
+    setTitle(tr("app.rack.meter.out"));
 }
 
 void BigMeter::rebuildGeometry()
@@ -75,7 +76,7 @@ void BigMeter::setLabel(const juce::String& label)
 {
     label_ = label;
     if (label.isNotEmpty())
-        setTitle("Medidor de salida " + label);
+        setTitle(tr("app.rack.meter.outLabeled", {{"label", label.toStdString()}}));
     rebuildGeometry();
     requestRepaint();
 }

@@ -7,7 +7,7 @@ comandos (`Ctrl`+`K`). `Esc`, "Cerrar", el mismo icono o elegir un modo la cierr
 La interfaz de audio (dispositivo, frecuencia de muestreo y buffer) no se elige aquí: está en el modo **Canales**, subpestaña
 **Dispositivo** (capítulo 18). Ajustes conserva lo que se configura una vez.
 
-La pantalla tiene cinco secciones: "MIDI", "Tablet", "Apariencia", "Plugins" y "Datos y sesión". En una ventana ancha están en
+La pantalla tiene seis secciones: "MIDI", "Tablet", "Apariencia", "Idioma", "Plugins" y "Datos y sesión". En una ventana ancha están en
 una columna a la izquierda. En densidad Táctil, o en una ventana estrecha, están como pestañas arriba. Si el contenido no
 cabe, se desplaza con la rueda o arrastrando con el dedo.
 
@@ -29,7 +29,7 @@ El indicador de arriba dice cómo está la entrada:
 | "Conectado: nombre" | La entrada MIDI está abierta. Los mensajes llegan. |
 | "No encontrado: nombre" | Hay un dispositivo elegido en la sesión, pero no está conectado. Conéctelo y pulse "Buscar dispositivos". |
 | "Sin dispositivo MIDI" | No hay ninguno elegido. |
-| "Sin enlace con el motor" | La aplicación perdió la conexión con el motor. El audio sigue. |
+| "Sin conexión con el motor" | La aplicación perdió la conexión con el motor. El audio sigue. |
 
 Si el motor no pudo abrir el dispositivo, debajo aparece "Último error" con el motivo.
 
@@ -75,6 +75,13 @@ solape. Con «Grande» o «Muy grande» el ancho mínimo sube un poco, según la
 útil. BacklineDSP recuerda el tamaño y la posición al cerrar. Si el monitor donde estaba ya no está conectado, la ventana
 se abre centrada en el monitor principal.
 
+## Idioma
+
+Elija "Español" o "English". Al elegir otro idioma aparece, en el mismo panel, una confirmación en los dos idiomas: "Confirmar / Confirm" guarda la
+preferencia y reinicia sólo la interfaz (el motor sigue y el audio no se corta) y "Cancelar / Cancel" lo deja como estaba. No hay aviso de cambios sin guardar:
+la sesión vive en el motor y sigue como estaba (con sus cambios sin guardar, si los tenía). La preferencia es de este equipo, no de la sesión. Con el modo SHOW
+activo la sección está atenuada; si se activa mientras la confirmación está abierta, no se reinicia y se avisa.
+
 ## Plugins
 
 Aquí se gestionan las carpetas que BacklineDSP escanea, las colecciones y las plantillas de canal.
@@ -104,7 +111,7 @@ El intervalo de autoguardado todavía no se puede ver ni cambiar desde esta pant
 ## Con el modo SHOW activo
 
 Ajustes se abre en sólo lectura. La línea de motivo de la franja de modos lo dice (capítulo 16). Los botones de dispositivo MIDI, densidad, tema,
-tamaño del texto y miniaturas están atenuados y no hacen nada. Siguen funcionando la lectura del indicador MIDI, "Buscar
+tamaño del texto, miniaturas e idioma están atenuados y no hacen nada. Siguen funcionando la lectura del indicador MIDI, "Buscar
 dispositivos", cambiar de sección, "Copiar ruta", "Ver avisos de terceros", el informe de diagnóstico y el emparejamiento de tablets.
 
 Prepare las asignaciones de Mapping y el aspecto antes de activar el modo SHOW.

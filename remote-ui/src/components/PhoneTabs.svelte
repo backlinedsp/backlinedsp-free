@@ -2,6 +2,7 @@
   // Pestaña inferior del teléfono (WS-114 e): Directo · Cues · Rack · Más. Objetivos de al menos 48 px. Una vista de «Más»
   // (Canales, Mapping, Cadena, Plugins, Ajustes) deja resaltado «Más».
   import { PHONE_TABS, PHONE_TARGET_MIN, phoneTabFor, type NavTab } from '../lib/modes';
+  import { t } from '../lib/i18n';
   import Icon from './Icon.svelte';
 
   interface Props {
@@ -13,7 +14,7 @@
   const active = $derived(phoneTabFor(tab));
 </script>
 
-<nav class="bar" aria-label="Vistas" style:--phone-min="{PHONE_TARGET_MIN}px">
+<nav class="bar" aria-label={t('remote.nav.views')} style:--phone-min="{PHONE_TARGET_MIN}px">
   {#each PHONE_TABS as item (item.tab)}
     <button class:selected={active === item.tab} aria-pressed={active === item.tab} aria-label={item.label} onclick={() => ontab(item.tab)}>
       <Icon name={item.icon} />

@@ -4,8 +4,10 @@
 #include "backlinedsp/ui/EngineOwnership.h"
 #include "backlinedsp/ui/HelpTexts.h"
 #include "backlinedsp/ui/PanicMenu.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/DiagnosticsLogic.h"
 #include "backlinedsp/ui/rack/EngineAlertsLogic.h" // WS-253 (b)
+#include "backlinedsp/ui/rack/EngineText.h"        // WS-334 (1b)
 #include "backlinedsp/ui/rack/IoLogic.h"
 #include "backlinedsp/ui/rack/LayerAvoidLogic.h"
 #include "backlinedsp/ui/rack/ListenLogic.h" // WS-252 (c)
@@ -100,7 +102,7 @@ void AppShell::Message::paint(juce::Graphics& g)
 AppShell::ClosePanel::ClosePanel()
 {
     setWantsKeyboardFocus(true);
-    setTitle(juce::String::fromUTF8("Confirmar cierre"));
+    setTitle(tr("app.shell.close.a11y"));
 }
 
 void AppShell::ClosePanel::styleChanged()
@@ -246,7 +248,7 @@ AppShell::AppShell(IRackSource& source, AppShellOptions options)
     // cuyo `preparePopupMenuWindow` engancha la guarda al nacer cada ventana (raíz y submenús). Ya no hace falta un
     // gancho.
     menuBar_ = std::make_unique<juce::MenuBarComponent>(&menuModel_);
-    menuBar_->setTitle(juce::String::fromUTF8("Barra de menús"));
+    menuBar_->setTitle(tr("app.shell.menubar.a11y"));
     addChildComponent(*menuBar_);
     help::set(*menuBar_, "shell.menubar");
     // WS-160: una sola capa de ayuda para toda la ventana (el Rack y las capas de la shell). La del Rack sigue siendo
@@ -274,7 +276,7 @@ AppShell::AppShell(IRackSource& source, AppShellOptions options)
     // WS-253 (a), ronda 4 (N7 = Q): el indicador único «N cortes · M avisos» de la barra superior abre (o cierra) el
     // panel de avisos y cortes; la parte «Avisos» es la lista de la ventana. Nada se abre solo.
     rack_->enableAlertsPart(true);
-    rack_->cutsPanel().alertsList().setEmptyText("Sin avisos desde que abriste la sesión.");
+    rack_->cutsPanel().alertsList().setEmptyText(i18n::tr("app.shell.alerts.empty"));
     rack_->onAlertAction = [this](const std::string& key) { onCenterAction(key); };
     rack_->onPanelShown = [this](const std::string& id) { alertsPartShown(id == "avisos", id); };
     rack_->onPanelClosed = [this] { alertsPanelClosed(); };
@@ -319,7 +321,7 @@ AppShell::AppShell(IRackSource& source, AppShellOptions options)
     {
         if (!onSetLan)
         {
-            showNotice({NoticeKind::Warning, "La red local no está disponible en esta versión de demostración."});
+            showNotice({NoticeKind::Warning, i18n::tr("app.shell.lan.unavailable")});
             return;
         }
         const auto result = onSetLan(on);
@@ -327,8 +329,8 @@ AppShell::AppShell(IRackSource& source, AppShellOptions options)
         if (result == CommandResult::Ok)
             // Se ve (Warning): avisa de un corte breve de la conexión que el usuario va a notar (la parte b decide si
             // sobra).
-            showNotice({NoticeKind::Warning, on ? "Abriendo la red local: la conexión se reinicia un instante."
-                                                : "Cerrando la red local: la conexión se reinicia un instante."});
+            showNotice(
+                {NoticeKind::Warning, on ? i18n::tr("app.shell.lan.opening") : i18n::tr("app.shell.lan.closing")});
     };
     pairing_.onSelectAddress = [this](std::size_t index)
     {
@@ -397,6 +399,11 @@ AppShell::AppShell(IRackSource& source, AppShellOptions options)
     settings_->onCompactModeBar = [change](bool compact)
     { change([&](Appearance& a) { a.compactModeBar = compact; }); }; // WS-114 (b)
     // --- fin WS-061
+    settings_->onLanguage = [this](const std::string& language) // WS-344
+    {
+        if (onLanguageChosen)
+            onLanguageChosen(language);
+    };
     closePanel_.setStyle(theme_, options.density);
     closePanel_.onChoice = [this](CloseAction action) { chooseClose(action); };
     alertPanel_.setStyle(theme_.mode(), options.density, options.textScale);
@@ -410,7 +417,7 @@ AppShell::AppShell(IRackSource& source, AppShellOptions options)
             onCopyText(text);
         else
             juce::SystemClipboard::copyTextToClipboard(utf8(text));
-        showNotice({NoticeKind::Info, "Listado copiado"});
+        showNotice({NoticeKind::Info, i18n::tr("app.shell.alerts.copied")});
     };
     for (auto* m : {&banner_, &panel_})
         m->setStyle(theme_, options.density);
@@ -491,8 +498,8 @@ void AppShell::requestClose()
     in.dirty = st.sessionDirty;
     in.showMode = st.showMode;
     in.hasPath = !st.sessionPath.empty();
-    in.readOnly = st.sessionReadOnly; // WS-249 (b)
-    in.sessionName = st.showName;
+    in.readOnly = st.sessionReadOnly;                                 // WS-249 (b)
+    in.sessionName = displaySessionName(st.showName, st.sessionPath); // WS-347
     const auto view = describeClose(in);
     if (!view.confirm)
     {
@@ -601,10 +608,13 @@ void AppShell::showOutcome(const CommandOutcome& outcome)
             "session.openFailed") // WS-249 (b): el archivo que se pidió al arrancar no se pudo abrir
         {
             // Persistente (con «✕»); una vez por texto: al reconectar el motor lo vuelve a entregar y no reaparece.
+            // WS-334 (2a3): el aviso lleva `args` (la ruta y el motivo): se compone en el idioma de la interfaz. La
+            // identidad («una vez por texto») sigue siendo el `message` del motor, nunca el texto compuesto.
             if (openFailedHandled_ != outcome.message && !outcome.message.empty())
             {
                 openFailedHandled_ = outcome.message;
-                showSessionProblem(outcome.message);
+                showSessionProblem(
+                    composeEngineText(EngineTextKind::Notice, outcome.errorCode, outcome.args, outcome.message));
             }
             return;
         }
@@ -620,13 +630,14 @@ void AppShell::showOutcome(const CommandOutcome& outcome)
         }
         if (outcome.loadId != 0) // WS-223 (b): un aviso de la carga de la sesión: va al resumen, no a un aviso suelto
         {
-            loadTracker_.onNotice(outcome.loadId, {outcome.errorCode, outcome.message, outcome.level == "error"});
+            loadTracker_.onNotice(outcome.loadId,
+                                  {outcome.errorCode, outcome.message, outcome.level == "error", outcome.args});
             return;
         }
         if (outcome.errorCode.rfind("data.migrat", 0) == 0) // WS-230 (d): migración de la carpeta de datos
         {
-            if (const auto plan =
-                    planDataNotice(outcome.errorCode, outcome.message, outcome.level != "info", engineNotices_))
+            if (const auto plan = planDataNotice(outcome.errorCode, outcome.message, outcome.level != "info",
+                                                 engineNotices_, outcome.args))
             {
                 centerUpsert(*plan);
                 syncCenter();
@@ -639,7 +650,7 @@ void AppShell::showOutcome(const CommandOutcome& outcome)
             // Canales › Dispositivo, donde se elige la escucha.
             centerUpsert({EngineNoticeKind::SoloCleared, listen::kSoloClearedKey, true,
                           listen::soloClearedText(outcome.reason),
-                          listen::kActionOpenDevice}); // WS-257 (b): el texto dice la causa si el motor la manda
+                          listen::actionOpenDeviceText()}); // WS-257 (b): el texto dice la causa si el motor la manda
             syncCenter();
             return;
         }
@@ -653,8 +664,10 @@ void AppShell::showOutcome(const CommandOutcome& outcome)
             const std::string subject = outcome.plugin.value != 0    ? toString(outcome.plugin)
                                         : outcome.channel.value != 0 ? toString(outcome.channel)
                                                                      : std::string();
-            const auto plan =
-                planEngineAlert(outcome.errorCode, outcome.level, outcome.message, subject, outcome.reason);
+            // WS-334 (1b): `args` compone el texto en el idioma de la interfaz; la identidad de la fila sigue con
+            // `message`.
+            const auto plan = planEngineAlert(outcome.errorCode, outcome.level, outcome.message, subject,
+                                              outcome.reason, outcome.args);
             bool changed = false;
             for (const auto& key : plan.resolves)
                 changed = center_.resolve(key) || changed;
@@ -666,7 +679,8 @@ void AppShell::showOutcome(const CommandOutcome& outcome)
                 // pasa a vigente (otro fallo del mismo plugin).
                 std::string tracked = plan.trackedSubject;
                 if (tracked.empty() && subject.empty() && outcome.errorCode == "plugin.loadFailed")
-                    tracked = pluginIdOfLoadFailedText(plan.text);
+                    tracked = pluginIdOfLoadFailedText(
+                        outcome.message); // el del motor (es), no `plan.text` (ya puede estar en inglés)
                 if (!tracked.empty())
                 {
                     const auto* before = center_.find(plan.key);
@@ -694,7 +708,7 @@ void AppShell::showOutcome(const CommandOutcome& outcome)
             centerPut({"engine.notice." + outcome.errorCode,
                        NoticeRank::Engine,
                        true,
-                       outcome.message,
+                       composeEngineText(EngineTextKind::Notice, outcome.errorCode, outcome.args, outcome.message),
                        {},
                        true,
                        false,
@@ -705,7 +719,9 @@ void AppShell::showOutcome(const CommandOutcome& outcome)
     // syncDiagnostics(); aquí se saltaría para no avisar dos veces.
     if (outcome.type == "diagnostics.save" || outcome.type == "diagnostics.report")
         return;
-    if (const auto notice = noticeForOutcome(outcome.result, outcome.message))
+    // WS-334 (2b): el texto del error se compone con `error.args` en el idioma de la interfaz (sólo para mostrarlo);
+    // `message` sigue siendo la identidad y el respaldo.
+    if (const auto notice = noticeForOutcome(outcome.result, errorTextOf(outcome)))
         showNotice(*notice);
 }
 
@@ -751,8 +767,8 @@ void AppShell::syncDiagnostics()
     // WS-253 (a), N2: la única confirmación que se conserva: dice una ruta que no se ve en ningún otro sitio. Va a la
     // lista con «Abrir carpeta».
     reportFolder_ = diagnosticsFolderOf(d.path);
-    centerPut({"diagnostics.saved", NoticeRank::Report, false, describeDiagnosticsSaved(d), "Abrir carpeta", true,
-               false, false});
+    centerPut({"diagnostics.saved", NoticeRank::Report, false, describeDiagnosticsSaved(d),
+               i18n::tr("app.shell.report.openFolder"), true, false, false});
     syncCenter();
 }
 
@@ -760,7 +776,7 @@ void AppShell::exportDiagnosticsAs()
 {
     if (!onChooseSavePath)
     {
-        showNotice({NoticeKind::Warning, "Guardar como no está disponible en esta versión."});
+        showNotice({NoticeKind::Warning, i18n::tr("app.shell.report.saveAsUnavailable")});
         return;
     }
     const auto now = juce::Time::getCurrentTime();
@@ -906,7 +922,7 @@ void AppShell::syncCenter()
 void AppShell::syncLoadSummary()
 {
     const auto& st = source_.state();
-    loadTracker_.setSession(st.sessionId, st.showName);
+    loadTracker_.setSession(st.sessionId, displaySessionName(st.showName, st.sessionPath));
     std::vector<MissingPlugin> missing;
     for (const auto& channel : st.channels)
         for (const auto& slot : channel.slots)
@@ -924,7 +940,7 @@ void AppShell::syncLoadSummary()
     const auto text = summaryText(loadTracker_.report());
     if (!text.empty())
         // Un plugin que falta suena en seco: el resumen afecta al sonido y pone el indicador en rojo mientras siga ahí.
-        centerPut({"load.summary", NoticeRank::LoadSummary, true, text, "Ver detalles", true,
+        centerPut({"load.summary", NoticeRank::LoadSummary, true, text, i18n::tr("app.shell.loadSummary.details"), true,
                    loadTracker_.report().missing > 0, true});
     else
         center_.remove("load.summary");
@@ -1276,7 +1292,7 @@ std::string AppShell::restartBlockedReason() const
 {
     const auto& st = source_.state();
     if (!engineRestartable())
-        return "Reinícialo desde donde lo lanzaste.";
+        return i18n::tr("app.shell.restart.foreign");
     if (st.showMode)
         return textLeaveShow();
     // Nunca se pierden cambios: con la sesión sin guardar y sin poder guardarla (sin nombre o de una versión más nueva)
@@ -1361,7 +1377,8 @@ void AppShell::pollRestart(juce::uint32 nowMs)
             else if (restartWasDirty_) // había cambios y el guardado falló: el motor no se paró
                 showNotice({NoticeKind::Error, textUnsavedChanges()});
             else
-                showNotice({NoticeKind::Error, "No se pudo reiniciar el motor: " + describeRestartFailure(*report)});
+                showNotice({NoticeKind::Error,
+                            i18n::tr("app.shell.restart.failed", {{"reason", describeRestartFailure(*report)}})});
             restartLate_ = report->error == "no-answer";
             break;
         case RestartOutcome::StillRunning:
@@ -1703,7 +1720,7 @@ std::string AppShell::engineRestartBlockedReason() const
     if (restartPhase_ != RestartPhase::Idle)
         return textRestarting();
     if (!makeRestartSteps)
-        return "No se puede reiniciar el motor desde aquí.";
+        return i18n::tr("app.shell.restart.unavailable");
     return {};
 }
 
@@ -1933,7 +1950,7 @@ void AppShell::runPaletteCommand(const PaletteCommand& command)
         if (result == CommandResult::Ok)
             for (const auto& sn : source_.state().snapshots)
                 if (sn.id == command.snapshot)
-                    rack_->announce(utf8("Cue: " + sn.name));
+                    rack_->announce(tr("app.shell.cue.announce", {{"name", sn.name}}));
         break;
     }
     case PaletteAction::GoToChannel:
@@ -1973,8 +1990,7 @@ void AppShell::runPanicKey()
         break;
     case PanicKeyGate::Outcome::Arm:
         // Pista del gesto (no un fallo): la línea de motivo, mientras dura.
-        rack_->showReason(utf8("Pulsa " + menuShortcutLabel(keyMap_.panicChord(), mac) +
-                               " otra vez para desactivar el pánico, o mantén pulsado el botón PÁNICO."),
+        rack_->showReason(tr("app.shell.panic.armHint", {{"key", menuShortcutLabel(keyMap_.panicChord(), mac)}}),
                           ReasonKind::Hint);
         break;
     case PanicKeyGate::Outcome::TurnOff:
@@ -2054,7 +2070,7 @@ bool AppShell::tryPanicKey(const juce::KeyPress& key)
     if (panic.run())
         runPanicKey();
     else
-        showNotice({NoticeKind::Warning, "Sin enlace con el motor: no se puede hacer esto ahora."});
+        showNotice({NoticeKind::Warning, i18n::tr("app.shell.blocked.link")});
     return true;
 }
 
@@ -2118,13 +2134,14 @@ bool AppShell::keyPressed(const juce::KeyPress& key)
         switch (resolution.blocked)
         {
         case KeyBlock::ShowMode:
-            showNotice({NoticeKind::Warning, "Bloqueado por el modo SHOW."});
+            showNotice({NoticeKind::Warning, i18n::tr("app.shell.blocked.showMode")});
             break;
         case KeyBlock::Disconnected:
-            showNotice({NoticeKind::Warning, "Sin enlace con el motor: no se puede hacer esto ahora."});
+            showNotice({NoticeKind::Warning, i18n::tr("app.shell.blocked.link")});
             break;
         case KeyBlock::NoSnapshots:
-            showNotice({NoticeKind::Warning, "No hay cues."}); // la tecla no hizo nada: se dice por qué
+            showNotice(
+                {NoticeKind::Warning, i18n::tr("app.shell.blocked.noCues")}); // la tecla no hizo nada: se dice por qué
             break;
         case KeyBlock::None:
             break;
@@ -2159,7 +2176,7 @@ void AppShell::showSessionProblem(const std::string& text)
 void AppShell::syncSessionLabel()
 {
     const auto& st = source_.state();
-    const auto label = sessionLabel(st.showName, st.sessionDirty);
+    const auto label = sessionLabel(shownSessionName(st.showName, st.sessionPath), st.sessionDirty);
     if (label == shownSessionLabel_)
         return;
     shownSessionLabel_ = label;
@@ -2216,12 +2233,13 @@ MenuExtras AppShell::menuExtras() const
     // WS-249 (b), ronda 3: las órdenes de sesión que el flujo ignoraría ahora salen atenuadas, no activas e inertes
     extras.dialogOpen = dialogGate_->open();
     extras.sessionBusy = extras.dialogOpen || (sessionFlowBusy && sessionFlowBusy());
-    extras.sessionBusyReason = extras.dialogOpen ? "diálogo abierto" : "en curso";
+    extras.sessionBusyReason =
+        extras.dialogOpen ? i18n::tr("app.shell.session.busyDialog") : i18n::tr("app.shell.session.busyRunning");
     const auto& st = source_.state();
     if (!engineRestartable())
     {
         extras.restartBlocked = true;
-        extras.restartBlockedShortReason = "motor independiente";
+        extras.restartBlockedShortReason = i18n::tr("app.shell.restart.reasonForeign");
     }
     else if (st.showMode)
     {
@@ -2230,7 +2248,7 @@ MenuExtras AppShell::menuExtras() const
     else if (st.sessionDirty && (st.sessionPath.empty() || st.sessionReadOnly))
     {
         extras.restartBlocked = true;
-        extras.restartBlockedShortReason = "guarda antes la sesión";
+        extras.restartBlockedShortReason = i18n::tr("app.shell.restart.reasonSaveFirst");
     }
     return extras;
 }

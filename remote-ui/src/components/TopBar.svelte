@@ -9,6 +9,7 @@
   // SHOW y PÁNICO nunca ceden sitio. SHOW: activarlo es un toque; salir pide mantener pulsado o tocar dos veces. SHOW
   // aquí sólo conmuta con `show.set` como el escritorio (el remoto sí puede activarlo).
   import { formatMsValue } from '../lib/format';
+  import { t } from '../lib/i18n';
   import { panicButtonStatus, panicElapsedMs } from '../lib/panic';
   import { cutsSheetAllowed } from '../lib/liveControls';
   import { snapshotBlockParts, topBarParts, type TopBarLevel } from '../lib/bars';
@@ -55,6 +56,18 @@
   let nowMs = $state(store.now());
   const elapsed = $derived(panicElapsedMs(panic.on, panic.sinceMs, model.panicClock, nowMs));
   const panicStatus = $derived(panicButtonStatus(panic.on, elapsed, linked));
+  // El nombre accesible del pánico: una plantilla por caso (sin juntar trozos).
+  const panicLabel = $derived(
+    !linked
+      ? panic.on
+        ? t('remote.panic.a11y.offlineOn')
+        : t('remote.panic.a11y.offline')
+      : panic.on
+        ? elapsed === null
+          ? t('remote.panic.a11y.on')
+          : t('remote.panic.a11y.onElapsed', { status: panicStatus })
+        : t('remote.panic.a11y.off')
+  );
 
   // Un solo reloj de 1 s para «activo · N s» del pánico y para el aspecto del contador de cortes (60 s).
   $effect(() => {
@@ -66,17 +79,17 @@
   const connection = $derived.by(() => {
     switch (model.status) {
       case 'connected':
-        return { icon: '●', text: model.latencyMs === null ? 'Conectado' : `Conectado · ${formatMsValue(model.latencyMs)}`, tone: 'ok' };
+        return { icon: '●', text: model.latencyMs === null ? t('remote.status.connected') : t('remote.status.connectedLatency', { latency: formatMsValue(model.latencyMs) }), tone: 'ok' };
       case 'reconnecting':
-        return { icon: '◌', text: 'Reconectando, el audio sigue', tone: 'warn' };
+        return { icon: '◌', text: t('remote.status.reconnecting'), tone: 'warn' };
       case 'limit':
-        return { icon: '▲', text: 'Sólo 1 remoto en Free', tone: 'warn' };
+        return { icon: '▲', text: t('remote.status.limit'), tone: 'warn' };
       case 'rejected':
-        return { icon: '✕', text: 'Rechazado', tone: 'danger' };
+        return { icon: '✕', text: t('remote.status.rejected'), tone: 'danger' };
       case 'connecting':
-        return { icon: '◌', text: 'Conectando…', tone: 'warn' };
+        return { icon: '◌', text: t('remote.status.connecting'), tone: 'warn' };
       default:
-        return { icon: '○', text: 'Sin conexión', tone: 'muted' };
+        return { icon: '○', text: t('remote.status.offline'), tone: 'muted' };
     }
   });
 
@@ -100,7 +113,7 @@
     if (!show) {
       store.setShowMode(true);
     } else {
-      store.toast('info', 'Para salir del modo SHOW mantén pulsado el botón o tócalo dos veces.');
+      store.toast('info', t('remote.topbar.show.exitHint'));
     }
   }
 
@@ -110,6 +123,9 @@
   const nextId = $derived(neighbourSnapshot(rack.snapshots, 1));
   const nextSnapshot = $derived(rack.snapshots.find((snapshot) => snapshot.id === nextId && !snapshot.active) ?? null);
   const nextChanges = $derived(nextSnapshot ? changesText(diffSnapshotCount(model.doc, nextSnapshot.id).total) : '');
+  const nextText = $derived(
+    nextSnapshot ? (nextChanges ? t('remote.topbar.nextChanges', { name: nextSnapshot.name, changes: nextChanges }) : t('remote.topbar.next', { name: nextSnapshot.name })) : ''
+  );
   const statusText = $derived(audioStatusText(rack.audio));
   const xruns = $derived(rack.audio?.xruns ?? 0);
 
@@ -132,29 +148,29 @@
 <header class="bar" class:narrow={compact}>
   <div class="left">
     {#if parts.brand}<strong class="brand" aria-label="BacklineDSP">BACKLINE<span class="dim" aria-hidden="true">DSP</span></strong>{/if}
-    {#if parts.showName}<span class="show-name muted">{rack.sessionName || 'Sin sesión'}</span>{/if}
-    {#if rack.dirty}<span class="badge" title="Cambios sin guardar en el motor" aria-label="Cambios sin guardar">{width < 1100 ? '●' : 'sin guardar'}</span>{/if}
+    {#if parts.showName}<span class="show-name muted">{rack.sessionName || t('remote.topbar.noSession')}</span>{/if}
+    {#if rack.dirty}<span class="badge" title={t('remote.topbar.dirty.title')} aria-label={t('remote.topbar.dirty.a11y')}>{width < 1100 ? '●' : t('remote.topbar.dirty.text')}</span>{/if}
     <!-- Una sola señal de SHOW: el botón resaltado con su rótulo (también en el teléfono cuando está activo; WS-141). -->
   </div>
 
   <div class="center">
-    <button class="step" aria-label="Cue anterior" hidden={compact} onclick={() => store.stepSnapshot(-1)}><Icon name="chevronLeft" /></button>
-    <button class="snap" aria-label="Cues" onclick={() => ontab('snapshots')}>
+    <button class="step" aria-label={t('remote.cue.prev')} hidden={compact} onclick={() => store.stepSnapshot(-1)}><Icon name="chevronLeft" /></button>
+    <button class="snap" aria-label={t('remote.mode.cues')} onclick={() => ontab('snapshots')}>
       <span class="swatch" style:background={activeSnapshot?.color ?? 'var(--line-strong)'} aria-hidden="true"></span>
       <span class="snap-text">
         <strong class="snap-name">
           {#if activeSnapshot}
-            <span class="snap-number">{activeIndex + 1}</span>{#if snapParts.name}<span class="snap-title">{' · ' + activeSnapshot.name}</span>{/if}
+            <span class="snap-number">{activeIndex + 1}</span>{#if snapParts.name}<span class="snap-title">{t('remote.topbar.cueTitle', { name: activeSnapshot.name })}</span>{/if}
           {:else}
-            <span class="snap-title">{snapParts.name ? 'Sin cue' : '–'}</span>
+            <span class="snap-title">{snapParts.name ? t('remote.topbar.noCue') : '–'}</span>
           {/if}
         </strong>
         {#if nextSnapshot && parts.next}
-          <span class="caption next">sig.: {nextSnapshot.name}{nextChanges ? ` · ${nextChanges}` : ''}</span>
+          <span class="caption next">{nextText}</span>
         {/if}
       </span>
     </button>
-    <button class="step" aria-label="Cue siguiente" hidden={compact} onclick={() => store.stepSnapshot(1)}><Icon name="chevronRight" /></button>
+    <button class="step" aria-label={t('remote.cue.next')} hidden={compact} onclick={() => store.stepSnapshot(1)}><Icon name="chevronRight" /></button>
   </div>
 
   <div class="right">
@@ -190,7 +206,7 @@
       class:on={show}
       class:holding
       aria-pressed={show}
-      aria-label={show ? 'Modo SHOW activo: mantén pulsado para salir' : 'Activar modo SHOW'}
+      aria-label={show ? t('remote.topbar.show.on.a11y') : t('remote.topbar.show.off.a11y')}
       onclick={showClick}
       ondblclick={() => show && store.setShowMode(false)}
       onpointerdown={startHold}
@@ -198,24 +214,20 @@
       onpointerleave={cancelHold}
       onpointercancel={cancelHold}
     >
-      <Icon name="lock" size={20} />{#if !compact || show}SHOW{/if}
+      <Icon name="lock" size={20} />{#if !compact || show}{t('remote.topbar.show.label')}{/if}
     </button>
     <button
       class="panic"
       class:on={panic.on}
       class:offline={!linked}
       aria-pressed={panic.on}
-      aria-label={!linked
-        ? `Pánico: sin conexión con el motor${panic.on ? ', último estado conocido activo' : ''}; no se puede enviar`
-        : panic.on
-          ? `Pánico activo${elapsed === null ? '' : ', ' + panicStatus}: toca dos veces para desactivar`
-          : 'Activar pánico: bypass global de todos los plugins'}
+      aria-label={panicLabel}
       onclick={() => store.panicTap()}
     >
-      <span class="panic-title">PÁNICO</span>
+      <span class="panic-title">{t('remote.panic.title')}</span>
       {#if panicStatus}<span class="panic-status">{panicStatus}</span>{/if}
     </button>
-    <button class="exit" onclick={onexit} aria-label="Desconectar y olvidar el token"><Icon name="close" /></button>
+    <button class="exit" onclick={onexit} aria-label={t('remote.topbar.exit')}><Icon name="close" /></button>
   </div>
 </header>
 

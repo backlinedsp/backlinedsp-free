@@ -7,6 +7,7 @@
 // PNG; lo que se cuenta sale por «[08]» para la evidencia. Nombres de TEST_CASE sólo ASCII (ctest/Windows).
 
 #include "AlertsProbe.h"
+#include "OutcomeSupport.h"
 #include "Ws060aSupport.h"
 #include "backlinedsp/ui/AppShell.h"
 #include "backlinedsp/ui/rack/ChainLogic.h"
@@ -194,8 +195,9 @@ TEST_CASE_METHOD(JuceFixture,
     pump();
     CHECK(taps == 6);
     CHECK(countOf(rig, "channel.set") == 1);
-    CHECK(static_cast<int>(rig.outcomes.size()) == ordersBefore + 2); // y ninguna otra orden de ningún tipo
-    CHECK(alertsprobe::rackNotices(rack).count() == noticesBefore);   // sin avisos redundantes
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(ordersBefore),
+                                              2);                   // y ninguna otra orden de ningún tipo
+    CHECK(alertsprobe::rackNotices(rack).count() == noticesBefore); // sin avisos redundantes
     CHECK(rack.column(1)->routeRow().text().toStdString() == kArrow + " 4 Bater\xC3\xAD"
                                                                       "a");
     for (const auto& o : rig.outcomes)
@@ -276,7 +278,7 @@ TEST_CASE_METHOD(JuceFixture,
     const int noticesBefore = alertsprobe::rackNotices(rack).count();
     REQUIRE(rack.chooseRouteMenuEntry("group:new"));
     (void)rig.waitFor([] { return false; }, std::chrono::milliseconds(150));
-    CHECK(static_cast<int>(rig.outcomes.size()) == orders); // la orden ni siquiera sale
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(orders), 0); // la orden ni siquiera sale
     CHECK(rack.templateEntryPanel() == nullptr);
     CHECK(alertsprobe::rackNotices(rack).count() == noticesBefore + 1); // el motivo, una vez
     // Y el motor, si se le pidiera, también contesta bloqueado.
@@ -307,12 +309,21 @@ TEST_CASE_METHOD(JuceFixture, "ws166a real: the engine refuses a loop through gr
     REQUIRE(rig.source.setChannelOutBus(ChannelId{5}, ChannelId{4}) == CommandResult::Ok);
     // WS-270: la respuesta de la orden anterior (el grupo G5) puede llegar tras tomar la cuenta: se espera la del
     // ciclo.
-    REQUIRE(rig.waitFor(
-        [&] { return rig.outcomes.size() > outcomesBefore && rig.outcomes.back().errorCode == "routing.cycle"; }));
-    CHECK(rig.outcomes.back().errorCode == "routing.cycle");
+    // WS-316: se busca la respuesta con ese código desde la marca (no `back()`: después puede llegar un aviso).
+    const auto cycleAnswer = [&]() -> const CommandOutcome*
+    {
+        for (std::size_t i = outcomesBefore; i < rig.outcomes.size(); ++i)
+            if (rig.outcomes[i].errorCode == "routing.cycle" && rig.outcomes[i].type != "notice")
+                return &rig.outcomes[i];
+        return nullptr;
+    };
+    const bool cycleAnswered = rig.waitFor([&] { return cycleAnswer() != nullptr; }, std::chrono::milliseconds(15000));
+    CAPTURE(backlinedsp::testing::describeOutcomes(rig.outcomes));
+    REQUIRE(cycleAnswered);
+    CHECK(cycleAnswer()->errorCode == "routing.cycle");
     CHECK_FALSE(rig.source.state().channels[4].outBus.isValid());
     std::cout << "[08] bucle: la lista atenua \"" << g4->text << "\" (" << g4->reason
-              << "); el motor, si se le pide, responde " << rig.outcomes.back().errorCode << " y no cambia nada\n";
+              << "); el motor, si se le pide, responde " << cycleAnswer()->errorCode << " y no cambia nada\n";
 }
 
 TEST_CASE_METHOD(JuceFixture,

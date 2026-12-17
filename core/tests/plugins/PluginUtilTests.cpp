@@ -10,7 +10,10 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstring>
+#include <memory>
+#include <stdexcept>
 #include <thread>
 #include <vector>
 
@@ -148,4 +151,37 @@ TEST_CASE("plugins: ParamStateTable coalesces and keeps the last value under con
     CHECK(received > 0);
     CHECK_FALSE(table.hasPending());
     CHECK(table.value(kParams + 5) == 0.0f); // fuera de rango
+}
+
+// WS-319: el patrón de «ws063 audio» sin ventanas. Un SKIP/REQUIRE lanza con el hilo de audio ya en marcha: la
+// guarda lo para y lo une al desenrollar la pila (con un std::thread unible el proceso terminaba con 0xC0000409).
+TEST_CASE("plugins: ScopedTestThread stops and joins the audio thread when the test scope throws",
+          "[plugins][ws319][stress]")
+{
+    auto stop = std::make_shared<std::atomic<bool>>(false);
+    auto exited = std::make_shared<std::atomic<bool>>(false);
+    auto blocks = std::make_shared<std::atomic<int>>(0);
+
+    auto bodyThatThrowsMidway = [&]
+    {
+        test::ScopedTestThread audio(
+            [stop, exited, blocks]
+            {
+                while (!stop->load(std::memory_order_acquire))
+                {
+                    blocks->fetch_add(1);
+                    std::this_thread::sleep_for(std::chrono::microseconds(200));
+                }
+                exited->store(true, std::memory_order_release);
+            },
+            [stop] { stop->store(true, std::memory_order_release); });
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (blocks->load() < 5 && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        throw std::runtime_error("equivale al SKIP de requireWindowsAllowed()");
+    };
+
+    CHECK_THROWS_AS(bodyThatThrowsMidway(), std::runtime_error);
+    CHECK(exited->load()); // el hilo ya se unió: no queda nada corriendo ni unible
+    CHECK(blocks->load() >= 5);
 }

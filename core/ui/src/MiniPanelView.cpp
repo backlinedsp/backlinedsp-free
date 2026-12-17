@@ -1,4 +1,5 @@
 #include "backlinedsp/ui/MiniPanelView.h"
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/DesignText.h"
 
 #include "backlinedsp/ui/rack/CardLogic.h"
@@ -26,7 +27,7 @@ ParamModel makeParamModel(const ParamView& param, bool available)
     if (!param.text.empty())
         model.valueText = param.text;
     else if (model.kind == ParamKind::Toggle)
-        model.valueText = model.norm >= 0.5f ? "S\xc3\xad" : "No";
+        model.valueText = i18n::tr(model.norm >= 0.5f ? "app.plugin.param.yes" : "app.plugin.param.no");
     else
         model.valueText = formatPercentText(static_cast<double>(model.norm));
     return model;

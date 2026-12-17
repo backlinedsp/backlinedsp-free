@@ -251,7 +251,7 @@ mkdir -p "$STAGE"
 
 cp "$APP_EXE" "$STAGE/backlinedsp-free.exe"
 cp "$CLI_EXE" "$STAGE/backlinedsp-cli.exe"
-cp "$ROOT/THIRD_PARTY_NOTICES.md" "$ROOT/LICENSE" "$STAGE/"
+cp "$ROOT/THIRD_PARTY_NOTICES.md" "$ROOT/LICENSE" "$ROOT/TERMS.md" "$ROOT/DISCLAIMER.md" "$STAGE/"
 cp "$ROOT/tools/packaging/windows/LEEME.txt" "$STAGE/LEEME.txt"
 # WS-037: el remoto web construido (remote-ui/dist) viaja junto al ejecutable; el motor lo sirve desde remote-ui/.
 mkdir -p "$STAGE/remote-ui" && cp -R "$REMOTE_DIR/dist/." "$STAGE/remote-ui/"
@@ -268,7 +268,7 @@ verify_listing() {  # $1 = archivo con rutas relativas, una por línea
         exit 1
     fi
     local must
-    for must in backlinedsp-free.exe backlinedsp-cli.exe THIRD_PARTY_NOTICES.md LICENSE LEEME.txt; do
+    for must in backlinedsp-free.exe backlinedsp-cli.exe THIRD_PARTY_NOTICES.md LICENSE TERMS.md DISCLAIMER.md LEEME.txt; do
         grep -qx "$must" "$1" || die "falta $must en el paquete"
     done
     for must in "${REQUIRED_LICENSES[@]}"; do

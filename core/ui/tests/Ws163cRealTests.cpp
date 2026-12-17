@@ -8,6 +8,7 @@
 // entrada simulada. Con WS_163_OUT=<carpeta> guarda PNG; lo que se cuenta sale por «[08]» para la evidencia. Nombres de
 // TEST_CASE sólo ASCII (ctest/Windows).
 
+#include "OutcomeSupport.h"
 #include "SliderTestSupport.h"
 #include "Ws060aSupport.h"
 #include "backlinedsp/ui/AppShell.h"
@@ -280,7 +281,7 @@ TEST_CASE_METHOD(JuceFixture,
     const std::size_t base = rig.outcomes.size();
     rack.pluginsView()->onClose();
     real.pump();
-    CHECK(rig.outcomes.size() == base); // cerrar la biblioteca no manda nada
+    backlinedsp::testing::expectResponseCount(rig, base, 0); // cerrar la biblioteca no manda nada
     REQUIRE(rack.chainVisible());
     REQUIRE(tapCardEmulated() == CommandResult::Ok); // toque 3 (emulado): una orden, el bus con su plugin y sin envio
     REQUIRE(rig.waitFor([&] { return rig.source.state().channels.size() == 5; }));
@@ -315,7 +316,7 @@ TEST_CASE_METHOD(JuceFixture,
     CHECK(bus.out == std::vector<int>{1, 2});       // sale por la salida de «Voz»
     CHECK(sendTo(rig, 1, reverb.value) == nullptr); // ADR-0013 decision 2: ningun envio por adelantado
     std::cout << "[08] toque 3 (EMULADO, ver el limite): la tarjeta de un plugin cargable: "
-              << (rig.outcomes.size() - base) << " orden (" << rig.outcomes.back().type << "), channel.addBus x"
+              << (rig.outcomes.size() - base) << " orden (channel.addBus), channel.addBus x"
               << count(rig, "channel.addBus", base) << ", plugin.load x" << count(rig, "plugin.load", base)
               << ", send.add x" << count(rig, "send.add", base) << "; bus \"" << bus.name << "\" con "
               << bus.slots.size() << " plugin, sale por " << bus.out.size()
@@ -330,12 +331,12 @@ TEST_CASE_METHOD(JuceFixture,
     const std::size_t afterBus = rig.outcomes.size();
     tapFader(*first, -12.0f);
     REQUIRE(rig.waitFor([&] { return sendTo(rig, 1, reverb.value) != nullptr; }));
-    REQUIRE(
-        rig.waitFor([&] { return rig.outcomes.size() >= afterBus + 1; })); // WS-270 r2: la respuesta, no sólo el estado
+    (void)backlinedsp::testing::expectAnswer(rig, "send.add",
+                                             afterBus); // WS-316: la respuesta de SU orden, no un resultado cualquiera
     real.pump();
     CHECK(count(rig, "send.add", afterBus) == 1);
     CHECK(count(rig, "send.set", afterBus) == 0);
-    CHECK(rig.outcomes.size() == afterBus + 1);
+    backlinedsp::testing::expectResponseCount(rig, afterBus, 1);
     CHECK(near(sendTo(rig, 1, reverb.value)->gainDb, -12.0f));
     CHECK_FALSE(sendTo(rig, 1, reverb.value)->pre);
     CHECK(touches == 4);
@@ -438,17 +439,15 @@ TEST_CASE_METHOD(JuceFixture,
     const std::size_t beforeMute = rig.outcomes.size();
     chain.receives().rowFor(ChannelId{2})->mute.onClick();
     REQUIRE(rig.waitFor([&] { return sendTo(rig, 2, reverb.value)->mute; }));
-    REQUIRE(rig.waitFor(
-        [&] { return rig.outcomes.size() >= beforeMute + 1; })); // WS-270 r2: la respuesta, no sólo el estado
+    (void)backlinedsp::testing::expectAnswer(rig, "send.set", beforeMute); // WS-316: la respuesta de SU orden
     real.pump();
-    CHECK(rig.outcomes.size() == beforeMute + 1);
-    CHECK(rig.outcomes.back().type == "send.set");
+    backlinedsp::testing::expectResponseCount(rig, beforeMute, 1);
     chain.receives().rowFor(ChannelId{2})->pre.onClick();
     REQUIRE(rig.waitFor([&] { return sendTo(rig, 2, reverb.value)->pre; }));
-    REQUIRE(rig.waitFor(
-        [&] { return rig.outcomes.size() >= beforeMute + 2; })); // WS-270 r2: la respuesta, no sólo el estado
+    (void)backlinedsp::testing::expectAnswer(rig, "send.set", beforeMute,
+                                             2); // WS-316: la segunda respuesta de send.set
     real.pump();
-    CHECK(rig.outcomes.size() == beforeMute + 2);
+    backlinedsp::testing::expectResponseCount(rig, beforeMute, 2);
 
     // Dos soltados seguidos sobre «Guitarra» (sin envio) sin esperar al motor: UNA send.add y el segundo se ignora.
     const std::size_t beforeCreate = rig.outcomes.size();
@@ -535,7 +534,7 @@ TEST_CASE_METHOD(JuceFixture,
     voz->pre.onClick();
     voz->remove.onClick();
     (void)rig.waitFor([] { return false; }, std::chrono::milliseconds(200));
-    CHECK(rig.outcomes.size() == base);
+    backlinedsp::testing::expectResponseCount(rig, base, 0);
     // ...el nivel y el mute de lo que existe, si.
     tap(*voz, -4.0f);
     REQUIRE(rig.waitFor([&] { return near(sendTo(rig, 1, reverb.value)->gainDb, -4.0f); }));

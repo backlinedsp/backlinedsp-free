@@ -46,12 +46,12 @@ TEST_CASE_METHOD(JuceFixture, "ws269e free has the five settings sections and no
         for (const auto section : {SettingsSection::Midi, SettingsSection::Tablet, SettingsSection::Appearance,
                                    SettingsSection::Plugins, SettingsSection::Data})
             CHECK(settings.sectionButton(section) != nullptr);
-        CHECK(settings.extensionSectionButton("pro.license") == nullptr);
+        CHECK(settings.extensionSectionButton("test.license") == nullptr);
         CHECK(settings.extensionSection().empty());
         CHECK(settings.extensionView() == nullptr);
         // Un id aportado que no existe abre Ajustes como siempre.
         shell.closeSettings();
-        shell.openSettings(std::string_view("pro.license"));
+        shell.openSettings(std::string_view("test.license"));
         CHECK(shell.settingsVisible());
         CHECK(settings.extensionSection().empty());
         // Ningún botón de sección se llama «Licencia» (los de «Datos y sesión» hablan de las licencias de terceros).

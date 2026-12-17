@@ -152,6 +152,11 @@ que presenta el token de `engine.json` desde 127.0.0.1 **y no se declara `remote
   `paramControl.ts`, `appearance.ts`, `icons.ts`: lógica pura de la v2 (sin DOM), cada una con su test en `tests/`.
 - `src/lib/chain.ts`: vista Cadena (nodos, cables, columnas por orden topológico y geometría del lienzo SVG; equivalente a `ChainState.cpp`).
 - `src/lib/library.ts`: catálogo (`plugins.catalog`), búsqueda y estado del escaneo (`state.scanner`).
+- `src/lib/i18n.ts`: `t(clave, argumentos)` (marcadores `{nombre}`, plurales por `count`, reserva `idioma → en → es`, pseudo-idioma
+  `qps-ploc`) y el store `locale` (WS-311, ADR-0019). Los textos viven en `../i18n/remote/<idioma>.json`; `scripts/i18n.mjs` (lo
+  lanzan `npm run dev|build|test|check`) genera `src/i18n.generated/catalogs.ts` y la lista `PUBLISHED_LANGUAGES` desde
+  `../i18n/languages.json`. `?lang=en` o `?lang=qps-ploc` en la dirección fuerzan un idioma (petición explícita).
+  `node scripts/capture-mock.mjs <carpeta>` fotografía Rack, Directo y Cues por idioma sin el motor real.
 - `src/lib/slider.ts`: matemática del deslizador táctil. `src/lib/pwa.ts` y `public/sw.js`: registro y service worker.
 - `public/`: manifiesto, service worker e iconos (`node scripts/make-icons.mjs` los regenera, sin dependencias).
 - La vista actual queda en la dirección (`#snapshots`, `#plugin/pl2`, `#chain/ch1`, `#library/ch2`), así recargar o compartir

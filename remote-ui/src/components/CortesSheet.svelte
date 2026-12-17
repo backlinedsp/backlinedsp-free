@@ -5,10 +5,6 @@
   // tablet; se cierra con «Cerrar», con Esc o con el contador. Textos y reglas en `lib/cuts.ts` (espeja al escritorio).
   import {
     CAUSES,
-    INTERRUPTION_SENTENCE,
-    NOT_COUNTED_NOTE,
-    OLD_ENGINE_TEXT,
-    STARTUP_SENTENCE,
     adviceFor,
     backendKindOf,
     causeCount,
@@ -19,11 +15,16 @@
     isMacBackend,
     lastAgeMs,
     lastDetailText,
+    interruptionSentence,
     lastText,
+    notCountedNote,
+    oldEngineText,
     resetDoneText,
     resetEnabled,
-    sinceText
+    sinceText,
+    startupSentence
   } from '../lib/cuts';
+  import { t } from '../lib/i18n';
   import type { Model, RemoteStore } from '../lib/store';
   import Icon from './Icon.svelte';
 
@@ -75,15 +76,15 @@
 
 <svelte:window {onkeydown} />
 
-<div class="sheet" role="dialog" aria-label="Cortes de audio">
+<div class="sheet" role="dialog" aria-label={t('remote.cuts.sheet.a11y')}>
   <header>
-    <h2>Cortes de audio (xruns)</h2>
-    <button class="close" onclick={onclose} aria-label="Cerrar el panel de cortes"><Icon name="close" size={20} />Cerrar</button>
+    <h2>{t('remote.cuts.sheet.title')}</h2>
+    <button class="close" onclick={onclose} aria-label={t('remote.cuts.sheet.close.a11y')}><Icon name="close" size={20} />{t('remote.cuts.sheet.close')}</button>
   </header>
 
   <div class="body">
     {#if cuts && stopped}
-      <p class="muted">El audio no está en marcha. Abre un dispositivo en Canales › Dispositivo, en el escritorio.</p>
+      <p class="muted">{t('remote.cuts.sheet.stopped')}</p>
     {:else if cuts}
       <div class="summary">
         <span class="big mono" class:warn={cuts.total > 0}>{cuts.total}</span>
@@ -91,22 +92,22 @@
           {#if cuts.known && cuts.total === 0}
             <span>{emptyText(cuts.since)}</span>
           {:else}
-            <strong>{cuts.total === 1 ? 'corte de audio' : 'cortes de audio'}</strong>
+            <strong>{t('remote.cuts.sheet.count', { count: cuts.total })}</strong>
             {#if cuts.since}<span class="muted">{sinceText(cuts.since)}</span>{/if}
           {/if}
         </div>
       </div>
       {#if cuts.known || cuts.total > 0}
         <div class="actions">
-          <button class="action" disabled={!resetEnabled(cuts)} onclick={reset}><Icon name="undo" size={20} />Poner a cero</button>
-          {#if cuts.known}<span class="caption muted">Se guardan en el historial.</span>{/if}
+          <button class="action" disabled={!resetEnabled(cuts)} onclick={reset}><Icon name="undo" size={20} />{t('remote.cuts.sheet.reset')}</button>
+          {#if cuts.known}<span class="caption muted">{t('remote.cuts.sheet.saved')}</span>{/if}
         </div>
       {/if}
 
       {#if !cuts.known}
-        <p class="muted">{OLD_ENGINE_TEXT}</p>
+        <p class="muted">{oldEngineText()}</p>
       {:else}
-        <p class="caption muted">{NOT_COUNTED_NOTE}</p>
+        <p class="caption muted">{notCountedNote()}</p>
         <ul class="causes">
           {#each CAUSES as cause (cause)}
             {@const n = causeCount(cuts, cause)}
@@ -114,7 +115,7 @@
               <span class="n mono">{n}</span>
               <div>
                 <strong>{causeName(cause, mac)}</strong>
-                {#if dominant === cause}<span class="caption tag">la más frecuente</span>{/if}
+                {#if dominant === cause}<span class="caption tag">{t('remote.cuts.sheet.mostFrequent')}</span>{/if}
                 <p class="muted">{causeSentence(cause)}</p>
                 <span class="bar" aria-hidden="true"><span class="fill" style:width={cuts.total > 0 ? `${Math.round((100 * n) / cuts.total)}%` : '0%'}></span></span>
               </div>
@@ -127,23 +128,23 @@
             <strong>{lastText(cuts.last, age, mac)}</strong>
             {#if lastDetailText(cuts.last, audio?.sampleRate ?? 0)}<span class="caption muted">{lastDetailText(cuts.last, audio?.sampleRate ?? 0)}</span>{/if}
           {:else}
-            <span class="muted">Todavía no ha habido ningún corte</span>
+            <span class="muted">{t('remote.cuts.sheet.none')}</span>
           {/if}
         </div>
 
         {#if cuts.startup === 0 && cuts.interruptions === 0}
-          <p class="caption muted">Nada aparte: 0 al arrancar · 0 parones</p>
+          <p class="caption muted">{t('remote.cuts.sheet.nothingElse')}</p>
         {:else}
-          <h3 class="caps">No cuentan en el total</h3>
+          <h3 class="caps">{t('remote.cuts.sheet.notCounted')}</h3>
           <ul class="causes aside">
-            <li><span class="n mono">{cuts.startup}</span><div><strong>Al arrancar el audio</strong><p class="caption muted">{STARTUP_SENTENCE}</p></div></li>
-            <li><span class="n mono">{cuts.interruptions}</span><div><strong>Parones del sistema</strong><p class="caption muted">{INTERRUPTION_SENTENCE}</p></div></li>
+            <li><span class="n mono">{cuts.startup}</span><div><strong>{t('remote.cuts.kind.startup')}</strong><p class="caption muted">{startupSentence()}</p></div></li>
+            <li><span class="n mono">{cuts.interruptions}</span><div><strong>{t('remote.cuts.sheet.interruptions')}</strong><p class="caption muted">{interruptionSentence()}</p></div></li>
           </ul>
         {/if}
 
         {#if advice}
           <div class="advice">
-            <strong>Qué probar primero</strong>
+            <strong>{t('remote.cuts.sheet.tryFirst')}</strong>
             {#if advice.mode !== 'causes'}
               <p class="muted">{advice.text}</p>
             {:else}
@@ -151,22 +152,22 @@
                 {#if advice.items.length > 1}<span class="caption muted">{causeName(item.cause, mac)}</span>{/if}
                 <p>{item.main}</p>
                 {#if item.then.length}
-                  <strong class="muted">Después:</strong>
+                  <strong class="muted">{t('remote.cuts.sheet.then')}</strong>
                   <ul>{#each item.then as step (step)}<li class="muted">{step}</li>{/each}</ul>
                 {/if}
               {/each}
               {#if advice.pointsToDevice}
-                <p class="caption muted">Estos cambios se hacen desde el escritorio, en Canales › Dispositivo.</p>
+                <p class="caption muted">{t('remote.cuts.sheet.deviceHint')}</p>
               {/if}
             {/if}
           </div>
         {/if}
       {/if}
     {:else}
-      <p class="muted">El motor no publica el estado del audio.</p>
+      <p class="muted">{t('remote.audio.unpublished')}</p>
     {/if}
 
-    <button class="action export" onclick={() => store.exportDiagnostics()}><Icon name="folder" size={20} />Descargar informe</button>
+    <button class="action export" onclick={() => store.exportDiagnostics()}><Icon name="folder" size={20} />{t('remote.cuts.sheet.download')}</button>
   </div>
 </div>
 

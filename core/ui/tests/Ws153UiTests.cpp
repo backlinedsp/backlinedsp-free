@@ -145,9 +145,9 @@ TEST_CASE("ws153 ui summary: since by reason, empty state and the reset rule", "
     since.reason = SinceReason::User;
     CHECK(sinceText(since) == "desde que lo pusiste a cero, a las 21:04");
     since.reason = SinceReason::DeviceRestored;
-    CHECK(sinceText(since) == "desde que volvió la tarjeta de sonido, a las 21:04");
+    CHECK(sinceText(since) == "desde que volvió la interfaz de audio, a las 21:04");
     since.wallTime.clear();
-    CHECK(sinceText(since) == "desde que volvió la tarjeta de sonido");
+    CHECK(sinceText(since) == "desde que volvió la interfaz de audio");
     since.wallTime = "2026-11-12T21:04:00.000+01:00";
     CHECK(emptyText(since) == "Sin cortes de audio desde las 21:04. Todo bien.");
     CHECK(emptyText(std::nullopt) == "Sin cortes de audio. Todo bien.");
@@ -175,10 +175,10 @@ TEST_CASE("ws153 ui causes: dominant cause with ties, ranking and the plain sent
     CHECK(*dominantCause(summary(0, 1, 3)) == Cause::Driver);
     const auto ranked = rankedCauses(summary(1, 3, 3));
     CHECK(ranked == std::vector<Cause>{Cause::Late, Cause::Driver, Cause::Overload});
-    CHECK(causeName(Cause::Overload, false) == "El equipo tardó en procesar");
+    CHECK(causeName(Cause::Overload, false) == "Sobrecarga de CPU");
     CHECK(causeName(Cause::Late, false) == "Windows llamó tarde al audio");
     CHECK(causeName(Cause::Late, true) == "El sistema llamó tarde al audio");
-    CHECK(causeName(Cause::Driver, false) == "La tarjeta o su driver avisó de un corte");
+    CHECK(causeName(Cause::Driver, false) == "La interfaz o su driver avisó de un corte");
     for (const auto c : {Cause::Overload, Cause::Late, Cause::Driver})
     {
         CHECK(causeSentence(c, false).size() > 40);
@@ -194,20 +194,20 @@ TEST_CASE("ws153 ui last cut: time, cause and ms; no ms for the driver; not coun
     CHECK(lastText(late, 1'012'000, false) == "Último: hace 12 s · Windows llamó tarde · 23 ms");
     CHECK(lastText(late, 1'012'000, true) == "Último: hace 12 s · El sistema llamó tarde · 23 ms");
     CHECK(lastText(cut(7, CutKind::Driver, 1'000'000), 1'000'000 + 4 * 60'000, false) ==
-          "Último: hace 4 min · La tarjeta avisó de un corte");
+          "Último: hace 4 min · La interfaz avisó de un corte");
     CHECK(lastText(cut(7, CutKind::Overload, 1'000'000, 31.5), 1'001'000, false) ==
-          "Último: hace 1 s · El equipo tardó en procesar · 31,5 ms");
+          "Último: hace 1 s · Sobrecarga de CPU · 31,5 ms");
     CHECK(lastText(cut(7, CutKind::Startup, 1'000'000), 1'001'000, false) ==
           "Último: hace 1 s · Al arrancar el audio · 23 ms (no cuenta)");
     CHECK(lastText(cut(7, CutKind::Interruption, 1'000'000, 8000.0), 1'001'000, false) ==
           "Último: hace 1 s · Parón del sistema · 8000 ms (no cuenta)");
-    CHECK(lastDetailText(late) == "Con un búfer de 5,3 ms; llevaba 3 min 40 s con el audio en marcha.");
+    CHECK(lastDetailText(late) == "Con un buffer de 5,3 ms; llevaba 3 min 40 s con el audio en marcha.");
     // D2: con la tasa del motor, el búfer del momento del corte en muestras y ms del mismo origen.
     CHECK(lastDetailText(late, 48000.0) ==
-          "Con un búfer de 256 muestras (5,3 ms); llevaba 3 min 40 s con el audio en marcha.");
+          "Con un buffer de 256 muestras (5,3 ms); llevaba 3 min 40 s con el audio en marcha.");
     auto unknown = late;
     unknown.msSinceStreamStart = -1.0;
-    CHECK(lastDetailText(unknown) == "Con un búfer de 5,3 ms.");
+    CHECK(lastDetailText(unknown) == "Con un buffer de 5,3 ms.");
     unknown.periodMs = 0.0;
     CHECK(lastDetailText(unknown).empty());
 }
@@ -261,8 +261,8 @@ TEST_CASE("ws153 ui advice: every cause on every backend, and never raise the bu
                 auto text = joined(advice.items[0]);
                 std::transform(text.begin(), text.end(), text.begin(),
                                [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-                CHECK(text.find("sube el búfer") == std::string::npos);
-                CHECK(text.find("subir el búfer") == std::string::npos);
+                CHECK(text.find("sube el buffer") == std::string::npos);
+                CHECK(text.find("subir el buffer") == std::string::npos);
                 CHECK_FALSE(advice.pointsToDevice);
             }
             ++combinations;
@@ -273,14 +273,15 @@ TEST_CASE("ws153 ui advice: every cause on every backend, and never raise the bu
 TEST_CASE("ws153 ui advice: the buffer step carries its latency, and SHOW says it cannot be changed now",
           "[ws153][ui][advice]")
 {
-    CHECK(bufferStepText(context()) ==
-          "Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia).");
+    CHECK(
+        bufferStepText(context()) ==
+        "Sube el buffer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia).");
     auto noSizes = context();
     noSizes.bufferSizes.clear();
-    CHECK(bufferStepText(noSizes) == "Sube el búfer un escalón en Canales › Dispositivo.");
+    CHECK(bufferStepText(noSizes) == "Sube el buffer un escalón en Canales › Dispositivo.");
     auto biggest = context();
     biggest.bufferSize = 512;
-    CHECK(bufferStepText(biggest) == "Sube el búfer un escalón en Canales › Dispositivo.");
+    CHECK(bufferStepText(biggest) == "Sube el buffer un escalón en Canales › Dispositivo.");
 
     auto show = context();
     show.showMode = true;
@@ -373,17 +374,17 @@ TEST_CASE("ws153 ui history: rows newest first with time, class and duration, an
     CHECK(all.back().seq == 1);
     CHECK(all[0].text == "Parón del sistema · 4000 ms (no cuenta)");
     CHECK(all[0].style == HistoryRow::Style::NoCount);
-    CHECK(all[1].text == "El equipo tardó en procesar · 31 ms");
+    CHECK(all[1].text == "Sobrecarga de CPU · 31 ms");
     CHECK(all[1].style == HistoryRow::Style::Cut);
     CHECK(all[1].time == "21:07:42");
     CHECK(all[2].text == "Contador puesto a cero");
     CHECK(all[2].style == HistoryRow::Style::Mark);
-    CHECK(all[3].text == "La tarjeta avisó de un corte · 3 avisos");
+    CHECK(all[3].text == "La interfaz avisó de un corte · 3 avisos");
     CHECK(all[4].text == "Volvió «Focusrite USB ASIO»; contador a cero");
     CHECK(all[5].text == "Se perdió «Focusrite USB ASIO» (el driver desapareció)");
     CHECK(all[6].text == "Windows llamó tarde · 23 ms");
     CHECK(all[7].text == "Al arrancar el audio · 23 ms (no cuenta)");
-    CHECK(all[8].text == "Se abrió «Focusrite USB ASIO» · 48 kHz · búfer 128");
+    CHECK(all[8].text == "Se abrió «Focusrite USB ASIO» · 48 kHz · buffer 128");
     CHECK(all[8].time == "21:04:10");
 
     // Por defecto: desde el último cero (la marca incluida).
@@ -406,7 +407,7 @@ TEST_CASE("ws153 ui history: rows newest first with time, class and duration, an
     auto detailed = cut(3, CutKind::Late, 0);
     detailed.driverXruns = 2;
     CHECK(historyRows({detailed}, HistoryFilter::All, false)[0].detail ==
-          "Con un búfer de 5,3 ms; llevaba 3 min 40 s con el audio en marcha. La tarjeta también avisó (2).");
+          "Con un buffer de 5,3 ms; llevaba 3 min 40 s con el audio en marcha. La interfaz también avisó (2).");
 }
 
 TEST_CASE("ws153 ui history: the log merges incrementally without duplicates and follows lastSeq", "[ws153][ui][log]")
@@ -504,7 +505,7 @@ TEST_CASE("ws153 ui copy: the summary text for a chat names the counts and the d
     s.last = cut(5, CutKind::Late, 1'000'000, 23.0);
     const auto text = summaryText(s, "ASIO", 1'012'000);
     CHECK(text.find("Cortes de audio: 3 (desde que lo pusiste a cero, a las 21:04)") != std::string::npos);
-    CHECK(text.find("- El equipo tardó en procesar: 1") != std::string::npos);
+    CHECK(text.find("- Sobrecarga de CPU: 1") != std::string::npos);
     CHECK(text.find("- Windows llamó tarde al audio: 2") != std::string::npos);
     CHECK(text.find("No cuentan: 1 al arrancar, 0 parones del sistema") != std::string::npos);
     CHECK(text.find("Último: hace 12 s") != std::string::npos);
@@ -518,7 +519,7 @@ TEST_CASE("ws153 ui history: the detail says the buffer in samples and ms with t
 {
     const auto rows = historyRows({cut(3, CutKind::Late, 0)}, HistoryFilter::All, false, 48000.0);
     REQUIRE(rows.size() == 1);
-    CHECK(rows[0].detail == "Con un búfer de 256 muestras (5,3 ms); llevaba 3 min 40 s con el audio en marcha.");
+    CHECK(rows[0].detail == "Con un buffer de 256 muestras (5,3 ms); llevaba 3 min 40 s con el audio en marcha.");
 }
 
 TEST_CASE("ws153 ui advice: an unknown device is sent to Dispositivo and never told to raise the buffer",
@@ -526,7 +527,7 @@ TEST_CASE("ws153 ui advice: an unknown device is sent to Dispositivo and never t
 {
     const auto advice = adviceFor(summary(5, 0, 0), BackendKind::Unknown, context());
     REQUIRE(advice.items.size() == 1);
-    CHECK(joined(advice.items[0]).find("búfer") == std::string::npos);
+    CHECK(joined(advice.items[0]).find("buffer") == std::string::npos);
     CHECK(advice.items[0].then == std::vector<std::string>{"Revisa el dispositivo en Canales › Dispositivo."});
     CHECK(advice.pointsToDevice);
 }

@@ -31,9 +31,10 @@ struct ControlRuntime
     bool learnArmed = false;
     bool midiOpen = false;
     bool oscOpen = false;
-    std::uint16_t oscPort = 0; ///< puerto UDP realmente enlazado; 0 = cerrado
-    std::uint64_t dropped = 0; ///< mensajes de control descartados por cola llena
-    std::string lastError;     ///< vacío = sin error
+    std::uint16_t oscPort = 0;  ///< puerto UDP realmente enlazado; 0 = cerrado
+    std::uint64_t dropped = 0;  ///< mensajes de control descartados por cola llena
+    std::string lastError;      ///< vacío = sin error
+    std::string lastErrorCause; ///< WS-334 (3a): `lastError` con forma (JSON de la causa); vacío = sin forma
 
     /// Último mensaje MIDI recibido (WS-062), ya coalescido por el motor. `ageMs` es la edad al publicarlo.
     struct LastMessage

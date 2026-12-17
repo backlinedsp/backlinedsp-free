@@ -7,6 +7,7 @@
 // audio ni entrada simulada. Nombres de TEST_CASE sólo ASCII; etiqueta [ws260e5].
 
 #include "ExtTestSupport.h"
+#include "OutcomeSupport.h"
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/RackView.h"
@@ -456,6 +457,7 @@ TEST_CASE("ws260e5 lost: a dropped connection with the order in flight answers c
     CHECK(held.calls == 1);
     CHECK_FALSE(held.last.ok);
     CHECK(held.last.errorCode == "connection.lost");
+    CHECK(held.last.message == "Se perdió la conexión con el motor antes de recibir la respuesta");
     REQUIRE(r.waitFor([&] { return r.source.state().connection == ConnectionStatus::Connected; }));
     REQUIRE(r.waitFor([&] { return r.source.engineModules().active.empty(); }));
     CHECK(r.source.engineModules().state.empty());
@@ -617,9 +619,14 @@ TEST_CASE("ws260e5 send: no callback, a callback that sends another order, and a
     // El código de módulo también llega por el camino genérico (una orden de core que lo trae).
     r.engine.handler.coreFailsWithModuleCode = true;
     REQUIRE(r.source.setMute(ChannelId{1}, true) == CommandResult::Ok);
-    REQUIRE(r.waitFor([&] { return !r.outcomes.empty(); }));
-    CHECK(r.outcomes.back().errorCode == "test.probe.failed");
-    CHECK(r.outcomes.back().ticket == 0);
+    // WS-316: la respuesta de SU orden (`channel.set`), no la primera ni la última de la lista.
+    const bool answered =
+        r.waitFor([&] { return backlinedsp::testing::findOutcome(r.outcomes, "channel.set") != nullptr; });
+    CAPTURE(backlinedsp::testing::describeOutcomes(r.outcomes));
+    REQUIRE(answered);
+    const auto answer = *backlinedsp::testing::findOutcome(r.outcomes, "channel.set");
+    CHECK(answer.errorCode == "test.probe.failed");
+    CHECK(answer.ticket == 0);
 }
 
 TEST_CASE("ws260e5 link: every CommandSending has its CommandFinished and a rejection before sending emits nothing",

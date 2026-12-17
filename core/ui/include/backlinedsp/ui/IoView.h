@@ -3,6 +3,7 @@
 #include "backlinedsp/ui/HelpLayer.h"
 #include "backlinedsp/ui/ListenLevelBar.h"
 #include "backlinedsp/ui/SelectButton.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/WsButton.h"
 #include "backlinedsp/ui/WsComponent.h"
 #include "backlinedsp/ui/rack/IoLogic.h"
@@ -434,7 +435,7 @@ private:
     bool separateMode_ = false;
     bool embedded_ = false; ///< WS-114 (c)
 
-    WsButton close_{juce::String::fromUTF8("\xe2\x97\x82 Rack")};
+    WsButton close_{tr("app.io.back")};
     juce::Viewport viewport_;
     LeftContent listContent_{*this};
     std::vector<std::unique_ptr<WsButton>> backendChips_, rateChips_, bufferChips_, budgetChips_;
@@ -443,11 +444,11 @@ private:
     std::vector<double> rateValues_;
     std::vector<int> bufferValues_;
     HelpZone xrunZone_{"io.xruns"}; // WS-154: ayuda del contador pintado «Cortes de audio: N»
-    WsButton rescan_{"Buscar de nuevo"};
-    WsButton detail_{"Ver detalle"};
-    WsButton reset_{"Poner a cero"}; // WS-153 (c): el mismo rótulo que el panel de cortes
-    WsButton loopback_{"Medir latencia real"};
-    WsButton cancelLoopback_{"Cancelar"}; ///< WS-054 (b)
+    WsButton rescan_{tr("app.io.rescan")};
+    WsButton detail_{tr("app.io.detail")};
+    WsButton reset_{tr("app.io.reset")}; // WS-153 (c): el mismo rótulo que el panel de cortes
+    WsButton loopback_{tr("app.io.loopback.button")};
+    WsButton cancelLoopback_{tr("app.io.loopback.cancelButton")}; ///< WS-054 (b)
     // WS-252 (c): bloque «Escucha (auriculares)»
     SelectButton listenSelect_;
     WsButton listenPfl_{"PFL"}, listenAfl_{"AFL"};
@@ -458,8 +459,8 @@ private:
     juce::String listenNoFree_, listenStatus_, listenLocked_;
     bool listenStatusWarning_ = false;
     int listenTop_ = 0, listenBottom_ = 0;
-    WsButton export_{juce::String::fromUTF8("Exportar informe de diagnóstico")}; ///< WS-051 (b)
-    WsButton exportAs_{juce::String::fromUTF8("Guardar como…")};                 ///< WS-051 (b)
+    WsButton export_{tr("app.settings.diagnostics.export")};   ///< WS-051 (b)
+    WsButton exportAs_{tr("app.settings.diagnostics.saveAs")}; ///< WS-051 (b)
     std::vector<Label> labels_;
 
     juce::Viewport patchViewport_;

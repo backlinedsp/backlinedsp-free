@@ -1,6 +1,7 @@
 <script lang="ts">
   // Pantalla previa a la conexión: pide el token (lo muestra la app de escritorio) o explica por qué no se pudo
   // conectar. El token también puede llegar en la URL (`?token=`).
+  import { t } from '../lib/i18n';
   import type { Model } from '../lib/store';
   import { describeError } from '../lib/store';
 
@@ -21,22 +22,22 @@
 </script>
 
 <main class="connect">
-  <h1>BacklineDSP remoto</h1>
+  <h1>{t('remote.app.title')}</h1>
 
   {#if model.status === 'limit'}
     <p class="notice warn" role="alert">
-      Sólo 1 remoto en Free: ya hay otra tablet conectada. Se reintenta solo cada pocos segundos.
+      {t('remote.connect.limit')}
     </p>
   {:else if model.status === 'rejected' && problem}
     <p class="notice danger" role="alert">{problem}</p>
     {#if model.statusDetail?.code === 'auth.keyChanged'}
       <!-- WS-110: el motor se relanzó con otra llave; la anterior ya no vale, así que se borra y se pide la nueva. -->
-      <button type="button" class="primary" onclick={onforget}>Escanear de nuevo</button>
+      <button type="button" class="primary" onclick={onforget}>{t('remote.connect.rescan')}</button>
     {/if}
   {:else if busy}
-    <p class="notice" role="status">Conectando con el motor…</p>
+    <p class="notice" role="status">{t('remote.connect.connecting')}</p>
   {:else}
-    <p class="muted">Escribe el token del motor: lo muestra la app de escritorio o está en engine.json.</p>
+    <p class="muted">{t('remote.connect.hint')}</p>
   {/if}
 
   <form
@@ -45,7 +46,7 @@
       if (token.trim()) onconnect(token.trim());
     }}
   >
-    <label for="token">Token</label>
+    <label for="token">{t('remote.connect.token')}</label>
     <input
       id="token"
       class="mono"
@@ -56,12 +57,12 @@
       autocorrect="off"
       spellcheck="false"
       inputmode="text"
-      placeholder="p. ej. q8Zr1v0kQ2yWm7Xc"
+      placeholder={t('remote.connect.token.placeholder')}
     />
     <div class="actions">
-      <button class="primary" type="submit" disabled={token.trim().length === 0}>Conectar</button>
+      <button class="primary" type="submit" disabled={token.trim().length === 0}>{t('remote.connect.connect')}</button>
       {#if model.status !== 'idle'}
-        <button type="button" onclick={onforget}>Cancelar</button>
+        <button type="button" onclick={onforget}>{t('remote.connect.cancel')}</button>
       {/if}
     </div>
   </form>

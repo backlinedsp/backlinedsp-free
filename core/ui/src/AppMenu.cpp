@@ -1,5 +1,7 @@
 #include "backlinedsp/ui/AppMenu.h"
 
+#include "backlinedsp/ui/Tr.h"
+
 namespace backlinedsp::ui
 {
 namespace
@@ -13,7 +15,8 @@ juce::String utf8(const std::string& text)
 juce::StringArray AppMenuModel::getMenuBarNames()
 {
     // Los títulos no cambian: no hace falta construir los menús para conocerlos.
-    return {"Archivo", "Ver", "Audio", "Ayuda"};
+    return {tr("app.shell.menu.file"), tr("app.shell.menu.view"), tr("app.shell.menu.audio"),
+            tr("app.shell.menu.help")};
 }
 
 juce::PopupMenu AppMenuModel::getMenuForIndex(int topLevelMenuIndex, const juce::String&)

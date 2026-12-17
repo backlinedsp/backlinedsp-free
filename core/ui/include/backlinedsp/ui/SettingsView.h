@@ -1,9 +1,10 @@
 #pragma once
 
 // Pantalla Ajustes (WS-061): MIDI (dispositivo de entrada y un Program Change por snapshot con "Aprender"), Tablet
-// (resumen de la red local y acceso al panel de emparejamiento de WS-037), Apariencia (densidad y tema) y Datos y
-// sesión. Capa a pantalla completa de AppShell, sin velo modal: nada abre diálogos del sistema. Habla con el motor sólo
-// por IRackSource; la lógica (qué filas, qué texto, qué política del modo SHOW) está en rack/SettingsLogic.h.
+// (resumen de la red local y acceso al panel de emparejamiento de WS-037), Apariencia (densidad y tema), Idioma
+// (WS-344) y Datos y sesión. Capa a pantalla completa de AppShell, sin velo modal: nada abre diálogos del sistema.
+// Habla con el motor sólo por IRackSource; la lógica (qué filas, qué texto, qué política del modo SHOW) está en
+// rack/SettingsLogic.h.
 //
 // Objetivos táctiles de 44/56 px (WsButton a controlHeight de la densidad) y nada depende de hover ni de clic derecho.
 // Con el modo SHOW activo todo queda en sólo lectura salvo el indicador de la entrada MIDI.
@@ -13,6 +14,7 @@
 #include "backlinedsp/ui/WsButton.h"
 #include "backlinedsp/ui/WsComponent.h"
 #include "backlinedsp/ui/extension/UiExtension.h"
+#include "backlinedsp/ui/rack/LanguageLogic.h"
 #include "backlinedsp/ui/rack/PanicLogic.h"
 #include "backlinedsp/ui/rack/PluginLibraryLogic.h"
 #include "backlinedsp/ui/rack/RackState.h"
@@ -21,7 +23,10 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace backlinedsp::ui
@@ -132,6 +137,9 @@ public:
     std::function<void(bool)> onThumbnails;     ///< WS-073: «Miniaturas en el rack» Sí / No
     std::function<void(bool)> onReduceMotion;   ///< WS-093: «Reducir movimiento» Sí / No
     std::function<void(bool)> onCompactModeBar; ///< WS-114 (b): «Barra de modos compacta (sólo iconos)» Sí / No
+    /// WS-344: «Confirmar / Confirm» del apartado Idioma, con el código del idioma elegido. Sólo se llama desde un clic
+    /// en el botón de confirmar (nunca al elegir). Quien lo conecta guarda el idioma y reinicia la interfaz.
+    std::function<void(const std::string& language)> onLanguage;
     /// Copiar al portapapeles. Por defecto `juce::SystemClipboard`; las pruebas lo sustituyen para no tocar el del
     /// usuario.
     std::function<void(const std::string&)> onCopy;
@@ -194,8 +202,17 @@ public:
     /// WS-210: todos los textos del contenido actual, en orden (rótulos y explicaciones); las pruebas comprueban el
     /// rótulo «Miniaturas de los plugins» y que su explicación nombra la Cadena.
     [[nodiscard]] std::vector<juce::String> contentTexts() const;
-    WsButton* reduceMotionButton(bool reduce) noexcept;    ///< WS-093: el botón «Sí» (true) o «No» (false)
-    WsButton* compactModeBarButton(bool compact) noexcept; ///< WS-114 (b): el botón «Sí» (true) o «No» (false)
+    WsButton* reduceMotionButton(bool reduce) noexcept;       ///< WS-093: el botón «Sí» (true) o «No» (false)
+    WsButton* compactModeBarButton(bool compact) noexcept;    ///< WS-114 (b): el botón «Sí» (true) o «No» (false)
+    WsButton* languageButton(std::string_view code) noexcept; ///< WS-344: «Español» / «English» (nullptr si no está)
+    WsButton*
+    languageConfirmButton() noexcept;          ///< WS-344: «Confirmar / Confirm» (nullptr si no hay elección pendiente)
+    WsButton* languageCancelButton() noexcept; ///< WS-344: «Cancelar / Cancel»
+    /// WS-344: la elección de idioma pendiente de confirmar (nullopt = ninguna).
+    [[nodiscard]] const std::optional<std::string>& pendingLanguage() const noexcept
+    {
+        return languageChoice_.pending();
+    }
     WsButton* pairingButton() noexcept;
     WsButton* copyDataButton() noexcept;
     WsButton* copySessionButton() noexcept;
@@ -274,14 +291,15 @@ private:
     void layoutChrome();
     std::string signature() const;
     void report(CommandResult result);
+    void chooseLanguage(const std::string& code); ///< WS-344
     void copy(const std::string& text);
     void refreshFolders(juce::uint32 nowMs, bool force); ///< WS-087
     void scheduleRefresh();
     /// Abre un selector (el inyectado o el nativo) por la guarda única de diálogos del sistema. `holder` mantiene vivo
     /// el `FileChooser` nativo mientras está abierto.
     void runPicker(const std::function<void(std::function<void(const std::string&)>)>& injected,
-                   std::shared_ptr<juce::FileChooser>& holder, const char* title, const char* filters, bool folder,
-                   std::function<void(const std::string&)> chosen);
+                   std::shared_ptr<juce::FileChooser>& holder, const std::string& title, const char* filters,
+                   bool folder, std::function<void(const std::string&)> chosen);
     void syncExtraPaths();
     void libraryChanged(const std::string& message, bool ok); ///< WS-083
     void openNameEntry(const juce::String& title, const juce::String& confirm, const juce::String& initial,
@@ -296,6 +314,7 @@ private:
     bool linked_ = true;
     bool showMode_ = false;
     bool sidebar_ = true;
+    LanguageChoice languageChoice_; ///< WS-344: idioma elegido que espera «Confirmar»
     std::string signature_;
     int width_ = 0;
     int contentHeight_ = 0;
@@ -347,7 +366,10 @@ private:
     WsButton* textScale_[3] = {nullptr, nullptr, nullptr};                              // WS-085
     WsButton* thumbnails_[2] = {nullptr, nullptr};                                      // WS-073: [0] = No, [1] = Sí
     WsButton* reduceMotion_[2] = {nullptr, nullptr};                                    // WS-093: [0] = No, [1] = Sí
-    WsButton* compactModeBar_[2] = {nullptr, nullptr}; // WS-114 (b): [0] = No, [1] = Sí
+    WsButton* compactModeBar_[2] = {nullptr, nullptr};        // WS-114 (b): [0] = No, [1] = Sí
+    std::vector<std::pair<std::string, WsButton*>> language_; ///< WS-344: por código
+    WsButton* languageConfirm_ = nullptr;                     ///< WS-344
+    WsButton* languageCancel_ = nullptr;                      ///< WS-344
     WsButton* pairing_ = nullptr;
     WsButton* copyData_ = nullptr;
     WsButton* copySession_ = nullptr;

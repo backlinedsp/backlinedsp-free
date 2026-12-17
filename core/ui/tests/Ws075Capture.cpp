@@ -6,6 +6,9 @@
 // Genera 05-rack-<densidad>-<tema>-<ancho>.png (Normal y Tactil, oscuro y claro, 1366 y 1920) y casos sueltos:
 // mini-panel abierto, dos filas en una ventana estrecha, modo SHOW, vista previa del recall y salida con 8 medidores.
 
+#include "CaptureLanguage.h" // WS-328
+#include "CaptureSession.h"  // WS-333
+#include "CaptureSource.h"   // WS-333
 #include "backlinedsp/ui/RackView.h"
 #include "backlinedsp/ui/rack/MockEngine.h"
 
@@ -33,7 +36,8 @@ std::unique_ptr<MockEngine> loadEngine()
 {
     std::unique_ptr<MockEngine> engine;
     std::string error;
-    if (!MockEngine::loadFile(BACKLINEDSP_RACK_FIXTURE, MockScenario::Demo, kReferenceLimits, engine, error))
+    if (!backlinedsp::ui::capture_lang::loadMockEngine(BACKLINEDSP_RACK_FIXTURE, MockScenario::Demo, kReferenceLimits,
+                                                       engine, error))
     {
         std::cerr << "No se pudo cargar el fixture: " << error << "\n";
         std::exit(2);
@@ -54,13 +58,15 @@ void feedMeters(RackView& view, MockEngine& engine)
 
 struct Shot
 {
-    Shot(Density d, ThemeMode t, int w, int h) : engine(loadEngine()), view(*engine, {d, t, false})
+    Shot(Density d, ThemeMode t, int w, int h)
+        : engine(loadEngine()), source(*engine), view(source.get(), {d, t, false})
     {
         view.setPluginLibrary(engine.get(), {});
         view.setSize(w, h);
         feedMeters(view, *engine);
     }
     std::unique_ptr<MockEngine> engine;
+    backlinedsp::ui::capture_lang::CaptureSourceHolder source; // WS-333
     RackView view;
 };
 } // namespace
@@ -68,6 +74,7 @@ struct Shot
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-328: BACKLINEDSP_TEST_LANG (sin ella, español)
     if (argc < 2)
     {
         std::cerr << "uso: backlinedsp-ws075-capture <directorio>\n";

@@ -152,7 +152,7 @@ TEST_CASE("ws265h3 reserved module namespaces", "[ws265h3]")
 {
     const std::vector<std::string> reserved = {"license.x", "limit.x",      "data.x",     "module.x", "protocol.x",
                                                "auth.x",    "connection.x", "internal.x", "solo.x",   "thumbnail.x"};
-    const std::vector<std::string> allowed = {"pro.license", "test.probe", "testpro.gate"};
+    const std::vector<std::string> allowed = {"test.license", "test.probe", "testpro.gate"};
     auto ids = reserved;
     ids.insert(ids.end(), allowed.begin(), allowed.end());
     IdsEngine e(ids);

@@ -57,6 +57,7 @@ struct PluginCardModel
 struct CardMetaParts
 {
     std::string position, format, latency, vendor;
+    std::string latencyBare; ///< WS-308: la latencia sin la unidad («1,3»), para la forma estrecha de la meta
 };
 [[nodiscard]] CardMetaParts cardMetaParts(const PluginCardModel& model);
 /// Une las partes con « · ». `dropVendor` y `dropFormat` las quitan (en ese orden de prioridad).
@@ -105,6 +106,10 @@ class ModulePatchCell : public IconButton
 public:
     /// «Ent 2», «Ent 5-6», «Sin entrada», «Ent 3 · no disponible».
     void setPort(const juce::String& port);
+    /// WS-308 (X5): las formas del rótulo, de la más completa a la más corta, cada una de su clave («Ent 3 · no
+    /// disponible», «Ent 3»). La celda pinta la primera que cabe; si ninguna cabe, la última con «…» (recorte de ajuste
+    /// por caracteres). Nada se busca ni se corta en el texto de una forma que sí cabe.
+    void setPortForms(std::vector<juce::String> forms);
     [[nodiscard]] const juce::String& port() const noexcept
     {
         return port_;
@@ -123,6 +128,7 @@ public:
 
 private:
     juce::String port_;
+    std::vector<juce::String> forms_; ///< de la más completa a la más corta (`port_` es la primera)
     bool locked_ = false;
     bool framed_ = false;
 };

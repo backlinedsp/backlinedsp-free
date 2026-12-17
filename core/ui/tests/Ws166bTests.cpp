@@ -367,7 +367,7 @@ TEST_CASE("ws166b tap: texts say where each send takes the signal from", "[ws166
     tap.node = makeNodeId(NodeSpace::Host, 1);
     CHECK(sendTapText(bajo, tap) == "Despu\xC3\xA9s de \xE2\x8A\x95 2 ramas");
     tap.node = makeNodeId(NodeSpace::Host, 9);
-    CHECK(sendTapText(bajo, tap) == "Despu\xC3\xA9s de una uni\xC3\xB3n que ya no est\xC3\xA1");
+    CHECK(sendTapText(bajo, tap) == "Despu\xC3\xA9s de una suma que ya no est\xC3\xA1");
 }
 
 TEST_CASE("ws166b tap: the menu offers the end of the channel, each union, each plugin and the dry input",

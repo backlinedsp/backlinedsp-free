@@ -7,6 +7,7 @@
 // WS_163_OUT=<carpeta> guarda PNG; lo que se cuenta sale por «[08]» para la evidencia. Nombres de TEST_CASE sólo ASCII
 // (ctest/Windows).
 
+#include "OutcomeSupport.h"
 #include "SliderTestSupport.h"
 #include "Ws060aSupport.h"
 #include "backlinedsp/ui/AppShell.h"
@@ -163,27 +164,26 @@ TEST_CASE_METHOD(JuceFixture,
     {
         slider.dragAt(slider.xForDb(db));
         pump();
-        CHECK(rig.outcomes.size() == base);                  // ninguna orden mientras se arrastra
-        CHECK(rig.source.state().channels[0].sends.empty()); // y el motor no tiene ningún envío intermedio
+        backlinedsp::testing::expectResponseCount(rig, base, 0); // ninguna orden mientras se arrastra
+        CHECK(rig.source.state().channels[0].sends.empty());     // y el motor no tiene ningún envío intermedio
     }
     slider.releaseAt(slider.xForDb(-12.0f));
     REQUIRE(rig.waitFor([&] { return sendTo(rig, 0, 3) != nullptr; }));
-    REQUIRE(rig.waitFor([&] { return rig.outcomes.size() >= base + 1; })); // WS-270 r2: la respuesta, no sólo el estado
+    // WS-316: la respuesta de SU orden (`send.add`), no un resultado cualquiera ni la última de la lista.
+    (void)backlinedsp::testing::expectAnswer(rig, "send.add", base);
     pump();
     const auto* created = sendTo(rig, 0, 3);
     REQUIRE(created != nullptr);
     CHECK(count(rig, "send.add", base) == 1);
     CHECK(count(rig, "send.set", base) == 0);
-    CHECK(rig.outcomes.size() == base + 1); // y ninguna otra orden de ningún tipo
-    CHECK(rig.outcomes.back().type == "send.add");
-    CHECK(rig.outcomes.back().errorCode.empty());
+    backlinedsp::testing::expectResponseCount(rig, base, 1); // y ninguna otra orden de ningún tipo
     CHECK(near(created->gainDb, -12.0f));
     CHECK_FALSE(created->pre);
     CHECK_FALSE(created->mute);
     std::cout << "[08] 2. fader de \"3 Reverb\": pulsar a -40, arrastrar por -30, -10, 0, +3, -3 y soltar a -12 dB: "
-              << "ordenes nuevas " << (rig.outcomes.size() - base) << " (" << rig.outcomes.back().type
-              << "), envios del canal 1 en el motor: " << rig.source.state().channels[0].sends.size() << ", nivel "
-              << gainText(created->gainDb) << ", " << (created->pre ? "pre" : "post") << "-fader, mute "
+              << "ordenes nuevas " << (rig.outcomes.size() - base)
+              << " (send.add), envios del canal 1 en el motor: " << rig.source.state().channels[0].sends.size()
+              << ", nivel " << gainText(created->gainDb) << ", " << (created->pre ? "pre" : "post") << "-fader, mute "
               << (created->mute ? "si" : "no") << "; la fila dice " << reverb->value.text().toStdString() << "\n";
     CHECK(reverb->data().exists());
     paintShell(shell, "08-02-envio-creado-motor-real.png");
@@ -192,10 +192,15 @@ TEST_CASE_METHOD(JuceFixture,
     const std::size_t afterAdd = rig.outcomes.size();
     reverb = column.rowFor(ChannelId{3});
     REQUIRE(reverb != nullptr);
-    dragSliderToX(slider, slider.xForDb(-5.0f));
-    REQUIRE(rig.waitFor([&] { return near(sendTo(rig, 0, 3)->gainDb, -5.0f); }));
-    REQUIRE(
-        rig.waitFor([&] { return rig.outcomes.size() >= afterAdd + 1; })); // WS-270 r2: la respuesta, no sólo el estado
+    auto& sendFader =
+        reverb->fader; // WS-316: del `reverb` recién pedido, no la referencia tomada antes de crear el envío
+    dragSliderToX(sendFader, sendFader.xForDb(-5.0f));
+    const bool gainApplied = rig.waitFor([&] { return near(sendTo(rig, 0, 3)->gainDb, -5.0f); });
+    // WS-316: diagnóstico si el nivel no llega (qué nivel tiene el envío y el fader, y qué respondió el motor).
+    CAPTURE(sendTo(rig, 0, 3)->gainDb, sendFader.valueDb(), column.rebuilds(),
+            backlinedsp::testing::describeOutcomes(rig.outcomes));
+    REQUIRE(gainApplied);
+    (void)backlinedsp::testing::expectAnswer(rig, "send.set", afterAdd); // WS-316: la respuesta de su orden
     pump();
     CHECK(count(rig, "send.add", afterAdd) == 0);
     CHECK(count(rig, "send.set", afterAdd) == 1); // una sola orden por el gesto (soltar no la repite)
@@ -208,42 +213,35 @@ TEST_CASE_METHOD(JuceFixture,
     const std::size_t beforeMute = rig.outcomes.size();
     reverb->mute.onClick();
     REQUIRE(rig.waitFor([&] { return sendTo(rig, 0, 3)->mute; }));
-    REQUIRE(rig.waitFor(
-        [&] { return rig.outcomes.size() >= beforeMute + 1; })); // WS-270 r2: la respuesta, no sólo el estado
+    (void)backlinedsp::testing::expectAnswer(rig, "send.set", beforeMute); // WS-316: la respuesta de su orden
     pump();
-    CHECK(rig.outcomes.size() == beforeMute + 1);
-    CHECK(rig.outcomes.back().type == "send.set");
+    backlinedsp::testing::expectResponseCount(rig, beforeMute, 1);
     CHECK(near(sendTo(rig, 0, 3)->gainDb, -5.0f)); // el mute no toca el nivel
     reverb->mute.onClick();
     REQUIRE(rig.waitFor([&] { return !sendTo(rig, 0, 3)->mute; }));
-    REQUIRE(rig.waitFor(
-        [&] { return rig.outcomes.size() >= beforeMute + 2; })); // WS-270 r2: la respuesta, no sólo el estado
+    (void)backlinedsp::testing::expectAnswer(rig, "send.set", beforeMute,
+                                             2); // WS-316: la segunda respuesta de send.set
     pump();
     const std::size_t beforePre = rig.outcomes.size();
     CHECK(reverb->pre.text() == "Post");
     reverb->pre.onClick();
     REQUIRE(rig.waitFor([&] { return sendTo(rig, 0, 3)->pre; }));
-    REQUIRE(rig.waitFor(
-        [&] { return rig.outcomes.size() >= beforePre + 1; })); // WS-270 r2: la respuesta, no sólo el estado
+    (void)backlinedsp::testing::expectAnswer(rig, "send.set", beforePre); // WS-316: la respuesta de su orden
     pump();
-    CHECK(rig.outcomes.size() == beforePre + 1);
-    CHECK(rig.outcomes.back().type == "send.set");
+    backlinedsp::testing::expectResponseCount(rig, beforePre, 1);
     CHECK(column.rowFor(ChannelId{3})->pre.text() == "Pre");
     reverb->pre.onClick();
     REQUIRE(rig.waitFor([&] { return !sendTo(rig, 0, 3)->pre; }));
-    REQUIRE(rig.waitFor(
-        [&] { return rig.outcomes.size() >= beforePre + 2; })); // WS-270 r2: la respuesta, no sólo el estado
+    (void)backlinedsp::testing::expectAnswer(rig, "send.set", beforePre, 2); // WS-316: la segunda respuesta de send.set
     pump();
     std::cout << "[08] 4. M: 1 orden (send.set) y mute en el motor; otra para quitarlo; Post/Pre: 1 orden (send.set) y "
                  "el boton pasa a \"Pre\"; otra para volver a \"Post\"\n";
     const std::size_t beforeRemove = rig.outcomes.size();
     reverb->remove.onClick();
     REQUIRE(rig.waitFor([&] { return sendTo(rig, 0, 3) == nullptr; }));
-    REQUIRE(rig.waitFor(
-        [&] { return rig.outcomes.size() >= beforeRemove + 1; })); // WS-270 r2: la respuesta, no sólo el estado
+    (void)backlinedsp::testing::expectAnswer(rig, "send.remove", beforeRemove); // WS-316: la respuesta de su orden
     pump();
-    CHECK(rig.outcomes.size() == beforeRemove + 1);
-    CHECK(rig.outcomes.back().type == "send.remove");
+    backlinedsp::testing::expectResponseCount(rig, beforeRemove, 1);
     CHECK_FALSE(column.rowFor(ChannelId{3})->data().exists());
     CHECK(column.rowFor(ChannelId{3})->fader.valueDb() == kMinDb);
     std::cout << "[08] 5. quitar: 1 orden (send.remove); la fila vuelve a -inf ("
@@ -256,11 +254,9 @@ TEST_CASE_METHOD(JuceFixture,
     chain->levelEntry().setName("-9,5");
     REQUIRE(chain->levelEntry().submit());
     REQUIRE(rig.waitFor([&] { return sendTo(rig, 0, 4) != nullptr; }));
-    REQUIRE(rig.waitFor(
-        [&] { return rig.outcomes.size() >= beforeTyped + 1; })); // WS-270 r2: la respuesta, no sólo el estado
+    (void)backlinedsp::testing::expectAnswer(rig, "send.add", beforeTyped); // WS-316: la respuesta de su orden
     pump();
-    CHECK(rig.outcomes.size() == beforeTyped + 1);
-    CHECK(rig.outcomes.back().type == "send.add");
+    backlinedsp::testing::expectResponseCount(rig, beforeTyped, 1);
     CHECK(near(sendTo(rig, 0, 4)->gainDb, -9.5f));
     std::cout << "[08] 6. teclear \"-9,5\" en la fila \"4 Delay\": 1 orden (send.add), nivel en el motor "
               << gainText(sendTo(rig, 0, 4)->gainDb) << "\n";
@@ -269,8 +265,8 @@ TEST_CASE_METHOD(JuceFixture,
     const std::size_t beforeFader = rig.outcomes.size();
     dragSliderToX(column.faderSlider(), column.faderSlider().xForDb(-6.0f));
     REQUIRE(rig.waitFor([&] { return near(rig.source.state().channels[0].gainDb, -6.0f); }));
-    REQUIRE(rig.waitFor(
-        [&] { return rig.outcomes.size() >= beforeFader + 1; })); // WS-270 r2: la respuesta, no sólo el estado
+    // WS-316: la respuesta del fader es un `channel.set` (setTrimDb); se espera a ESA, no a un resultado cualquiera.
+    (void)backlinedsp::testing::expectAnswer(rig, "channel.set", beforeFader);
     pump();
     CHECK(rig.outcomes.size() > beforeFader);
     CHECK(near(rig.source.state().channels[0].gainDb, -6.0f));
@@ -299,15 +295,13 @@ TEST_CASE_METHOD(JuceFixture,
     REQUIRE_FALSE(other.empty());
     REQUIRE(chain->chooseEntry(current));
     (void)rig.waitFor([] { return false; }, std::chrono::milliseconds(150));
-    CHECK(rig.outcomes.size() == beforeRoute); // la vigente no manda nada
+    backlinedsp::testing::expectResponseCount(rig, beforeRoute, 0); // la vigente no manda nada
     column.routeCell().onClick();
     REQUIRE(chain->chooseEntry(other));
     REQUIRE(rig.waitFor([&] { return rig.source.state().channels[0].out == otherPorts; }));
-    REQUIRE(rig.waitFor(
-        [&] { return rig.outcomes.size() >= beforeRoute + 1; })); // WS-270 r2: la respuesta, no sólo el estado
+    (void)backlinedsp::testing::expectAnswer(rig, "channel.set", beforeRoute); // WS-316: la respuesta de su orden
     pump();
-    CHECK(rig.outcomes.size() == beforeRoute + 1);
-    CHECK(rig.outcomes.back().type == "channel.set");
+    backlinedsp::testing::expectResponseCount(rig, beforeRoute, 1);
     CHECK(column.routeCell().port().toStdString() == "Va a: Sal " + std::to_string(otherPorts.front()));
     std::cout << "[08] 8. \"Va a\": la vigente 0 ordenes; otra salida: 1 orden (channel.set), la columna dice \""
               << column.routeCell().port().toStdString() << "\"\n";
@@ -375,7 +369,7 @@ TEST_CASE_METHOD(
             CHECK(e.dimmed);
     chain->closeOverlay();
     (void)rig.waitFor([] { return false; }, std::chrono::milliseconds(200));
-    CHECK(rig.outcomes.size() == base);
+    backlinedsp::testing::expectResponseCount(rig, base, 0);
     CHECK(rig.source.state().channels[0].sends.size() == 1);
     CHECK_FALSE(sendTo(rig, 0, 3)->pre);
     // El nivel y el mute siguen: una orden send.set cada uno.

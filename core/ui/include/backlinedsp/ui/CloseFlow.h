@@ -15,6 +15,7 @@
 #include "backlinedsp/ui/AppShell.h"
 #include "backlinedsp/ui/rack/SessionLogic.h"
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -88,6 +89,20 @@ public:
     /// una apertura externa (doble clic) espera, y sólo la última; «cerrar la ventana» con un diálogo abierto también
     /// espera hasta que termine y manda sobre la apertura en espera.
     bool busy() const noexcept;
+    /// WS-345 (b, B2): hay una orden de sesión ENVIADA y sin respuesta: un guardado (`saveKind_`) o un Abrir, Nuevo o
+    /// Volver (`awaiting_`). No cuenta para `busy()` (que también decide qué órdenes se aceptan). Se da por terminada
+    /// pasados `inFlightLimit()` (30 s por defecto: una respuesta perdida no bloquea para siempre) o si el enlace con
+    /// el motor no está `Connected` (la respuesta ya no va a llegar).
+    bool commandInFlight() const;
+    /// El reinicio de la interfaz por cambio de idioma no debe empezar ahora: `busy()` o `commandInFlight()`.
+    bool blocksRestart() const
+    {
+        return busy() || commandInFlight();
+    }
+    void setInFlightLimit(std::chrono::milliseconds limit) noexcept
+    {
+        inFlightLimit_ = limit;
+    }
     /// Hay un cierre de ventana en espera de que termine el diálogo.
     bool closeDeferred() const noexcept
     {
@@ -135,6 +150,8 @@ private:
     bool dialogOpen_ = false;
     bool closeDeferred_ = false;   ///< llegó «cerrar la ventana» con un diálogo abierto
     std::string deferredExternal_; ///< apertura externa recibida con el flujo ocupado (la última gana)
+    std::chrono::steady_clock::time_point inFlightSince_{}; ///< cuándo se envió el último guardado o Abrir/Nuevo/Volver
+    std::chrono::milliseconds inFlightLimit_{30000};
     std::string awaiting_; ///< tipo de la orden de sesión que espera respuesta ("session.load"…); vacío = ninguna
     SessionRequest awaitingRequest_;
 };

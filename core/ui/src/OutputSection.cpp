@@ -1,4 +1,5 @@
 #include "backlinedsp/ui/OutputSection.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include "backlinedsp/ui/HelpTexts.h"
 
@@ -11,7 +12,7 @@ namespace backlinedsp::ui
 {
 OutputSection::OutputSection()
 {
-    setTitle(ws("Salida"));
+    setTitle(tr("app.rack.output.title"));
     help::set(*this, "rack.output");
 }
 
@@ -30,7 +31,7 @@ void OutputSection::setOutputs(std::vector<int> physical)
         meter->setStyle(themeMode(), density(), textScale());
         meter->setReadoutVisible(true);
         meter->setLabel(juce::String(outputs_[static_cast<std::size_t>(i)]));
-        meter->setTitle(ws("Medidor de salida ") + juce::String(outputs_[static_cast<std::size_t>(i)]));
+        meter->setTitle(tr("app.rack.meter.outLabeled", {{"label", outputs_[static_cast<std::size_t>(i)]}}));
         addAndMakeVisible(*meter);
         meters_.push_back(std::move(meter));
     }
@@ -192,7 +193,8 @@ void OutputSection::paint(juce::Graphics& g)
     const int top = title.getY() + std::max(0, (title.getHeight() - nameH - captionH) / 2);
     g.setColour(colour(t.fg));
     g.setFont(consoleFont(ConsoleRole::ChannelName));
-    g.drawText(ws("Salida"), title.getX(), top, title.getWidth(), nameH, juce::Justification::centredLeft, true);
+    g.drawText(tr("app.rack.output.title"), title.getX(), top, title.getWidth(), nameH,
+               juce::Justification::centredLeft, true);
     g.setColour(colour(t.fg3));
     g.setFont(consoleFont(ConsoleRole::Caption));
     g.drawText(juce::String::fromUTF8(outputCaption(outputs_).c_str()), title.getX(), top + nameH, title.getWidth(),
@@ -202,13 +204,13 @@ void OutputSection::paint(juce::Graphics& g)
     {
         g.setColour(colour(t.fg3));
         g.setFont(font(TypeRole::Caption));
-        g.drawText("+" + juce::String(hidden_) + ws(" salidas"), hiddenArea_, juce::Justification::centred, true);
+        g.drawText(tr("app.rack.output.hidden", {{"count", hidden_}}), hiddenArea_, juce::Justification::centred, true);
     }
 
     // Pie: no hay fader ni mute de salida (no existe nodo máster).
     g.setColour(colour(t.fg3));
     g.setFont(font(TypeRole::Caption));
-    g.drawFittedText(ws("Salida: control en el dispositivo"), footerBounds(), juce::Justification::centred, 3, 1.0f);
+    g.drawFittedText(tr("app.rack.output.footer"), footerBounds(), juce::Justification::centred, 3, 1.0f);
 }
 
 void OutputSection::mouseUp(const juce::MouseEvent& e)

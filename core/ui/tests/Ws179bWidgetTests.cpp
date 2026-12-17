@@ -389,7 +389,7 @@ TEST_CASE("ws179b F2: with the engine link lost the shortcut from a text field w
     CHECK(search.getText().isEmpty());
     CHECK_FALSE(rig.engine->state().panic.on);
     CHECK(rig.shell->noticeVisible());
-    CHECK(rig.shell->noticeText().contains("Sin enlace"));
+    CHECK(rig.shell->noticeText().contains("Sin conexi\xC3\xB3n"));
 }
 
 TEST_CASE("ws179b F5: the PANIC help tells the truth about when the shortcut does not arrive", "[ws179b][F5][help]")

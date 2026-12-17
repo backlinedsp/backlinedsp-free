@@ -2,6 +2,7 @@
 // del escaneo (`state.scanner`). Lógica pura, sin DOM: la vista sólo pinta lo que esto devuelve.
 
 import { formatMsValue } from './format';
+import { t } from './i18n';
 import type { CatalogEntry, RawScanner } from './types';
 
 function str(value: unknown): string {
@@ -119,13 +120,13 @@ export function latencyLabel(entry: Pick<CatalogEntry, 'latencySamples48k'>): st
 /** Texto largo para el lector de pantalla y la barra de acción: "Latencia 0,7 ms · varía con el buffer". */
 export function latencyDescription(entry: Pick<CatalogEntry, 'latencySamples48k' | 'latencyVariesWithBuffer'>): string {
   const ms = latencyMs(entry);
-  if (ms === null) return 'Latencia sin medir';
-  return `Latencia ${formatMs(ms)}${entry.latencyVariesWithBuffer ? ' · varía con el buffer' : ''}`;
+  if (ms === null) return t('remote.library.latency.unmeasured');
+  return entry.latencyVariesWithBuffer ? t('remote.library.latency.varies', { ms: formatMs(ms) }) : t('remote.library.latency', { ms: formatMs(ms) });
 }
 
 /** "Mono → Estéreo", "2 → 2". */
 export function ioText(entry: CatalogEntry): string {
-  const side = (n: number) => (n === 1 ? 'mono' : n === 2 ? 'estéreo' : `${n} can.`);
+  const side = (n: number) => (n === 1 ? t('remote.library.io.mono') : n === 2 ? t('remote.library.io.stereo') : t('remote.library.io.channels', { n }));
   return `${side(entry.numInputs)} → ${side(entry.numOutputs)}`;
 }
 
@@ -154,8 +155,9 @@ export function projectScan(scanner: RawScanner | undefined): ScanView {
   if (last && typeof last === 'object') {
     const found = int(last.found);
     const failures = Array.isArray(last.failures) ? last.failures.length : 0;
-    summary = last.cancelled === true ? `Escaneo cancelado: ${found} plugins` : `Escaneo terminado: ${found} plugins`;
-    if (failures > 0) summary += `, ${failures} con fallos`;
+    const args = { count: found, failures };
+    if (last.cancelled === true) summary = failures > 0 ? t('remote.library.scan.cancelledFailed', args) : t('remote.library.scan.cancelled', args);
+    else summary = failures > 0 ? t('remote.library.scan.doneFailed', args) : t('remote.library.scan.done', args);
   }
   return {
     running: scanner?.running === true,
@@ -171,7 +173,16 @@ export function projectScan(scanner: RawScanner | undefined): ScanView {
 export function slotChoices(chainLength: number): { slot: number; label: string }[] {
   const choices: { slot: number; label: string }[] = [];
   for (let slot = 0; slot <= chainLength; slot++) {
-    choices.push({ slot, label: slot === chainLength ? (chainLength === 0 ? 'Primero' : 'Al final') : slot === 0 ? 'Al principio' : `Antes del ${slot + 1}.º` });
+    choices.push({
+      slot,
+      label: slot === chainLength ? (chainLength === 0 ? t('remote.library.slot.first') : t('remote.library.slot.end')) : slot === 0 ? t('remote.library.slot.start') : t('remote.library.slot.before', { n: slot + 1 })
+    });
   }
   return choices;
+}
+
+/** La misma posición escrita en medio de una frase («Va a Voz · al final»): su propia clave, sin pasar a minúsculas lo ya traducido. */
+export function slotInlineLabel(chainLength: number, slot: number): string {
+  if (slot === chainLength) return chainLength === 0 ? t('remote.library.slot.inline.first') : t('remote.library.slot.inline.end');
+  return slot === 0 ? t('remote.library.slot.inline.start') : t('remote.library.slot.inline.before', { n: slot + 1 });
 }

@@ -6,6 +6,7 @@
 // routing. Sin ventanas reales, sin dispositivos de audio y sin entrada simulada. Nombres de caso solo ASCII.
 // Lo que se cuenta sale por «[08]» para la evidencia.
 
+#include "OutcomeSupport.h"
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/PluginScreen.h"
@@ -157,7 +158,7 @@ TEST_CASE_METHOD(JuceFixture,
     rig.pump();
     CHECK(screen->plugin() == second);
     CHECK(col.cards()[1].current);
-    CHECK(static_cast<int>(rig.outcomes.size()) == base);
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(base), 0);
     std::cout << "[08] real: tarjeta 2 -> pantalla en pl" << screen->plugin().value << ", ordenes nuevas "
               << static_cast<int>(rig.outcomes.size()) - base << "\n";
 
@@ -191,7 +192,7 @@ TEST_CASE_METHOD(JuceFixture,
     screen->toggleChannelFold();
     CHECK_FALSE(screen->channelColumn().collapsed());
     rig.pump();
-    CHECK(static_cast<int>(rig.outcomes.size()) == total);
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(total), 0);
     std::cout << "[08] real: plegar y desplegar a mano -> ordenes nuevas "
               << static_cast<int>(rig.outcomes.size()) - total << "\n";
 
@@ -207,7 +208,7 @@ TEST_CASE_METHOD(JuceFixture,
     col.addButton().onClick();
     rig.pump();
     CHECK_FALSE(rig.rack->pluginsVisible());
-    CHECK(static_cast<int>(rig.outcomes.size()) == sendTotal);
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(sendTotal), 0);
     std::cout << "[08] real: con SHOW ON/BYP vivo (+1 plugin.bypass) y «+ Plugin» sin orden ni biblioteca\n";
 
     CHECK(rig.ordersOfPrefix("editor.") == 0);

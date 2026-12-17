@@ -9,9 +9,14 @@
     "node": ">=22"
   },
   "scripts": {
+    "i18n": "node scripts/i18n.mjs",
+    "predev": "node scripts/i18n.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/i18n.mjs",
     "build": "vite build && node scripts/report-size.mjs",
+    "precheck": "node scripts/i18n.mjs",
     "check": "tsc --noEmit -p tsconfig.json",
+    "pretest": "node scripts/i18n.mjs",
     "test": "vitest run",
     "test:e2e": "node scripts/run-e2e.mjs"
   },

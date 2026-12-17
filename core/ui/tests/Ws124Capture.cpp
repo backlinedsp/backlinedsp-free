@@ -5,6 +5,7 @@
 //
 // Uso: backlinedsp-ws124-capture <directorio-de-salida>
 
+#include "CaptureLanguage.h"
 #include "ChainTestSupport.h"
 #include "backlinedsp/ui/ChainView.h"
 
@@ -77,6 +78,8 @@ struct Rig
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-346: BACKLINEDSP_TEST_LANG=en saca la hoja «?» en
+                                                           // inglés
     if (argc < 2)
     {
         std::cerr << "uso: backlinedsp-ws124-capture <directorio>\n";
@@ -98,12 +101,8 @@ int main(int argc, char** argv)
             r.view.refresh();
             r.longPress(r.firstOf(ChainNodeKind::Sum));
             save(r.view, file("05-01-globo-suma-" + tag));
-            r.view.dismissHelpBubble();
-            r.longPress(r.firstOf(ChainNodeKind::Send));
-            save(r.view, file("05-02-globo-envio-" + tag));
-            r.view.dismissHelpBubble();
-            r.longPress(r.firstOf(ChainNodeKind::Trim));
-            save(r.view, file("05-03-globo-trim-" + tag));
+            // WS-346 (ronda 3): el envío y el fader ya no son nodos del lienzo (WS-163 b, están en la columna): la
+            // pulsación larga sobre ellos no enseñaba ningún globo y sus capturas «05-02» y «05-03» salían sin ayuda.
         }
         // Globo del cable key (sidechain)
         {
@@ -130,8 +129,7 @@ int main(int argc, char** argv)
             r.view.refresh();
             r.view.selectNode(r.firstOf(ChainNodeKind::Sum));
             save(r.view, file("05-05-franja-suma-" + tag));
-            r.view.selectNode(r.view.state().sends.front().id);
-            save(r.view, file("05-06-franja-envio-" + tag));
+            // (WS-346, ronda 3: se quitó «05-06-franja-envio»: el envío no es un nodo y seleccionarlo no abría franja.)
         }
         // Hoja «?»
         {

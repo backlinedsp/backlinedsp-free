@@ -71,12 +71,20 @@ public:
 
     /// Error de apertura o de aplicación más reciente; vacío si no hay. @thread main
     [[nodiscard]] std::string lastError() const;
-    void setActionError(std::string error);
+    /// WS-334 (3a): la causa con forma de `lastError()` (JSON de `{"code", "args"}`); vacía = sin forma. @thread main
+    [[nodiscard]] std::string lastErrorCause() const;
+    /// `cause` = la causa con forma del error (vacía: texto sin forma, p. ej. el de otra orden).
+    void setActionError(std::string error, std::string cause = {});
 
     /// Error de apertura del OSC (puerto ocupado...); vacío si abrió bien o está desactivado. @thread main
     [[nodiscard]] const std::string& oscError() const noexcept
     {
         return oscError_;
+    }
+    /// El mismo fallo con forma (WS-334, 2a3): puertos y host sin texto. `Kind::None` si abrió bien. @thread main
+    [[nodiscard]] const OscOpenFailure& oscFailure() const noexcept
+    {
+        return oscFailure_;
     }
 
     [[nodiscard]] std::uint64_t dropped() const noexcept;
@@ -104,7 +112,11 @@ private:
     std::optional<OscSettings> openedOsc_;
     std::string midiError_;
     std::string oscError_;
+    OscOpenFailure oscFailure_;
     std::string actionError_;
+    std::string midiCause_;   ///< WS-334 (3a): causa con forma de `midiError_`
+    std::string oscCause_;    ///< WS-334 (3a): causa con forma de `oscError_`
+    std::string actionCause_; ///< WS-334 (3a): causa con forma de `actionError_`
     // --- WS-179 (c) ---
     bool urgentPanicEnabled_ = false;
     std::vector<UrgentPanicTrigger> publishedTriggers_;

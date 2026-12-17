@@ -4,6 +4,7 @@
 // 0,5 % del rango en un parámetro continuo y media distancia entre valores contiguos en uno discreto (`steps` = número de valores). Pura, sin DOM.
 
 import type { StateDoc } from './types';
+import { t } from './i18n';
 
 export const DIFF_GAIN_TOLERANCE_DB = 0.05;
 export const DIFF_PARAM_TOLERANCE_FRACTION = 0.005;
@@ -78,5 +79,5 @@ export function diffSnapshotCount(doc: StateDoc | null, snapshotId: string | nul
 /** «12 cambios» o «1 cambio»; vacío si no cambia nada. */
 export function changesText(total: number): string {
   if (total <= 0) return '';
-  return total === 1 ? '1 cambio' : `${total} cambios`;
+  return t('remote.diff.changes', { count: total });
 }

@@ -3,6 +3,7 @@
 #include "backlinedsp/ui/HelpTexts.h"
 #include "backlinedsp/ui/PanicMenu.h"
 #include "backlinedsp/ui/PluginFamily.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/EditPanelLogic.h"
 #include "backlinedsp/ui/rack/LibraryDrawerLogic.h"
 #include "backlinedsp/ui/rack/RackLogic.h"
@@ -14,11 +15,6 @@ namespace backlinedsp::ui
 {
 namespace
 {
-juce::String u(const char* s)
-{
-    return juce::String::fromUTF8(s);
-}
-
 juce::String fromStd(const std::string& s)
 {
     return juce::String::fromUTF8(s.c_str());
@@ -261,7 +257,7 @@ void ParamControl::beginTextEdit()
         editor_->setSelectAllWhenFocused(true);
         editor_->setInputRestrictions(8, "0123456789,.-+ %");
         editor_->setJustification(juce::Justification::centred);
-        editor_->setTitle(u("Valor de ") + fromStd(row_.displayName) + " (%)");
+        editor_->setTitle(tr("app.plugin.param.valueOf", {{"name", row_.displayName}}));
         editor_->onReturnKey = [this]
         {
             const auto text = editor_->getText();
@@ -770,7 +766,8 @@ void ParamList::setState(const PluginScreenState& state, bool force)
         s.first = g.first;
         s.count = g.count;
         s.kind = g.key ? Section::Kind::Key : (plain ? Section::Kind::Plain : Section::Kind::Group);
-        s.label = g.key ? u("Clave") : (g.name.empty() ? u("General") : fromStd(g.name));
+        s.label = g.key ? tr("app.plugin.section.key")
+                        : (g.name.empty() ? tr("app.plugin.section.general") : fromStd(g.name));
         if (s.kind == Section::Kind::Group)
             s.defaultOpen = !hasKey && groupIndex == 0;
         if (s.kind == Section::Kind::Group)
@@ -1127,8 +1124,8 @@ void ParamList::layoutRows()
             const int total = sections_[si].count;
             const int shown = filtering ? sectionMatches(sections_[si]) : total;
             h->setInfo(filtering && shown != total
-                           ? juce::String(shown) + u(" de ") + juce::String(total)
-                           : juce::String(total) + (total == 1 ? u(" parámetro") : u(" parámetros")));
+                           ? tr("app.plugin.list.info.filtered", {{"shown", shown}, {"total", total}})
+                           : tr("app.plugin.list.info.count", {{"count", total}}));
         }
     }
 }
@@ -1167,7 +1164,7 @@ void ParamList::paint(juce::Graphics& g)
     {
         g.setColour(colour(t.fg2));
         g.setFont(font(TypeRole::Body));
-        g.drawFittedText(u("Ningún parámetro coincide con la búsqueda."),
+        g.drawFittedText(tr("app.plugin.list.noMatch"),
                          getLocalBounds().withTrimmedTop(metrics().gap).withHeight(3 * metrics().ctl),
                          juce::Justification::centred, 2);
     }
@@ -1293,7 +1290,7 @@ private:
 PluginScreen::PluginScreen(IRackSource& source)
     : source_(source), windowSync_(EditorWindowSync::createNative()), chainColumn_(source)
 {
-    setTitle("Plugin");
+    setTitle(tr("app.plugin.screen.title"));
     setWantsKeyboardFocus(true);
     for (auto* c : std::initializer_list<juce::Component*>{
              &back_,          &previous_,    &next_,       &bypass_,    &editor_,       &params_,
@@ -1329,39 +1326,39 @@ PluginScreen::PluginScreen(IRackSource& source)
     addFirst_.setVisible(false);
     dockBack_.setVisible(false);
     resetKeys_.setVisible(false);
-    resetKeys_.setTitle(u("Restablecer claves: vuelve a los parámetros clave por defecto de este plugin"));
+    resetKeys_.setTitle(tr("app.plugin.resetKeys.title"));
     resetKeys_.onClick = [this] { resetKeyParams(); };
     viewport_.setViewedComponent(&list_, false);
     viewport_.setScrollBarsShown(true, false);
     viewport_.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::nonHover);
 
     back_.setIcon(Icon::Back);
-    back_.setText(u("Volver"));
+    back_.setText(tr("app.plugin.bar.back"));
     previous_.setIcon(Icon::ChevronLeft);
     next_.setIcon(Icon::ChevronRight);
     bypass_.setIcon(Icon::Bypass);
     bypass_.setTone(ButtonTone::Bypass);
     editor_.setIcon(Icon::Editor);
-    editor_.setText("Editor");
+    editor_.setText(tr("app.plugin.bar.editor"));
     params_.setIcon(Icon::GenericUi);
-    params_.setText(u("Parámetros"));
+    params_.setText(tr("app.plugin.bar.params"));
     float_.setIcon(Icon::OpenExternal);
-    float_.setText("Flotante");
+    float_.setText(tr("app.plugin.bar.float"));
     closeAll_.setIcon(Icon::Close);
-    closeAll_.setText("Cerrar todas");
-    closeAll_.setAccessibleName(u("Cerrar todas las ventanas flotantes de plugins"));
+    closeAll_.setText(tr("app.plugin.bar.closeAll"));
+    closeAll_.setAccessibleName(tr("app.plugin.bar.closeAll.a11y"));
     closeAll_.setVisible(false);
     more_.setIcon(Icon::More);
-    more_.setAccessibleName(u("Más acciones: lo que no cabe en la fila"));
+    more_.setAccessibleName(tr("app.plugin.bar.more.a11y"));
     more_.setVisible(false);
     more_.onClick = [this] { showMoreMenu(); };
-    back_.setAccessibleName("Volver al Rack");
-    previous_.setAccessibleName("Slot anterior");
-    next_.setAccessibleName("Slot siguiente");
-    bypass_.setAccessibleName("Bypass");
-    editor_.setAccessibleName(u("Reintentar abrir el editor del plugin"));
-    params_.setAccessibleName(u("Parámetros: hoja con la lista genérica de parámetros sobre el editor"));
-    float_.setAccessibleName(u("Flotante: el editor pasa a una ventana propia que se queda abierta"));
+    back_.setAccessibleName(tr("app.plugin.bar.back.a11y"));
+    previous_.setAccessibleName(tr("app.plugin.nav.previous"));
+    next_.setAccessibleName(tr("app.plugin.nav.next"));
+    bypass_.setAccessibleName(tr("app.plugin.bar.bypass"));
+    editor_.setAccessibleName(tr("app.plugin.bar.editor.a11y"));
+    params_.setAccessibleName(tr("app.plugin.bar.params.a11y"));
+    float_.setAccessibleName(tr("app.plugin.bar.float.a11y"));
 
     back_.onClick = [this] { close(); };
     previous_.onClick = [this] { goPrevious(); };
@@ -1396,29 +1393,28 @@ PluginScreen::PluginScreen(IRackSource& source)
     };
 
     // WS-079: herramientas de la UI genérica
-    listen_.setText(u("Escuchar sin plugin"));
+    listen_.setText(tr("app.plugin.listen.button"));
     listen_.setIcon(Icon::Headphones); // WS-141: icono propio (antes Icon::Live, el glifo del modo Directo)
     listen_.setLatching(true);         // WS-229 (c): un toque fija, otro apaga; mantener es momentáneo
-    listen_.setTitle(
-        u("Escuchar sin plugin: pulsa para encender o apagar; mantén para escuchar sólo mientras aprietas"));
+    listen_.setTitle(tr("app.plugin.listen.button.title"));
     listen_.onPress = [this] { beginListening(); };
     listen_.onRelease = [this] { endListening(); };
 
     abA_.setText("A");
     abB_.setText("B");
-    abA_.setTitle(u("Estado A del plugin"));
-    abB_.setTitle(u("Estado B del plugin"));
+    abA_.setTitle(tr("app.plugin.ab.a.title"));
+    abB_.setTitle(tr("app.plugin.ab.b.title"));
     abA_.onClick = [this] { switchAb(AbSlot::A); };
     abB_.onClick = [this] { switchAb(AbSlot::B); };
     copyAb_.setIcon(Icon::Copy);
-    copyAb_.setText(u("Copiar A→B"));
-    copyAb_.setAccessibleName(u("Copiar el estado A al B"));
+    copyAb_.setText(tr("app.plugin.ab.copy"));
+    copyAb_.setAccessibleName(tr("app.plugin.ab.copy.a11y"));
     copyAb_.onClick = [this] { copyAToB(); };
     openAll_.setIcon(Icon::ChevronDown);
-    openAll_.setText("Abrir todo");
+    openAll_.setText(tr("app.plugin.list.openAll"));
     openAll_.onClick = [this] { openAllGroups(!list_.allOpen()); };
     clearSearch_.setIcon(Icon::Close);
-    clearSearch_.setAccessibleName(u("Borrar la búsqueda"));
+    clearSearch_.setAccessibleName(tr("app.plugin.search.clear"));
     clearSearch_.onClick = [this] { setSearch({}); };
     clearSearch_.setVisible(false);
 
@@ -1427,8 +1423,8 @@ PluginScreen::PluginScreen(IRackSource& source)
     search_.setJustification(juce::Justification::centredLeft);
     search_.setBorder(juce::BorderSize<int>(0, 6, 0, 6));
     search_.setIndents(0, 0);
-    search_.setTitle(u("Buscar parámetro por nombre"));
-    search_.setTextToShowWhenEmpty(u("Buscar parámetro"), Theme().textSecondary());
+    search_.setTitle(tr("app.plugin.search.title"));
+    search_.setTextToShowWhenEmpty(tr("app.plugin.search.hint"), Theme().textSecondary());
     search_.onTextChange = [this]
     {
         searchNormalized_ = normalizeSearch(search_.getText().toStdString());
@@ -1448,9 +1444,9 @@ PluginScreen::PluginScreen(IRackSource& source)
     abChip_.setKind(ChipKind::Neutral);
     bypassChip_.setKind(ChipKind::Bypass);
     showChip_.setKind(ChipKind::Lock);
-    showChip_.setText("Modo SHOW");
+    showChip_.setText(tr("app.plugin.chip.show"));
     noEditorChip_.setKind(ChipKind::Neutral);
-    noEditorChip_.setText("Sin editor propio");
+    noEditorChip_.setText(tr("app.plugin.chip.noEditor"));
     for (auto* chip : {&abChip_, &bypassChip_, &showChip_, &noEditorChip_})
         chip->setVisible(false);
     for (auto* c : std::initializer_list<juce::Component*>{&abA_, &abB_, &copyAb_, &openAll_, &clearSearch_, &search_})
@@ -1580,7 +1576,7 @@ void PluginScreen::styleChanged()
     search_.setColour(juce::TextEditor::highlightedTextColourId, DesignComponent::colour(t.fg));
     search_.setFont(FontRegistry::instance().font(TypeRole::Body, density(), scale));
     search_.applyFontToAllText(FontRegistry::instance().font(TypeRole::Body, density(), scale));
-    search_.setTextToShowWhenEmpty(u("Buscar parámetro"), DesignComponent::colour(t.fg3));
+    search_.setTextToShowWhenEmpty(tr("app.plugin.search.hint"), DesignComponent::colour(t.fg3));
     resized();
     repaint();
 }
@@ -1792,9 +1788,8 @@ void PluginScreen::refresh()
     state_ = std::move(next);
     refreshChannelColumn();
     list_.setPinEnabled(keyPinsAvailable());
-    list_.setKeyInfo(juce::String(static_cast<int>(state_.keyParams.size())) + u(" de ") + juce::String(kMaxKeyParams) +
-                     u(keyParamsCustom() ? " · tuyos" : " · por defecto") +
-                     u(" · toca la estrella para quitar o fijar"));
+    list_.setKeyInfo(tr(keyParamsCustom() ? "app.plugin.keyInfo.custom" : "app.plugin.keyInfo.default",
+                        {{"count", static_cast<int>(state_.keyParams.size())}, {"max", kMaxKeyParams}}));
     list_.setState(state_);
     resetKeys_.setVisible(state_.valid && keyPinsAvailable() && keyParamsCustom() && viewport_.isVisible());
     updateTabs();
@@ -1932,22 +1927,22 @@ void PluginScreen::updateButtons()
     previous_.setAlpha(noPlugin || (valid && state_.prev) ? 1.0f : kDimmedAlpha);
     next_.setAlpha(noPlugin || (valid && state_.next) ? 1.0f : kDimmedAlpha);
     if (state_.prev)
-        previous_.setAccessibleName(u("Slot anterior: canal ") + juce::String(state_.prev->channelNumber) + ", slot " +
-                                    juce::String(state_.prev->slotIndex + 1));
+        previous_.setAccessibleName(tr("app.plugin.nav.previous.to", {{"channel", state_.prev->channelNumber},
+                                                                      {"slot", state_.prev->slotIndex + 1}}));
     else
-        previous_.setAccessibleName(u("Slot anterior (no hay: es el primero)"));
+        previous_.setAccessibleName(tr("app.plugin.nav.previous.none"));
     if (state_.next)
-        next_.setAccessibleName(u("Slot siguiente: canal ") + juce::String(state_.next->channelNumber) + ", slot " +
-                                juce::String(state_.next->slotIndex + 1));
+        next_.setAccessibleName(tr("app.plugin.nav.next.to",
+                                   {{"channel", state_.next->channelNumber}, {"slot", state_.next->slotIndex + 1}}));
     else
-        next_.setAccessibleName(u("Slot siguiente (no hay: es el último)"));
+        next_.setAccessibleName(tr("app.plugin.nav.next.none"));
     bypass_.setEnabled(!noPlugin);
     // WS-220 (b): mientras se mantiene «Escuchar sin plugin» el botón se ve como siempre, aunque el bypass guardado no
     // cambie
     const bool bypassShown = valid && (state_.bypass || listenOn());
     bypass_.setToggled(bypassShown);
     // WS-139: sin chip «En bypass» en la fila, el estado va en el nombre accesible y el tooltip del botón
-    bypass_.setAccessibleName(bypassShown ? u("Bypass: activo") : u("Bypass: inactivo"));
+    bypass_.setAccessibleName(tr(bypassShown ? "app.plugin.bypass.on" : "app.plugin.bypass.off"));
     const bool floating = floatingNow();
     floatShown_ = floating;
     // «Editor» sólo para reintentar tras un rechazo del motor; «Parámetros» y «Flotante» cuando hay editor que mostrar.
@@ -1960,13 +1955,12 @@ void PluginScreen::updateButtons()
     float_.setVisible(noPlugin || (valid && state_.hasEditor && !state_.missing));
     float_.setEnabled(!noPlugin);
     float_.setSelected(floating);
-    float_.setText(floating ? juce::String(u("Flotante ✓")) : juce::String("Flotante"));
+    float_.setText(tr(floating ? "app.plugin.bar.float.on" : "app.plugin.bar.float"));
     dockBack_.setVisible(valid && floating);
     const auto floatCount = floats_ != nullptr ? floats_->count() : std::size_t{0};
     wantCloseAll_ = valid && floatCount > 0;
     closeAll_.setVisible(wantCloseAll_ && barPlan_.level < PanelBarLevel::OverflowMenu);
-    closeAll_.setAccessibleName(u("Cerrar todas las ventanas flotantes de plugins (") +
-                                juce::String(static_cast<int>(floatCount)) + ")");
+    closeAll_.setAccessibleName(tr("app.plugin.bar.closeAll.a11y.count", {{"count", static_cast<int>(floatCount)}}));
     viewport_.setVisible(valid && !floating && !editorBodyActive() && !state_.params.empty()); // WS-092/113
     resetKeys_.setVisible(valid && keyPinsAvailable() && keyParamsCustom() && viewport_.isVisible());
     listen_.setVisible(valid && !state_.missing);
@@ -1984,7 +1978,8 @@ void PluginScreen::updateIdentityChips()
     const bool listening = listenOn();
     bypassChip_.setVisible(valid && (state_.bypass || listening));
     // con el bypass guardado y la escucha de otro cliente, el chip sigue diciendo «En bypass»
-    bypassChip_.setText(listening && (!state_.bypass || hold_.engaged()) ? u("Escuchando sin plugin") : u("En bypass"));
+    bypassChip_.setText(listening && (!state_.bypass || hold_.engaged()) ? tr("app.plugin.chip.listening")
+                                                                         : tr("app.plugin.chip.bypass"));
     showChip_.setVisible(valid && state_.showMode);
     noEditorChip_.setVisible(valid && !state_.emptyChannel && !state_.hasEditor && !state_.missing);
 }
@@ -2004,24 +1999,21 @@ void PluginScreen::updateTools()
     abA_.setVisible(abShown && barPlan_.level < PanelBarLevel::AbInMenu); // WS-139: en el menú «…» no se ve el botón
     abB_.setVisible(abShown && barPlan_.level < PanelBarLevel::AbInMenu);
     openAll_.setVisible(show && list_.hasGroups() && searchNormalized_.empty());
-    openAll_.setText(list_.allOpen() ? "Cerrar todo" : "Abrir todo");
+    openAll_.setText(tr(list_.allOpen() ? "app.plugin.list.closeAll" : "app.plugin.list.openAll"));
     openAll_.setIcon(list_.allOpen() ? Icon::ChevronUp : Icon::ChevronDown);
     clearSearch_.setVisible(show && search_.getText().isNotEmpty());
     const auto& ab = abState();
     abA_.setToggled(!noPlugin && ab.active() == AbSlot::A); // sin plugin, «A» no se ve seleccionado
     abB_.setToggled(!noPlugin && ab.active() == AbSlot::B);
-    abA_.setTitle(ab.active() == AbSlot::A ? u("Estado A (suena ahora)") : u("Pasar al estado A"));
-    abB_.setTitle(ab.active() == AbSlot::B
-                      ? u("Estado B (suena ahora)")
-                      : (ab.hasB() ? u("Pasar al estado B") : u("Crear el estado B a partir del actual")));
+    abA_.setTitle(tr(ab.active() == AbSlot::A ? "app.plugin.ab.a.now" : "app.plugin.ab.a.switch"));
+    abB_.setTitle(tr(ab.active() == AbSlot::B ? "app.plugin.ab.b.now"
+                                              : (ab.hasB() ? "app.plugin.ab.b.switch" : "app.plugin.ab.b.create")));
     const int differences = ab.differences(detailParams_);
     abChip_.setVisible(show && ab.hasB());
     updateTabs();
     abChip_.setText(fromStd(abDifferenceText(differences)));
     listen_.setActive(listenOn());
-    listen_.setTitle(listenOn() ? u("Escuchando sin plugin: pulsa para apagar")
-                                : u("Escuchar sin plugin: pulsa para encender o apagar; mantén para escuchar sólo "
-                                    "mientras aprietas"));
+    listen_.setTitle(tr(listenOn() ? "app.plugin.listen.button.title.on" : "app.plugin.listen.button.title"));
     updateIdentityChips();
     const juce::String signature =
         juce::String(show ? 1 : 0) + "|" + juce::String(openAll_.isVisible() ? 1 : 0) + "|" + openAll_.text() + "|" +
@@ -2080,10 +2072,14 @@ bool PluginScreen::toggleKeyParam(ParamId param)
                 return fromStd(row.displayName);
         return juce::String(static_cast<int>(id.value));
     };
-    juce::String text = result.pinned ? u("«") + nameOf(param) + u("» es ahora un parámetro clave")
-                                      : u("«") + nameOf(param) + u("» ya no es un parámetro clave");
+    // Una frase completa por forma (con o sin la que salió de la lista): el traductor ordena las palabras.
+    const auto paramName = nameOf(param).toStdString();
+    juce::String text;
     if (result.evicted)
-        text += u(". Máximo ") + juce::String(kMaxKeyParams) + u(": salió «") + nameOf(*result.evicted) + u("»");
+        text = tr(result.pinned ? "app.plugin.key.pinnedEvicted" : "app.plugin.key.unpinnedEvicted",
+                  {{"name", paramName}, {"max", kMaxKeyParams}, {"evicted", nameOf(*result.evicted).toStdString()}});
+    else
+        text = tr(result.pinned ? "app.plugin.key.pinned" : "app.plugin.key.unpinned", {{"name", paramName}});
     refresh();
     resized();
     repaint();
@@ -2098,7 +2094,7 @@ bool PluginScreen::resetKeyParams()
     refresh();
     resized();
     repaint();
-    say(u("Parámetros clave restablecidos"), NoticeClass::Confirmation);
+    say(tr("app.plugin.key.reset"), NoticeClass::Confirmation);
     return true;
 }
 
@@ -2167,7 +2163,7 @@ bool PluginScreen::copyAToB()
     const auto changes = abState().copyAToB(detailParams_);
     sendBlock(changes);
     refresh();
-    say(u("B es ahora una copia de A"), NoticeClass::Confirmation);
+    say(tr("app.plugin.ab.copied"), NoticeClass::Confirmation);
     return true;
 }
 
@@ -2194,7 +2190,7 @@ void PluginScreen::beginListening()
         return;
     if (hold_.press(state_.bypass) != HoldBypass::Action::Engage)
     {
-        say(u("Ya está en bypass: no hay nada que comparar"), NoticeClass::CommandError);
+        say(tr("app.plugin.ab.alreadyBypass"), NoticeClass::CommandError);
         return;
     }
     // WS-220 (b): con un motor que publica `listenBypass`, la escucha es una orden momentánea que no edita la sesión
@@ -2342,7 +2338,7 @@ bool PluginScreen::goPrevious()
         return false; // WS-226: sin plugin no hay slot al que ir (el botón está inactivo)
     if (!navigate(state_.prev))
     {
-        say(u("Es el primer slot"), NoticeClass::CommandError);
+        say(tr("app.plugin.nav.first"), NoticeClass::CommandError);
         return false;
     }
     return true;
@@ -2354,7 +2350,7 @@ bool PluginScreen::goNext()
         return false;
     if (!navigate(state_.next))
     {
-        say(u("Es el último slot"), NoticeClass::CommandError);
+        say(tr("app.plugin.nav.last"), NoticeClass::CommandError);
         return false;
     }
     return true;
@@ -2553,17 +2549,19 @@ void PluginScreen::updateTabs()
     model.tabs = buildPanelTabs(rack, plugin_, floating);
     model.channels = buildChannelChoices(rack, state_.channel);
     // WS-239: el ajuste del editor al hueco ya no se rotula en ningún sitio; la pestaña lleva sólo nombre y formato
-    model.activeTitle = state_.emptyChannel ? std::string("Sin plugins")
+    model.activeTitle = state_.emptyChannel ? i18n::tr("app.plugin.tab.noPlugins")
                                             : activeTabTitle(state_.label, state_.format, 1.0, false); // WS-226
     model.canAdd = !state_.showMode;
     tabs_.setModel(std::move(model));
     // WS-139: el título «Canal 2 · Voz 2 · Slot 1/2» ya no ocupa sitio en la fila; queda como nombre accesible/tooltip
-    juce::String title = u("Canal ") + juce::String(state_.channelNumber);
-    if (!state_.channelName.empty())
-        title += u(" · ") + fromStd(state_.channelName);
-    title += state_.emptyChannel
-                 ? u(" · Sin plugins")
-                 : u(" · Slot ") + juce::String(state_.slotIndex + 1) + "/" + juce::String(state_.slotCount);
+    // Cada forma es una plantilla completa: «Canal 2», «Canal 2 · Voz 2», «… · Sin plugins», «… · Slot 1/2»
+    juce::String title = state_.channelName.empty() ? tr("app.plugin.channel", {{"n", state_.channelNumber}})
+                                                    : tr("app.plugin.title.channelNamed",
+                                                         {{"n", state_.channelNumber}, {"name", state_.channelName}});
+    title = state_.emptyChannel
+                ? tr("app.plugin.title.noPlugins", {{"title", title.toStdString()}})
+                : tr("app.plugin.title.slot",
+                     {{"title", title.toStdString()}, {"slot", state_.slotIndex + 1}, {"count", state_.slotCount}});
     tabs_.setTitle(title);
     tabs_.setHelpText(title);
     updateChainColumn();
@@ -2965,7 +2963,7 @@ void PluginScreen::guardHiddenEditor()
     if (guardFired_ || (hideInFlight_ && juce::Time::getMillisecondCounter() - hideInFlightMs_ < 1500))
         return;
     guardFired_ = true;
-    juce::Logger::writeToLog("WS-234: editor incrustado visible con la pantalla de plugin oculta (plugin " +
+    juce::Logger::writeToLog("Editor incrustado visible con la pantalla de plugin oculta (plugin " +
                              juce::String(static_cast<juce::int64>(plugin_.value)) + "): editor.hide");
     source_.hideEditor(plugin_);
 }
@@ -3432,16 +3430,16 @@ void PluginScreen::showMoreMenu()
         switch (item)
         {
         case PanelBarItem::CloseAll:
-            menu.addItem(kCloseAll, u("Cerrar todas las ventanas flotantes"));
+            menu.addItem(kCloseAll, tr("app.plugin.menu.closeAll"));
             break;
         case PanelBarItem::Retry:
-            menu.addItem(kRetry, u("Reintentar abrir el editor"));
+            menu.addItem(kRetry, tr("app.plugin.menu.retry"));
             break;
         case PanelBarItem::AbA:
-            menu.addItem(kA, u("Estado A"), true, abA_.isToggled());
+            menu.addItem(kA, tr("app.plugin.ab.menu.a"), true, abA_.isToggled());
             break;
         case PanelBarItem::AbB:
-            menu.addItem(kB, u("Estado B"), true, abB_.isToggled());
+            menu.addItem(kB, tr("app.plugin.ab.menu.b"), true, abB_.isToggled());
             break;
         }
     }
@@ -3634,7 +3632,7 @@ void PluginScreen::doLayout()
     const int side = std::clamp(lm.ctl / 2, 16, 24);
     const auto labelled = [&](const juce::String& text)
     { return std::max(lm.ctl, 2 * pad + side + lm.gap + juce::GlyphArrangement::getStringWidthInt(strong, text)); };
-    const juce::String floatLabel = floatingNow() ? juce::String(u("Flotante ✓")) : juce::String("Flotante");
+    const juce::String floatLabel = tr(floatingNow() ? "app.plugin.bar.float.on" : "app.plugin.bar.float");
 
     auto bar = header_.reduced(m.margin, lm.barPad);
     PanelBarMeasure pm;
@@ -3647,8 +3645,8 @@ void PluginScreen::doLayout()
     pm.nPlugins = tabs_.pluginTabsVisible() ? static_cast<int>(tabs_.model().tabs.size()) : 0;
     pm.tabsIdealWidth = tabs_.pluginTabsVisible() ? tabs_.tabsIdealWidth() : 0;
     pm.titleW = tabs_.pluginTabsVisible() ? 0 : tabs_.tabsIdealWidth();
-    pm.backLabelled = labelled(u("Volver"));
-    pm.paramsLabelled = labelled(u("Parámetros"));
+    pm.backLabelled = labelled(tr("app.plugin.bar.back"));
+    pm.paramsLabelled = labelled(tr("app.plugin.bar.params"));
     pm.floatLabelled = labelled(floatLabel);
     pm.listenLabelled = listen_.idealWidth();
     pm.hasParams = params_.isVisible();
@@ -3660,8 +3658,8 @@ void PluginScreen::doLayout()
     barPlan_ = planPanelBar(pm);
     const auto& plan = barPlan_;
     barLabels_ = plan.level < PanelBarLevel::IconsOnly;
-    back_.setText(barLabels_ ? u("Volver") : juce::String());
-    params_.setText(barLabels_ ? u("Parámetros") : juce::String());
+    back_.setText(barLabels_ ? tr("app.plugin.bar.back") : juce::String());
+    params_.setText(barLabels_ ? tr("app.plugin.bar.params") : juce::String());
     float_.setText(barLabels_ ? floatLabel : juce::String());
     editor_.setText({});
     closeAll_.setText({}); // sólo icono; el recuento va en el nombre accesible
@@ -3780,14 +3778,14 @@ juce::String PluginScreen::noEditorNoteText() const
 {
     if (!state_.valid || state_.emptyChannel || state_.hasEditor || state_.missing)
         return {};
-    return u("Sin editor propio · interfaz genérica");
+    return tr("app.plugin.noEditorNote");
 }
 
 juce::String PluginScreen::bannerText() const
 {
     if (!state_.valid || !state_.hasEditor || state_.editor == EditorStatus::Visible || state_.editorError.empty())
         return {};
-    return fromStd(editorUnavailableText(true, state_.editorError));
+    return fromStd(editorUnavailableText(true, state_.editorError, state_.editorErrorCode));
 }
 
 void PluginScreen::paint(juce::Graphics& g)
@@ -3838,22 +3836,22 @@ void PluginScreen::paint(juce::Graphics& g)
     juce::String message, detail;
     if (!state_.valid)
     {
-        message = u("Este plugin ya no existe");
-        detail = u("Vuelve al Rack.");
+        message = tr("app.plugin.body.gone.message");
+        detail = tr("app.plugin.body.gone.detail");
     }
     else if (state_.emptyChannel)
     {
         // WS-226: canal sin plugins
-        const auto name =
-            state_.channelName.empty() ? u("Canal ") + juce::String(state_.channelNumber) : fromStd(state_.channelName);
-        message = u("«") + name + u("» todavía no tiene plugins");
-        detail = u("Elige uno de la biblioteca y se abrirá aquí.");
+        const auto name = state_.channelName.empty() ? tr("app.plugin.channel", {{"n", state_.channelNumber}})
+                                                     : fromStd(state_.channelName);
+        message = tr("app.plugin.body.empty.message", {{"name", name.toStdString()}});
+        detail = tr("app.plugin.body.empty.detail");
     }
     else if (floatingNow())
     {
         // WS-113: el editor está en su ventana flotante; el hueco lo explica y ofrece traerlo de vuelta
-        message = u("Este editor está en una ventana flotante");
-        detail = u("Sigue abierta aunque vuelvas al Rack. «Flotante» o «Traer al hueco» la devuelven aquí.");
+        message = tr("app.plugin.body.floating.message");
+        detail = tr("app.plugin.body.floating.detail");
     }
     else if (editorBodyActive())
     {
@@ -3863,13 +3861,13 @@ void PluginScreen::paint(juce::Graphics& g)
     }
     else if (state_.missing)
     {
-        message = u("Plugin no encontrado");
-        detail = u("«") + fromStd(state_.label) + u("» no está instalado: sus parámetros no están disponibles.");
+        message = tr("app.plugin.body.missing.message");
+        detail = tr("app.plugin.body.missing.detail", {{"name", state_.label}});
     }
     else if (state_.params.empty())
     {
-        message = u("Este plugin no expone parámetros");
-        detail = state_.hasEditor ? u("Usa «Editor» para abrir su ventana.") : juce::String();
+        message = tr("app.plugin.body.noParams.message");
+        detail = state_.hasEditor ? tr("app.plugin.body.noParams.detail") : juce::String();
     }
     if (message.isNotEmpty())
     {

@@ -4,6 +4,7 @@
 #include "backlinedsp/ui/TextEntryPanel.h"
 #include "backlinedsp/ui/TextField.h"
 #include "backlinedsp/ui/ThumbnailCache.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/WsButton.h"
 #include "backlinedsp/ui/WsComponent.h"
 #include "backlinedsp/ui/rack/ChainLogic.h"
@@ -458,6 +459,13 @@ private:
     void paintMissingRows(juce::Graphics& g) const;
     void collectionsChanged();
     void paintScanBar(juce::Graphics& g) const;
+    /// Título y pista del aviso de lista vacía (dos frases completas, cada una con su clave); vacío si hay filas.
+    struct EmptyText
+    {
+        juce::String title;
+        juce::String hint;
+    };
+    EmptyText emptyText() const;
     void paintEmpty(juce::Graphics& g) const;
     void listClicked(juce::Point<int> position);
     int chainLength(ChannelId channel) const;
@@ -519,25 +527,25 @@ private:
     FilterContent filterContent_{*this};
     std::vector<Chip> chips_;    ///< panel de filtros desplegado
     std::vector<Chip> rowChips_; ///< fila compacta (subconjunto de los chips, con los mismos efectos)
-    WsButton filtersButton_{"Filtros"};
+    WsButton filtersButton_{tr("app.library.filters.label")};
     std::vector<Caption> captions_;
-    WsButton clearFilters_{"Quitar filtros"};
-    WsButton tabPlugins_{"Plugins"};
-    WsButton tabFailed_{"Fallaron"};
-    WsButton tabTemplates_{"Plantillas"};                                                ///< WS-083
-    WsButton collectionButton_{juce::String::fromUTF8("Colecci\xc3\xb3n \xe2\x96\xbe")}; ///< WS-083
-    WsButton previewCollection_{juce::String::fromUTF8("Colecci\xc3\xb3n\xe2\x80\xa6")}; ///< WS-083
+    WsButton clearFilters_{tr("app.library.clearFilters")};
+    WsButton tabPlugins_{tr("app.library.tab.plugins", {{"total", 0}})};
+    WsButton tabFailed_{tr("app.library.tab.failed", {{"n", 0}})};
+    WsButton tabTemplates_{tr("app.library.tab.templates", {{"n", 0}})}; ///< WS-083
+    WsButton collectionButton_{tr("app.library.collection.menuButton")}; ///< WS-083
+    WsButton previewCollection_{tr("app.library.preview.collection")};   ///< WS-083
     ListViewport listViewport_;
     ListContent content_;
     std::map<int, std::unique_ptr<LibraryCard>> cards_; ///< sólo las filas visibles (más una de margen)
     std::vector<std::unique_ptr<WsButton>> targetButtons_;
-    WsButton choose_{"Elegir"};
-    WsButton chooseStay_{juce::String::fromUTF8("Añadir y seguir")}; ///< WS-113
-    WsButton cancelInsert_{"Cancelar"};                              ///< WS-048 (b): sólo visible mientras se confirma
-    WsButton scan_{"Escanear"};
-    WsButton scanAll_{"Escanear todo"};
-    WsButton cancel_{"Cancelar"};
-    WsButton folders_{juce::String::fromUTF8("Carpetas…")}; ///< WS-087
+    WsButton choose_{tr("app.library.choose.choose")};
+    WsButton chooseStay_{tr("app.library.button.chooseStay")};     ///< WS-113
+    WsButton cancelInsert_{tr("app.library.button.cancelInsert")}; ///< WS-048 (b): sólo visible mientras se confirma
+    WsButton scan_{tr("app.library.button.scan")};
+    WsButton scanAll_{tr("app.library.button.scanAll")};
+    WsButton cancel_{tr("app.library.button.cancelScan")};
+    WsButton folders_{tr("app.library.button.folders")}; ///< WS-087
 
     // Geometría calculada en resized() y layoutList()
     juce::Rectangle<int> headerTitleArea_, filterRowArea_, scanArea_, progressArea_, scanTextArea_, previewArea_;

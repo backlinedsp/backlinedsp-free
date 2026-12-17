@@ -7,6 +7,7 @@
 #include "plugins/ParamStateTable.h"
 #include "plugins/clap/ClapEditorSurface.h"
 #include "plugins/clap/ClapLibrary.h"
+#include "protocol/EngineTexts.h"
 
 #include <clap/clap.h>
 
@@ -1831,7 +1832,7 @@ std::unique_ptr<ClapPluginInstance> createClapInstance(std::shared_ptr<ClapLibra
 {
     if (library == nullptr || library->pluginFactory() == nullptr || library->pluginFactory()->create_plugin == nullptr)
     {
-        error = "el binario no ofrece clap.plugin-factory";
+        error = engine_texts::loaderClapNoFactory();
         return nullptr;
     }
     std::unique_ptr<ClapPluginInstance> instance(new ClapPluginInstance());
@@ -1842,12 +1843,12 @@ std::unique_ptr<ClapPluginInstance> createClapInstance(std::shared_ptr<ClapLibra
     d.plugin = factory->create_plugin(factory, &d.host, d.description.ref.uid.c_str());
     if (d.plugin == nullptr)
     {
-        error = "create_plugin no conoce el id '" + d.description.ref.uid + "'";
+        error = engine_texts::loaderClapUnknownId(d.description.ref.uid);
         return nullptr;
     }
     if (d.plugin->init == nullptr || !d.plugin->init(d.plugin))
     {
-        error = "init de '" + d.description.ref.uid + "' devolvió false";
+        error = engine_texts::loaderClapPluginInit(d.description.ref.uid);
         return nullptr; // ~Impl llama a destroy
     }
     d.queryExtensions();

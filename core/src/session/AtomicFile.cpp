@@ -1,5 +1,7 @@
 #include "session/AtomicFile.h"
 
+#include "protocol/EngineTexts.h"
+
 #include <ctime>
 #include <fstream>
 #include <system_error>
@@ -17,6 +19,17 @@ namespace fs = std::filesystem;
 
 namespace backlinedsp::session_detail
 {
+namespace
+{
+/// Un fallo con su motivo: el texto en español sale de la misma fila que el catálogo (`engine.cause.io.*`), así que el
+/// `error` de siempre y la causa con forma no pueden separarse. `detail` = el texto del sistema, si lo hay.
+AtomicWriteResult failure(std::string_view code, std::string_view detail = {})
+{
+    const auto cause = engine_texts::causeIo(code, detail, "");
+    return {false, engine_texts::causeMessage(cause), std::string(code), std::string(detail)};
+}
+} // namespace
+
 fs::path tempPathFor(const fs::path& file)
 {
     auto tmp = file;
@@ -88,21 +101,21 @@ AtomicWriteResult writeFileAtomic(const fs::path& file, std::string_view content
     {
         fs::create_directories(file.parent_path(), ec);
         if (ec)
-            return {false, "no se pudo crear la carpeta: " + ec.message()};
+            return failure("io.createFolder", ec.message());
     }
 
     const auto tmp = tempPathFor(file);
     {
         std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
         if (!out)
-            return {false, "no se pudo abrir el temporal para escribir"};
+            return failure("io.openTemp");
         out.write(content.data(), static_cast<std::streamsize>(content.size()));
         out.flush();
         if (!out)
         {
             out.close();
             fs::remove(tmp, ec);
-            return {false, "error al escribir el temporal (¿disco lleno?)"};
+            return failure("io.writeTemp");
         }
     }
 
@@ -110,11 +123,11 @@ AtomicWriteResult writeFileAtomic(const fs::path& file, std::string_view content
     if (!flushFileToDisk(tmp))
     {
         fs::remove(tmp, ec);
-        return {false, "no se pudo volcar el temporal a disco (FlushFileBuffers/fsync)"};
+        return failure("io.flushTemp");
     }
 
     if (faults && faults->beforeRename && !faults->beforeRename(tmp))
-        return {false, "escritura interrumpida antes de renombrar"};
+        return failure("io.interrupted");
 
     if (keepBackup && fs::exists(file, ec))
     {
@@ -123,7 +136,7 @@ AtomicWriteResult writeFileAtomic(const fs::path& file, std::string_view content
         {
             const auto message = ec.message();
             fs::remove(tmp, ec);
-            return {false, "no se pudo crear la copia .bak: " + message};
+            return failure("io.backupFailed", message);
         }
     }
 
@@ -133,8 +146,8 @@ AtomicWriteResult writeFileAtomic(const fs::path& file, std::string_view content
     {
         const auto message = ec.message();
         fs::remove(tmp, ec);
-        return {false, "no se pudo renombrar el temporal: " + message};
+        return failure("io.renameFailed", message);
     }
-    return {true, {}};
+    return {true, {}, {}, {}};
 }
 } // namespace backlinedsp::session_detail

@@ -131,7 +131,7 @@ private:
     CutsSummary summary_;
     std::int64_t nowMs_ = 0;
     cuts::CounterLook look_ = cuts::CounterLook::Zero;
-    juce::String text_ = "0 cortes";
+    juce::String text_; // lo fija el constructor (WS-299)
     bool open_ = false;
     IdleIcon idleIcon_ = IdleIcon::None;
     bool pressed_ = false;

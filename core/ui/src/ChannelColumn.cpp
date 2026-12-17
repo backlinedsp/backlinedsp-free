@@ -1,4 +1,5 @@
 #include "backlinedsp/ui/ChannelColumn.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include "backlinedsp/ui/HelpTexts.h"
 #include "backlinedsp/ui/PanicMenu.h"
@@ -165,7 +166,7 @@ std::unique_ptr<juce::AccessibilityHandler> StripToggle::createAccessibilityHand
 AddZone::AddZone()
 {
     setWantsKeyboardFocus(true);
-    setTitle("Añadir plugin");
+    setTitle(tr("app.rack.strip.addPlugin"));
     help::set(*this, "rack.add-plugin");
 }
 
@@ -396,19 +397,19 @@ ChannelColumn::ChannelColumn(IRackSource& source) : source_(source), zone_(sourc
     help::set(*this, "rack.channel-header");
     help::set(zone_, "rack.plugin-zone");
     graph_.setIcon(Icon::Chain);
-    graph_.setAccessibleName(ws("Abrir en la vista Cadena"));
+    graph_.setAccessibleName(tr("app.rack.strip.openChain"));
     menu_.setIcon(Icon::More);
-    menu_.setAccessibleName(ws("Menú del canal"));
-    name_.setTitle(ws("Abrir el canal"));
-    route_.setTitle(ws("Salida del canal"));
-    sends_.setTitle(ws("Envíos del canal"));
-    add_.setText(ws("Añadir plugin"));
+    menu_.setAccessibleName(tr("app.rack.strip.menu"));
+    name_.setTitle(tr("app.rack.strip.open"));
+    route_.setTitle(tr("app.rack.strip.route"));
+    sends_.setTitle(tr("app.rack.strip.sends"));
+    add_.setText(tr("app.rack.strip.addPlugin"));
 
-    inMeter_.setLabel("IN");
-    inMeter_.setTitle(ws("Medidor de entrada"));
-    outMeter_.setLabel("OUT");
-    outMeter_.setTitle(ws("Medidor de salida"));
-    fader_.setTitle(ws("Fader del canal"));
+    inMeter_.setLabel(tr("app.rack.meter.in.label"));
+    inMeter_.setTitle(tr("app.rack.meter.in"));
+    outMeter_.setLabel(tr("app.rack.meter.out.label"));
+    outMeter_.setTitle(tr("app.rack.meter.out"));
+    fader_.setTitle(tr("app.rack.strip.fader"));
     help::set(graph_, "rack.channel-chain");
     help::set(menu_, "rack.channel-menu");
     help::set(name_, "rack.channel-open-panel");
@@ -448,9 +449,8 @@ ChannelColumn::ChannelColumn(IRackSource& source) : source_(source), zone_(sourc
         if (locked())
         {
             if (onStatus)
-                onStatus(view_.shape != ChannelShape::Linear && !showMode_
-                             ? "Este canal tiene ramas: se edita en la vista Cadena"
-                             : describeResult(CommandResult::Locked),
+                onStatus(view_.shape != ChannelShape::Linear && !showMode_ ? i18n::tr("app.rack.strip.branched")
+                                                                           : describeResult(CommandResult::Locked),
                          NoticeClass::CommandError);
             return;
         }
@@ -653,14 +653,12 @@ void ChannelColumn::setView(const ChannelView& view, int position, bool showMode
     const bool graph = view_.shape != ChannelShape::Linear;
     // La visibilidad del icono de grafo la decide `layoutParts` (WS-209 a). WS-225 (a2): el nombre es el botón de
     // edición.
-    name_.setTitle(ws("Abrir ") + juce::String::fromUTF8(view_.name.c_str()));
-    graph_.setAccessibleName(graph ? ws("Abrir en la vista Cadena (") +
-                                         juce::String::fromUTF8(view_.shapeReason.c_str()) + ")"
-                                   : ws("Abrir en la vista Cadena"));
+    name_.setTitle(tr("app.rack.strip.openNamed", {{"name", view_.name}}));
+    graph_.setAccessibleName(graph ? tr("app.rack.strip.openChain.reason", {{"reason", view_.shapeReason}})
+                                   : tr("app.rack.strip.openChain"));
     refreshFooterText();
     // WS-219 (c, 6A): escuchando la entrada, el nombre accesible de la tira lo dice
-    setTitle(ws("Canal ") + juce::String(position_ + 1) + ": " + juce::String::fromUTF8(view_.name.c_str()) +
-             ws(stripListenSuffix(view_)));
+    setTitle(ws(stripAccessibleName(view_, position_ + 1)));
     zone_.setVisible(view_.active);
 
     if (channelChanged)
@@ -745,11 +743,9 @@ void ChannelColumn::refreshFooterText()
     const auto outText = juce::String::fromUTF8(layout.out.c_str());
     route_.setText(outText, layout.outMissing);
     // El lector de pantalla y la ayuda dicen el texto entero aunque la celda lo haya acortado.
-    route_.setTitle(ws("Salida del canal: ") + juce::String::fromUTF8(layout.outFull.c_str()) +
-                    ws(". Toca para elegir otra"));
+    route_.setTitle(tr("app.rack.strip.routeNamed", {{"route", layout.outFull}}));
     sends_.setText(juce::String::fromUTF8(layout.sends.c_str()));
-    sends_.setTitle(ws("Envíos del canal: ") + juce::String::fromUTF8(layout.sendsFull.c_str()) +
-                    ws(". Toca para editarlos en la Cadena"));
+    sends_.setTitle(tr("app.rack.strip.sendsNamed", {{"sends", layout.sendsFull}}));
     placeFooter();
 }
 
@@ -839,8 +835,8 @@ void ChannelColumn::layoutParts()
     add_.setVisible(showAdd);
     if (showAdd)
     {
-        add_.setText(limit ? ws("Límite de Free: ") + juce::String(st.limits.pluginInstances) + " plugins"
-                           : ws("Añadir plugin"));
+        add_.setText(limit ? tr("app.rack.strip.full", {{"n", st.limits.pluginInstances}})
+                           : tr("app.rack.strip.addPlugin"));
         add_.setBounds(pad, rowY, inner, m.cardCompact);
     }
     // WS-143: la zona ocupa sus tarjetas, «Añadir plugin» y el pie; el resto de `Z` es del fader y los medidores (sin
@@ -1022,7 +1018,7 @@ void ChannelColumn::paint(juce::Graphics& g)
     const juce::String name = juce::String::fromUTF8(view_.name.c_str());
     const bool graph = view_.shape != ChannelShape::Linear;
     const juce::String origin =
-        graph ? ws("Cadena · ") + juce::String::fromUTF8(view_.shapeReason.c_str())
+        graph ? tr("app.rack.strip.chain", {{"reason", view_.shapeReason}})
               : juce::String::fromUTF8(stripOriginCaption(view_, deviceInputs_, deviceOutputs_).c_str()); // WS-196
     const int nameH = lineHeightForEm(consoleToken(ConsoleRole::ChannelName, density(), textScale()).emPx);
     const int captionH = lineHeightForEm(consoleToken(ConsoleRole::Caption, density(), textScale()).emPx);
@@ -1062,7 +1058,7 @@ void ChannelColumn::paint(juce::Graphics& g)
     {
         g.setColour(colour(t.fg3));
         g.setFont(consoleFont(ConsoleRole::Caption));
-        g.drawFittedText(ws("Canal inactivo (límite de Free)"),
+        g.drawFittedText(tr("app.rack.strip.inactive"),
                          {zone_.getX(), zone_.getY(), zone_.getWidth(), std::max(captionH * 2, m.ctl)},
                          juce::Justification::topLeft, 2);
     }
@@ -1120,7 +1116,7 @@ void ChannelColumn::showSlotMenu(PluginId plugin, juce::Component* target)
     if (uiPrefs_ != nullptr)
     {
         menu.addSeparator();
-        menu.addItem(kMenuPin, pinned ? ws("Soltar de la tira") : ws("Fijar en la tira"));
+        menu.addItem(kMenuPin, pinned ? tr("app.rack.strip.unpin") : tr("app.rack.strip.pin"));
     }
 
     if (undoText)

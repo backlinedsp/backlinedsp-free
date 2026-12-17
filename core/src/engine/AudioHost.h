@@ -107,6 +107,7 @@ struct LoopbackRuntime
     std::vector<int> measurementsSamples; ///< retardo de cada repetición
     int spreadSamples = 0;                ///< máximo - mínimo de las repeticiones
     std::string error;                    ///< por qué la última no terminó (cancelada, dispositivo cerrado…)
+    std::string errorCause;               ///< WS-334 (3a): `error` con forma (JSON de la causa); vacío = sin forma
 };
 
 /// Lo que el documento de estado necesita del audio. @thread main @owner valor @blocking no

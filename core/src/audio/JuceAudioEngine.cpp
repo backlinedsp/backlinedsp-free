@@ -21,6 +21,7 @@
 #include "audio/AudioCallbackCore.h"
 #include "audio/CadenceProbe.h"
 #include "audio/DeviceCatalog.h"
+#include "audio/DeviceFault.h" // WS-334 (3a)
 #include "audio/DeviceProber.h"
 #include "audio/EngineDiagnostics.h"
 #include "audio/EngineStateMachine.h"
@@ -71,7 +72,7 @@ juce::String toJuce(const std::string& utf8)
 
 /// Máscara de canales a partir de canales físicos desde 1. Vacío = los dos primeros (WS-022; antes, todos: la Realtek
 /// anuncia 64 salidas en WASAPI compartido y no abría). Rellena `error` si alguno no existe.
-juce::BigInteger channelMask(const std::vector<int>& oneBased, int available, const char* what, std::string& error)
+juce::BigInteger channelMask(const std::vector<int>& oneBased, int available, bool input, DeviceFault& error)
 {
     juce::BigInteger mask;
     if (oneBased.empty())
@@ -84,8 +85,7 @@ juce::BigInteger channelMask(const std::vector<int>& oneBased, int available, co
     {
         if (ch < 1 || ch > available)
         {
-            error = std::string("el dispositivo no tiene el canal de ") + what + " " + std::to_string(ch) + " (tiene " +
-                    std::to_string(available) + ")";
+            error = DeviceFault::of(engine_texts::causeDeviceNoChannel(input, ch, static_cast<int>(available)));
             return {};
         }
         mask.setBit(ch - 1);
@@ -104,13 +104,12 @@ std::vector<int> activeChannels(const juce::BigInteger& mask, int available)
 }
 
 /// ¿Están los canales pedidos (desde 1) dentro de `available`? Rellena `error` como channelMask().
-bool channelsExist(const std::vector<int>& oneBased, std::size_t available, const char* what, std::string& error)
+bool channelsExist(const std::vector<int>& oneBased, std::size_t available, bool input, DeviceFault& error)
 {
     for (const int ch : oneBased)
         if (ch < 1 || static_cast<std::size_t>(ch) > available)
         {
-            error = std::string("el dispositivo no tiene el canal de ") + what + " " + std::to_string(ch) + " (tiene " +
-                    std::to_string(available) + ")";
+            error = DeviceFault::of(engine_texts::causeDeviceNoChannel(input, ch, static_cast<int>(available)));
             return false;
         }
     return true;
@@ -176,7 +175,8 @@ public:
         std::unique_ptr<juce::AudioIODevice> device(type_.createDevice(toJuce(output), toJuce(input)));
         if (device == nullptr)
         {
-            d.error = "el driver no pudo crear el dispositivo";
+            d.error = engine_texts::causeMessage(engine_texts::causeDeviceCreateFailed());
+            d.errorCause = engine_texts::causeToText(engine_texts::causeDeviceCreateFailed());
             return d;
         }
         d.method = DescribeMethod::DeviceObject;
@@ -511,7 +511,7 @@ private:
         }
         catch (...)
         {
-            recoverFromTimerException(retrying, "excepción desconocida");
+            recoverFromTimerException(retrying, "excepción desconocida", true);
         }
     }
 
@@ -527,10 +527,11 @@ private:
         {
             if (state == EngineState::Running)
             {
-                handleDeviceLost("error del driver: " + *message);
+                handleDeviceLost(DeviceFault::of(engine_texts::causeDeviceDriverError(*message)));
                 return;
             }
-            base_.lastError = *message;
+            base_.lastError = *message; // texto del driver: sin forma
+            base_.lastErrorCause.clear();
             notifyListener();
         }
         if (state == EngineState::Running)
@@ -541,18 +542,18 @@ private:
                     deviceListChanged_.store(false, std::memory_order_release);
                     if (!*listed)
                     {
-                        handleDeviceLost("el dispositivo ya no aparece en la lista del sistema");
+                        handleDeviceLost(DeviceFault::of(engine_texts::causeDeviceNotListed()));
                         return;
                     }
                 }
             if (unexpectedStop_.exchange(false, std::memory_order_acq_rel))
             {
-                handleDeviceLost("el driver detuvo el stream");
+                handleDeviceLost(DeviceFault::of(engine_texts::causeDeviceStreamStopped()));
                 return;
             }
             if (device_ != nullptr && !device_->isPlaying())
             {
-                handleDeviceLost("el stream del dispositivo dejó de correr");
+                handleDeviceLost(DeviceFault::of(engine_texts::causeDeviceStreamEnded()));
                 return;
             }
         }
@@ -593,7 +594,7 @@ private:
     ///   escriben los fallos seguidos número 1, 2, 4, 8… de cada racha, y la espera del reintento se duplica con cada
     ///   reintento que lanza (1, 2, 4, 8, 16 y 30 s como mucho) hasta que el dispositivo vuelve a sonar.
     /// Cada paso va en su try: aquí no puede escapar nada. @thread main
-    void recoverFromTimerException(bool retrying, const char* what) noexcept
+    void recoverFromTimerException(bool retrying, const char* what, bool unknown = false) noexcept
     {
         const std::uint64_t streak = retrying ? ++retryFailures_ : ++timerFailures_;
         int retryDelayMs = kDeviceRetryIntervalMs;
@@ -638,13 +639,15 @@ private:
         }
         try
         {
-            base_.lastError = std::string(retrying ? "error interno al reabrir el dispositivo: "
-                                                   : "error interno al dar por perdido el dispositivo: ") +
-                              what;
+            const auto fault = DeviceFault::of(unknown ? engine_texts::causeDeviceInternalUnknown(retrying)
+                                                       : engine_texts::causeDeviceInternal(retrying, what));
+            base_.lastError = fault.text;
+            base_.lastErrorCause = fault.cause;
         }
         catch (...)
         {
             base_.lastError.clear();
+            base_.lastErrorCause.clear();
         }
         setState(EngineState::DeviceLost);
         nextRetryNs_ = steadyClockNs() + std::int64_t{retryDelayMs} * 1'000'000;
@@ -717,22 +720,22 @@ private:
 
     /// Crea y abre (sin arrancar) el dispositivo con `bufferSize`. Devuelve el error; vacío si abrió. Con el candado de
     /// enumeración: el hilo de sondas no lee las listas del tipo ni carga el mismo driver mientras tanto.
-    std::string openDevice(const AudioDeviceSetup& setup, int bufferSize, OpenAttempt& attempt)
+    DeviceFault openDevice(const AudioDeviceSetup& setup, int bufferSize, OpenAttempt& attempt)
     {
         const std::lock_guard<std::recursive_mutex> lock(enumerationMutex());
         auto* type = findType(setup.backend);
         if (type == nullptr)
-            return "backend de audio no disponible: " + setup.backend;
+            return DeviceFault::of(engine_texts::causeDeviceBackendUnavailable(setup.backend));
 
         type->scanForDevices();
         const auto outName = toJuce(setup.outputDevice);
         const auto inName = toJuce(setup.inputDevice);
         if (outName.isEmpty() && inName.isEmpty())
-            return "no se indicó dispositivo de entrada ni de salida";
+            return DeviceFault::of(engine_texts::causeDeviceNoneGiven());
         if (outName.isNotEmpty() && !type->getDeviceNames(false).contains(outName))
-            return "no existe la salida '" + setup.outputDevice + "' en " + setup.backend;
+            return DeviceFault::of(engine_texts::causeDeviceNoOutput(setup.outputDevice, setup.backend));
         if (inName.isNotEmpty() && !type->getDeviceNames(true).contains(inName))
-            return "no existe la entrada '" + setup.inputDevice + "' en " + setup.backend;
+            return DeviceFault::of(engine_texts::causeDeviceNoInput(setup.inputDevice, setup.backend));
 
         // ASIO con canales explícitos: se validan con la sonda antes de crear el dispositivo de JUCE. Un
         // ASIOAudioIODevice destruido sin open() libera el driver sin disposeBuffers() (AsioProbe.h).
@@ -741,26 +744,26 @@ private:
             const auto described =
                 describeAsioDriver(!setup.outputDevice.empty() ? setup.outputDevice : setup.inputDevice);
             if (!described.error.empty())
-                return described.error;
-            std::string channelError;
+                return {described.error, described.errorCause};
+            DeviceFault channelError;
             if ((inName.isNotEmpty() &&
-                 !channelsExist(setup.inputChannels, described.inputNames.size(), "entrada", channelError)) ||
+                 !channelsExist(setup.inputChannels, described.inputNames.size(), true, channelError)) ||
                 (outName.isNotEmpty() &&
-                 !channelsExist(setup.outputChannels, described.outputNames.size(), "salida", channelError)))
+                 !channelsExist(setup.outputChannels, described.outputNames.size(), false, channelError)))
                 return channelError;
         }
 
         device_.reset(type->createDevice(outName, inName));
         if (device_ == nullptr)
-            return "el driver no pudo crear el dispositivo";
+            return DeviceFault::of(engine_texts::causeDeviceCreateFailed());
         deviceType_ = type;
 
-        std::string error;
+        DeviceFault error;
         juce::BigInteger inputs, outputs;
         if (inName.isNotEmpty())
-            inputs = channelMask(setup.inputChannels, device_->getInputChannelNames().size(), "entrada", error);
+            inputs = channelMask(setup.inputChannels, device_->getInputChannelNames().size(), true, error);
         if (error.empty() && outName.isNotEmpty())
-            outputs = channelMask(setup.outputChannels, device_->getOutputChannelNames().size(), "salida", error);
+            outputs = channelMask(setup.outputChannels, device_->getOutputChannelNames().size(), false, error);
         if (!error.empty())
         {
             jassert(!isAsioType(*type)); // ASIO ya se validó arriba: nunca se destruye sin open()
@@ -774,7 +777,7 @@ private:
         if (openError.isNotEmpty())
         {
             device_.reset();
-            return openError.toStdString();
+            return DeviceFault::plain(openError.toStdString()); // texto del driver: no se traduce
         }
         attempt.acceptedBufferSize = device_->getCurrentBufferSizeSamples();
 
@@ -867,7 +870,7 @@ private:
         lastOpen_ = OpenDiagnostics{};
         lastOpen_.retry = isRetry;
         int bufferSize = setup.bufferSize;
-        std::string error;
+        DeviceFault error;
         CadenceVerdict verdict;
         bool ok = false;
 
@@ -878,7 +881,7 @@ private:
             error = openDevice(setup, bufferSize, attempt);
             if (!error.empty())
             {
-                attempt.error = error;
+                attempt.error = error.text;
                 lastOpen_.attempts.push_back(attempt);
                 break;
             }
@@ -896,11 +899,9 @@ private:
             const int current = device_->getCurrentBufferSizeSamples();
             const int nativeSize = device_->getDefaultBufferSize();
             const auto available = device_->getAvailableBufferSizes();
-            char text[200];
-            std::snprintf(text, sizeof(text),
-                          "el driver no cumple el buffer de %d muestras: entregó el %.1f %% del audio en tiempo real",
-                          current, verdict.deliveredRatio * 100.0);
-            error = text;
+            const auto cadence = engine_texts::causeDeviceCadenceFailed(current, verdict.deliveredRatio * 100.0);
+            error =
+                cadence.is_object() ? DeviceFault::of(cadence) : DeviceFault::unformedText(cadence.get<std::string>());
             stopAndCloseDevice();
             bufferSize =
                 nextBufferSizeToTry(std::vector<int>(available.begin(), available.end()), current, verdict, nativeSize);
@@ -938,7 +939,8 @@ private:
             base_ = AudioEngineStatus{};
             base_.backend = backend;
             base_.deviceName = deviceName;
-            base_.lastError = error;
+            base_.lastError = error.text;
+            base_.lastErrorCause = error.cause;
             if (isRetry)
             {
                 // El grafo y los plugins siguen preparados; se reintenta más tarde.
@@ -959,7 +961,8 @@ private:
         OpenResult result;
         result.ok = ok;
         if (!ok)
-            result.error = error;
+            result.error = error.text;
+        result.errorCause = error.cause;
         result.status = status();
         return result;
     }
@@ -980,12 +983,13 @@ private:
         unexpectedStop_.store(false, std::memory_order_relaxed);
     }
 
-    void handleDeviceLost(const std::string& reason)
+    void handleDeviceLost(const DeviceFault& reason)
     {
         if (device_ != nullptr)
             base_.driverXruns = xrunsSince(device_->getXRunCount(), driverXrunReference_);
         stopAndCloseDevice();
-        base_.lastError = reason;
+        base_.lastError = reason.text;
+        base_.lastErrorCause = reason.cause;
         setState(EngineState::DeviceLost);
         nextRetryNs_ = steadyClockNs() + std::int64_t{kDeviceRetryIntervalMs} * 1'000'000;
         notifyListener();

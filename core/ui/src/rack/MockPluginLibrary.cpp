@@ -1,9 +1,12 @@
 #include "backlinedsp/ui/rack/MockPluginLibrary.h"
 
+#include "backlinedsp/i18n/I18n.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <string_view>
 
 namespace backlinedsp::ui
 {
@@ -11,6 +14,71 @@ namespace
 {
 constexpr const char* kVendors[8] = {"Aurora Audio",  "Brújula DSP",  "Cobalto Labs",  "Delta Sonic",
                                      "Eclipse Sound", "Faro Plugins", "Granito Audio", "Horizonte FX"};
+
+/// WS-347: con la interfaz en inglés (idioma de captura), los nombres de ejemplo del catálogo simulado salen en inglés,
+/// como la lista de WS-333 para el resto de datos de ejemplo. La lógica sigue comparando con el nombre base (español);
+/// sólo cambia lo que se muestra. En español (y en cualquier otro idioma) no cambia nada.
+std::string sampleText(const char* es)
+{
+    if (backlinedsp::i18n::language() != "en")
+        return es;
+    struct Pair
+    {
+        const char* es;
+        const char* en;
+    };
+    static const Pair kEnglish[] = {
+        {"Ecualizador Param\xC3\xA9trico", "Parametric EQ"},
+        {"Compresor Cl\xC3\xA1sico", "Classic Compressor"},
+        {"Limitador Transparente", "Transparent Limiter"},
+        {"De-esser Suave", "Soft De-esser"},
+        {"Reverb Sala", "Room Reverb"},
+        {"Reverb Plato", "Plate Reverb"},
+        {"Delay Cinta", "Tape Delay"},
+        {"Eco Ping-Pong", "Ping-Pong Echo"},
+        {"Saturador V\xC3\xA1lvula", "Tube Saturator"},
+        {"Distorsi\xC3\xB3n Pedal", "Pedal Distortion"},
+        {"Filtro Resonante", "Resonant Filter"},
+        {"Chorus Ancho", "Wide Chorus"},
+        {"Phaser Vintage", "Vintage Phaser"},
+        {"Puerta de Ruido", "Noise Gate"},
+        {"Multibanda Pro", "Multiband Pro"},
+        {"Analizador Espectral", "Spectrum Analyzer"},
+        {"Medidor LUFS", "LUFS Meter"},
+        {"Afinador Vocal", "Vocal Tuner"},
+        {"Doblador de Voz", "Voice Doubler"},
+        {"Armonizador", "Harmonizer"},
+        {"Sintetizador Anal\xC3\xB3gico", "Analog Synth"},
+        {"Piano de Cola", "Grand Piano"},
+        {"Ecualizador Gr\xC3\xA1"
+         "fico",
+         "Graphic EQ"},
+        {"EQ Din\xC3\xA1mico", "Dynamic EQ"},
+        {"Filtro Pasa Altos", "High-pass Filter"},
+        {"Utilidad Ancho Est\xC3\xA9reo", "Stereo Width Utility"},
+        {"Controlador de Ganancia", "Gain Controller"},
+        {"Preamp Consola", "Console Preamp"},
+        {"Cinta Estudio", "Studio Tape"},
+        {"Bus Compresor", "Bus Compressor"},
+        {"Pre-delay Tiempo", "Pre-delay Time"},
+        {"Caja de Ritmos", "Drum Machine"},
+        {"Reverb C\xC3\xA1mara", "Chamber Reverb"},
+        {"Reverb Espacial", "Space Reverb"},
+        {"Flanger Jet", "Jet Flanger"},
+        {"Tr\xC3\xA9molo Pulsante", "Pulsing Tremolo"},
+        {"Reverb Viejo", "Old Reverb"},
+        {"Archivo Sonoro", "Sound Archive"},
+        {"Br\xC3\xBAjula DSP", "Compass DSP"},
+        {"Faro Plugins", "Lighthouse Plugins"},
+        {"Granito Audio", "Granite Audio"},
+        {"Horizonte FX", "Horizon FX"},
+        {"Cobalto Labs", "Cobalt Labs"},
+    };
+    for (const auto& p : kEnglish)
+        if (std::string_view(p.es) == es)
+            return p.en;
+    return es;
+}
 
 // formats: V = VST3, A = AU, C = CLAP. sc = canales del bus de sidechain (0 = sin bus).
 struct Row
@@ -106,8 +174,8 @@ int mockLatency48k(const Row& row)
 PluginDescription describe(const Row& row, char format, int serial)
 {
     PluginDescription d;
-    d.ref.name = row.name;
-    d.ref.vendor = kVendors[row.vendor];
+    d.ref.name = sampleText(row.name);
+    d.ref.vendor = sampleText(kVendors[row.vendor]);
     d.ref.version = "1." + std::to_string(serial % 7) + "." + std::to_string(serial % 3);
     d.category = row.category;
     d.numInputs = 2;
@@ -121,7 +189,7 @@ PluginDescription describe(const Row& row, char format, int serial)
         std::string(row.name) == "Ecualizador Gráfico" || std::string(row.name) == "Afinador Vocal";
     d.fileSize = 1'500'000 + 37'000 * serial;
     d.fileModifiedUnixMs = 1'760'000'000'000 + 86'400'000LL * serial;
-    const auto vendorSlug = slug(kVendors[row.vendor]);
+    const auto vendorSlug = slug(kVendors[row.vendor]); // el uid no depende del idioma
     const auto nameSlug = slug(row.name);
     char uid[40];
     switch (format)
@@ -155,8 +223,8 @@ PluginDescription recoveredPlugin()
     PluginDescription d;
     d.ref.format = PluginFormatId::Vst3;
     d.ref.uid = "5753FFFF000000000000000000000001";
-    d.ref.name = "Reverb Viejo";
-    d.ref.vendor = "Archivo Sonoro";
+    d.ref.name = sampleText("Reverb Viejo");
+    d.ref.vendor = sampleText("Archivo Sonoro");
     d.ref.version = "0.9.4";
     d.ref.path = "$VST3/Viejo/Reverb-Viejo.vst3";
     d.absolutePath = "$VST3/Viejo/Reverb-Viejo.vst3";

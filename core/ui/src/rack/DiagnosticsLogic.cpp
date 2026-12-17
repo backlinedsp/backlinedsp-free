@@ -1,5 +1,7 @@
 #include "backlinedsp/ui/rack/DiagnosticsLogic.h"
 
+#include "backlinedsp/i18n/I18n.h"
+
 #include <nlohmann/json.hpp>
 
 #include <cstdio>
@@ -8,22 +10,22 @@ namespace backlinedsp::ui
 {
 std::string diagnosticsPrivacyNotice()
 {
-    return "El informe incluye el nombre del equipo y rutas de archivos. Revísalo antes de compartirlo.";
+    return i18n::tr("app.settings.diagnostics.privacy");
 }
 
 std::string diagnosticsExportLabel()
 {
-    return "Exportar informe de diagnóstico";
+    return i18n::tr("app.settings.diagnostics.export");
 }
 
 std::string diagnosticsSaveAsLabel()
 {
-    return "Guardar como…";
+    return i18n::tr("app.settings.diagnostics.saveAs");
 }
 
 std::string diagnosticsOpenFolderLabel()
 {
-    return "Abrir carpeta";
+    return i18n::tr("app.settings.diagnostics.openFolder");
 }
 
 std::string suggestedDiagnosticsFileName(const std::tm& when, bool json)
@@ -44,12 +46,14 @@ std::string diagnosticsFolderOf(const std::string& path)
 
 std::string describeDiagnosticsSaved(const DiagnosticsState& state)
 {
-    return "Informe guardado en " + state.path;
+    return i18n::tr("app.settings.diagnostics.saved", {{"path", std::string_view(state.path)}});
 }
 
 std::string describeDiagnosticsFailure(const DiagnosticsState& state)
 {
-    return "No se pudo exportar el informe: " + (state.error.empty() ? std::string("error desconocido") : state.error);
+    if (state.error.empty())
+        return i18n::tr("app.settings.diagnostics.failedUnknown");
+    return i18n::tr("app.settings.diagnostics.failed", {{"error", std::string_view(state.error)}});
 }
 
 namespace

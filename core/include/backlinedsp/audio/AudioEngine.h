@@ -95,6 +95,9 @@ struct OpenResult
     bool ok = false;
     std::string error;
     AudioEngineStatus status;
+    /// WS-334 (3a): `error` con forma (JSON de `{"code", "args"}`); vacío = sin forma. Último miembro: hay
+    /// inicializaciones posicionales.
+    std::string errorCause;
 };
 
 /// Dispositivo + callback + medidores físicos + xruns.

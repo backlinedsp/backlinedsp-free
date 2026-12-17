@@ -44,6 +44,7 @@ y el token que muestra "Mostrar token".
   cambios"), el estado del audio (por ejemplo "48 kHz · 64 · CPU 23 %", con los xruns si los hay), SHOW y PÁNICO. En una pantalla
   estrecha se quitan primero el nombre del show, el estado y el siguiente cue. SHOW y PÁNICO siempre se ven.
 - **Apariencia.** En Ajustes puede elegir tema oscuro o claro, y la densidad: automática, táctil o normal.
+- **Idioma.** En Ajustes, "Español" o "English". Cambia al instante, sin confirmar, y sólo en ese teléfono o tablet; la primera vez usa el idioma del navegador.
 
 ![Cadena en el remoto, teléfono](../versiones/img/0.10.0-beta.3/05-remoto-cadena-telefono.png)
 

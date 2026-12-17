@@ -688,6 +688,7 @@ TEST_CASE("ws039 source: commands in flight when the link drops are failed, not 
     REQUIRE(outcome != nullptr);
     CHECK(outcome->result == CommandResult::Invalid);
     CHECK(outcome->errorCode == "connection.lost");
+    CHECK(outcome->message == "Se perdió la conexión con el motor antes de recibir la respuesta");
 }
 
 // ---- Medidores: el motor sin audio no los emite, asi que un servidor de mentira los envia

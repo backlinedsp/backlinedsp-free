@@ -1,9 +1,11 @@
 #include "backlinedsp/ui/AppRoot.h"
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/protocol/Protocol.h"
 #include "backlinedsp/protocol/ProtocolServer.h"
 #include "backlinedsp/ui/EngineRestart.h"
 #include "backlinedsp/ui/Theme.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/UiCrashHandler.h"
 #include "backlinedsp/ui/rack/PluginLibraryLogic.h"
 #include "backlinedsp/ui/rack/SettingsLogic.h"
@@ -16,16 +18,17 @@
 #include <cstdlib>
 #include <iostream>
 #include <thread>
+#include <vector>
 
 // WS-198 (c1): NO activar JUCE_CATCH_UNHANDLED_EXCEPTIONS sin revisar esto. Con 1, una excepción que escapa de un
 // manejador de ratón o teclado sale del bucle de mensajes y JUCE llama después a `shutdownApp()`: el cierre normal, que
 // apaga el motor propio y CORTA EL AUDIO. Hoy la interfaz que cae deja el motor sonando y el motor la relanza
 // (ADR-0003, enmienda de WS-198, pregunta 6). El motivo de la caída se anota con `installUiCrashHandler`
 // (std::set_terminate).
-static_assert(
-    JUCE_CATCH_UNHANDLED_EXCEPTIONS == 0,
-    "WS-198: JUCE_CATCH_UNHANDLED_EXCEPTIONS=1 convierte una caida de la interfaz en un cierre normal que apaga "
-    "el motor y corta el audio; ver el comentario en AppRoot.cpp y ADR-0003");
+// La comprobación de abajo nació en WS-198: sin ella un cambio de configuración de JUCE volvería a cortar el audio.
+static_assert(JUCE_CATCH_UNHANDLED_EXCEPTIONS == 0,
+              "JUCE_CATCH_UNHANDLED_EXCEPTIONS=1 convierte una caida de la interfaz en un cierre normal que apaga "
+              "el motor y corta el audio; ver el comentario en AppRoot.cpp y ADR-0003");
 
 namespace backlinedsp::ui
 {
@@ -51,6 +54,36 @@ void setDataDirEnv(const std::filesystem::path& value)
 std::filesystem::path currentDataDirEnv()
 {
     return getAppEnvPath(kDataDirEnvVar);
+}
+
+/// WS-295 (d): idiomas del sistema tal como los da JUCE («es-ES» o «es_ES»; la biblioteca normaliza ambos).
+std::vector<std::string> systemLanguages()
+{
+    std::vector<std::string> out;
+    for (const auto& text : {juce::SystemStats::getUserLanguage(), juce::SystemStats::getDisplayLanguage()})
+        if (text.isNotEmpty())
+            out.push_back(text.toStdString());
+    return out;
+}
+
+/// WS-295 (d): fija el idioma de la biblioteca de textos con la regla de ADR-0019 §14. Hoy sólo hay catálogo `es`, así
+/// que todo arranca en `es` salvo `--lang=qps-ploc`; sin cambio visible.
+void applyStartupLanguage(const AppRootOptions& options, const UiPrefs& prefs)
+{
+    // WS-308 (de WS-313/WS-317): los avisos de la biblioteca (catálogo dañado, clave sin texto, llamada desde otro
+    // hilo) van al log de la aplicación y no a stderr; se fija antes de cualquier otra llamada y de arrancar los hilos.
+    i18n::setWarningHandler(
+        [](std::string_view message)
+        {
+            juce::Logger::writeToLog("i18n: " +
+                                     juce::String::fromUTF8(message.data(), static_cast<int>(message.size())));
+        });
+    i18n::setUserDirectory(userDataDirectory() / "i18n");
+    std::optional<std::string_view> commandLine;
+    if (options.language)
+        commandLine = std::string_view(*options.language);
+    const auto system = systemLanguages();
+    i18n::setLanguage(resolveStartupLanguage(commandLine, prefs, system));
 }
 
 /// Última línea útil de la salida del hijo, para el motivo de un fallo.
@@ -130,12 +163,9 @@ void AppRoot::start()
         return;
     started_ = true;
     installUiCrashHandler(userDataDirectory() / "logs"); // WS-198 (c1): el motivo de una caída queda en logs/
-    launchEngine();
-
-    source_.connectToDiscovered();
-
-    window_ = std::make_unique<Window>(juce::String(windowTitle(options_.product, options_.version)),
-                                       [this] { requestClose(); });
+    // WS-317: el idioma (y la carpeta de catálogos del usuario) se fijan ANTES de arrancar cualquier hilo: el motor
+    // propio (`launchEngine`, cuyo texto de fallo ya sale en el idioma elegido) y la conexión de red. La biblioteca de
+    // textos es de un solo hilo (ADR-0019 §2) y el hilo de red de `ProtocolRackSource` sólo entrega datos.
     // WS-061: densidad y tema: la línea de comandos manda; si no, lo último elegido en Ajustes; si no, los de por
     // defecto.
     uiPrefsDir_ = !options_.uiPrefsDir.empty()        ? options_.uiPrefsDir
@@ -143,6 +173,13 @@ void AppRoot::start()
                                                       : defaultLibraryPrefsDirectory();
     UiPrefs prefs(uiPrefsDir_);
     prefs.load();
+    applyStartupLanguage(options_, prefs); // WS-295 (d): antes de construir las vistas y, WS-317, antes de los hilos
+    launchEngine();
+
+    source_.connectToDiscovered();
+
+    window_ = std::make_unique<Window>(juce::String(windowTitle(options_.product, options_.version)),
+                                       [this] { requestClose(); });
     AppearanceRequest commandLine;
     if (options_.densityFromCommandLine)
         commandLine.density = options_.density;
@@ -192,6 +229,40 @@ void AppRoot::start()
         if (closeFlow_ != nullptr)
             closeFlow_->save();
     };
+    // --- WS-344: cambio de idioma = reiniciar sólo la interfaz (el motor sigue). «Confirmar» no pasa por el aviso de
+    // cambios sin guardar (el motor conserva la sesión); la salida es la FINAL y sólo si la interfaz nueva se lanzó.
+    {
+        UiRestartEnv env;
+        env.uiPrefsDir = uiPrefsDir_;
+        env.executable = pathFromJuceFile(currentExecutable());
+        env.showMode = [this] { return source_.hasState() && source_.state().showMode; };
+        // WS-345 (b): no se reinicia con un guardado, «Abrir» o «Nuevo» en curso ni con un diálogo de sesión abierto.
+        env.busy = [this]
+        {
+            return (closeFlow_ != nullptr && closeFlow_->blocksRestart()) || saveChooser_ != nullptr ||
+                   sessionChooser_ != nullptr;
+        };
+        env.problem = [this](UiRestart::Failure why)
+        {
+            if (shell_ == nullptr)
+                return;
+            if (why == UiRestart::Failure::Show)
+                shell_->showSessionProblem(i18n::tr("app.shell.language.blockedShow"));
+            else if (why == UiRestart::Failure::Busy)
+                shell_->showSessionProblem(i18n::tr("app.shell.language.blockedBusy"));
+            else
+                shell_->showSessionProblem(i18n::tr("app.shell.language.restartFailed"));
+        };
+        env.quit = [this]
+        {
+            if (requestQuit_)
+                requestQuit_();
+        };
+        env.launcherForTests = options_.uiRestartLauncherForTests;
+        uiRestart_.setHooks(makeUiRestartHooks(std::move(env)));
+        wireLanguageRestart(*shell_, uiRestart_);
+    }
+    // --- fin WS-344
     shell_->onCloseAction = [this](CloseAction action)
     {
         if (closeFlow_ != nullptr)
@@ -212,7 +283,7 @@ void AppRoot::start()
                 chosen({});
                 return;
             }
-            auto chooser = std::make_shared<juce::FileChooser>(juce::String::fromUTF8("Abrir una sesión"),
+            auto chooser = std::make_shared<juce::FileChooser>(tr("app.shell.dialog.openSession"),
                                                                juce::File(juce::String::fromUTF8(startDir.c_str())),
                                                                juce::String::fromUTF8(spec.openFilters.c_str()));
             sessionChooser_ = chooser;
@@ -234,7 +305,7 @@ void AppRoot::start()
                 chosen({});
                 return;
             }
-            auto chooser = std::make_shared<juce::FileChooser>(juce::String::fromUTF8("Guardar la sesión"),
+            auto chooser = std::make_shared<juce::FileChooser>(tr("app.shell.dialog.saveSession"),
                                                                juce::File(juce::String::fromUTF8(suggested.c_str())),
                                                                juce::String::fromUTF8(spec.saveFilters.c_str()));
             sessionChooser_ = chooser;
@@ -338,8 +409,7 @@ void AppRoot::start()
         if (!gate->acquire())
             return;
         const auto start = juce::File(juce::String::fromUTF8(suggested.c_str()));
-        auto chooser = std::make_shared<juce::FileChooser>(juce::String::fromUTF8("Guardar el informe de diagnóstico"),
-                                                           start, "*.md;*.json");
+        auto chooser = std::make_shared<juce::FileChooser>(tr("app.shell.dialog.saveReport"), start, "*.md;*.json");
         saveChooser_ = chooser;
         chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
                                  juce::FileBrowserComponent::warnAboutOverwriting,
@@ -389,6 +459,8 @@ void AppRoot::start()
     }
     applyWindowLimits(appearance.density, appearance.textScale);
     window_->setVisible(true);
+    if (options_.openSettings) // WS-344: tras reiniciar para cambiar de idioma, vuelve a Ajustes › Idioma
+        shell_->openSettings(*options_.openSettings);
     shell_->grabKeyboardFocus(); // WS-059: los atajos llegan a la shell aunque ningún control tenga el foco
     startTimerHz(4);
 }
@@ -516,7 +588,12 @@ SettingsInfo AppRoot::settingsInfo() const
     info.dataDir = dir.string();
     info.appVersion = options_.version;
     info.engineVersion = source_.engineVersion();
-    info.editionNote = options_.editionNote; // WS-261: la línea que aporta la edición (la Free habla de la Pro)
+    // La clave la pone la edición (`AppRootOptions::editionNoteKey`).
+    // i18n-keys: app.edition.proNote
+    info.editionNote =
+        options_.editionNoteKey.empty()
+            ? options_.editionNote
+            : i18n::tr(options_.editionNoteKey); // WS-261: la línea que aporta la edición (la Free habla de la Pro)
     info.noticesPath = shownInfo_.noticesPath;
     if (info.noticesPath.empty())
         info.noticesPath =
@@ -557,9 +634,7 @@ ShellInputs AppRoot::inputs() const
         }
         else if (launchedByUs_ && process_.launched() && !process_.running())
         {
-            in.launchError = "El motor se cerr\xC3\xB3 (c\xC3\xB3"
-                             "digo " +
-                             std::to_string(process_.exitCode()) + ").";
+            in.launchError = i18n::tr("app.shell.engine.exited", {{"code", process_.exitCode()}});
             if (const auto line = lastLine(process_.recentOutput()); !line.empty())
                 in.launchError += " " + line;
         }
@@ -597,9 +672,10 @@ void AppRoot::timerCallback()
     // WS-249 (b): «<nombre> ● — BacklineDSP Free» cuando ya hay estado (el punto = cambios sin guardar); antes, el
     // título de siempre con la versión.
     const auto& state = source_.state();
-    const auto title = source_.hasState() && !state.showName.empty()
-                           ? sessionWindowTitle(state.showName, state.sessionDirty, product)
-                           : windowTitle(product, options_.version);
+    const auto title =
+        source_.hasState() && !state.showName.empty()
+            ? sessionWindowTitle(shownSessionName(state.showName, state.sessionPath), state.sessionDirty, product)
+            : windowTitle(product, options_.version);
     if (title != shownTitle_)
     {
         shownTitle_ = title;
@@ -619,6 +695,13 @@ void AppRoot::shutdown()
     saveWindowBounds(); // WS-085
     window_.reset();    // destruye la shell antes que la fuente
     // WS-198: `bye`, y `engine.shutdown {onlyIfLastUi}` si el motor es de la app (lanzado o adoptado con rol `engine`).
+    if (uiRestart_.restarting())
+    {
+        // WS-344: reinicio de la interfaz por un cambio de idioma: `bye` y NADA de `engine.shutdown`; el hijo propio se
+        // abandona. El motor sigue y el audio no se corta.
+        closeEngineForRestart(source_, process_);
+        return;
+    }
     ExitOptions exitOptions;
     exitOptions.save = saveOnExit_;
     closeEngineOnExit(source_, process_, currentEngineOwnership(launchedByUs_), exitOptions);
@@ -671,6 +754,10 @@ AppRootOptions appRootOptionsFromCommandLine(const juce::String& commandLine, st
         const auto text = session.toStdString(); // UTF-8 (WS-249 a): la ruta con tildes llega entera
         options.sessionFile = std::filesystem::path(std::u8string(text.begin(), text.end()));
     }
+    if (const auto lang = value("lang"); lang.isNotEmpty())
+        options.language = lang.toStdString(); // WS-295 (d)
+    if (const auto settings = value("settings"); settings.isNotEmpty())
+        options.openSettings = settingsSectionFromName(settings.toStdString()); // WS-344
     if (const auto density = densityFromName(value("density").toStdString()))
     {
         options.density = *density;

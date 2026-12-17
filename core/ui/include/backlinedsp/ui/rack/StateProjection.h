@@ -5,6 +5,12 @@
 // (JSON Patch) y project() lo convierte en un SessionModel mínimo; después se reutilizan buildRackState() y
 // buildChainState() del mock y se sobrescribe con datos reales lo que el mock estimaba. nlohmann/json queda dentro del
 // .cpp. Lo usa el hilo de red de ProtocolRackSource; se prueba sin motor.
+//
+// WS-317 · HILOS. `StateMirror`, `project()`, los `parse*`, `projectRackState` y `projectedXruns` son DE CUALQUIER HILO
+// y NO llaman a la biblioteca de textos (`i18n::tr`, `numberStyle`, `DesignText.h`): el hilo de red sólo entrega datos.
+// El texto traducido del Rack (`ChannelView::shapeReason`, `SendLine::text`, `SlotView::scBadge`) lo añade
+// `composeRackTexts()` (RackLogic.h) en el hilo de la interfaz, y las líneas de un snapshot `snapshotLines()`.
+// `projectChainState` compone textos (ChainText::Compose): SÓLO EL HILO DE LA INTERFAZ.
 
 #include "backlinedsp/audio/AudioDevice.h"
 #include "backlinedsp/edition/EditionLimits.h"
@@ -218,7 +224,8 @@ private:
 [[nodiscard]] bool parseRemovedFlag(std::string_view json, bool fallback);
 
 /// RackState con datos reales: límites y uso del motor, modo SHOW, audio/I/O (con las listas del dispositivo activo
-/// sacadas de `devices`) y latencias informadas. connection = Connected.
+/// sacadas de `devices`) y latencias informadas. connection = Connected. DE CUALQUIER HILO, sin i18n (WS-317): los
+/// textos traducidos del Rack quedan vacíos hasta `composeRackTexts()`.
 [[nodiscard]] RackState projectRackState(const ProjectedState& state, const std::vector<AudioDeviceInfo>& devices);
 
 /// WS-153: número de cortes de audio que enseña la UI (el mismo que el remoto): `engine.audio.xruns.total` (sobrecargas

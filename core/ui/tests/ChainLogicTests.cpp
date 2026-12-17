@@ -246,7 +246,7 @@ TEST_CASE("ChainLogic: menu del nodo, con el bypass operativo en SHOW", "[chain]
     n.kind = ChainNodeKind::Sum;
     // WS-203: la unión se deshace sola al quitar una rama; con dos o más entradas no se ofrece quitarla.
     CHECK(nodeMenuEntries(n, false).back().id == "remove-sum");
-    CHECK(nodeMenuEntries(n, false).back().text == "Quitar uni\xC3\xB3n");
+    CHECK(nodeMenuEntries(n, false).back().text == "Quitar suma");
     n.inputs = 1;
     CHECK(nodeMenuEntries(n, false).back().id == "remove-sum");
     n.inputs = 2;

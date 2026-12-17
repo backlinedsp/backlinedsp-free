@@ -32,6 +32,9 @@ inline constexpr int kXrunLogKeep = 2;
 
 /// Texto reservado por entrada del historial (backend, dispositivo, motivo): nombres más largos asignan al añadirse.
 inline constexpr std::size_t kXrunEntryTextReserve = 64;
+/// Reserva del texto de la causa de un corte `DeviceLost` (fase 4): la mayoría caben; una con un `detail` largo asigna
+/// en main.
+inline constexpr std::size_t kXrunCauseReserve = 160;
 
 /// Qué es una entrada del historial. @thread any @owner valor @blocking rt
 enum class XrunEntryKind : std::uint8_t
@@ -68,6 +71,9 @@ struct XrunEntry
     double sampleRate = 0.0;
     int bufferSize = 0;
     std::string reason; ///< DeviceLost: el motivo del motor; Reset: "user"
+    /// WS-334 (fase 4): DeviceLost: la causa con forma de `reason` (JSON de `{"code", "args"}`); vacío = sin forma. El
+    /// texto del disco sigue siendo `reason`.
+    std::string reasonCause;
     /// WS-159: sólo en Cut y con el monitor de procesos activo: los procesos con más CPU al registrarse el corte
     /// (coincidencia en el tiempo, no causa demostrada). Vacío = el campo no aparece.
     std::vector<std::pair<std::string, double>> topProcesses;

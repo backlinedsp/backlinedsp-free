@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/LibraryCard.h"
 
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/PluginLibraryLogic.h"
 
 #include <algorithm>
@@ -45,7 +46,7 @@ LibraryCard::Layout LibraryCard::layout() const
     const int starSide = std::max(m.ctl, 44);
     l.star = {w - pad - starSide, (h - starSide) / 2, starSide, starSide};
     const auto small = font(TypeRole::Caption);
-    const int latencyW = std::max(textWidth(small, "00,0 ms"), textWidth(small, "excede")) + 4;
+    const int latencyW = std::max(textWidth(small, "00,0 ms"), textWidth(small, tr("app.library.card.exceeds"))) + 4;
     l.latency = {l.star.getX() - kGapToText / 2 - latencyW, 0, latencyW, h};
 
     const auto place = [&](int boxW, Layout& out)
@@ -158,7 +159,7 @@ void LibraryCard::paint(juce::Graphics& g)
     g.drawText(latency, l.latency.getX(), latTop, l.latency.getWidth(), lineMeta, juce::Justification::centredRight,
                false);
     if (model_.exceeds)
-        g.drawText("excede", l.latency.getX(), latTop + lineMeta, l.latency.getWidth(), lineMeta,
+        g.drawText(tr("app.library.card.exceeds"), l.latency.getX(), latTop + lineMeta, l.latency.getWidth(), lineMeta,
                    juce::Justification::centredRight, false);
 
     // Estrella: relleno = favorito, contorno = no (no se codifica sólo por color).

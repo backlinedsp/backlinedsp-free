@@ -6,6 +6,7 @@
 #include "plugins/ScanProtocol.h"
 #include "plugins/clap/ClapLibrary.h"
 #include "plugins/clap/ClapPluginInstance.h"
+#include "protocol/EngineTexts.h"
 #include "protocol/Env.h"
 #include "session/PathRoots.h"
 
@@ -109,12 +110,12 @@ public:
     {
         if (description.ref.uid.empty())
         {
-            done(nullptr, "plugin.loadFailed: uid CLAP vacío");
+            done(nullptr, "plugin.loadFailed: " + engine_texts::loaderEmptyClapUid());
             return;
         }
         if (description.absolutePath.empty())
         {
-            done(nullptr, "plugin.loadFailed: la descripción no tiene ruta en esta máquina");
+            done(nullptr, "plugin.loadFailed: " + engine_texts::loaderNoPath());
             return;
         }
         std::string error;

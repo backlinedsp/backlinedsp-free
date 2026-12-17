@@ -87,6 +87,9 @@ struct TransferPlan
 [[nodiscard]] double chainLatencyMs(const ChannelView& channel);
 /// «1 plugin · 0,7 ms a 48 kHz» / «3 plugins · 4,1 ms a 48 kHz»; sin dato de latencia, «3 plugins». UTF-8.
 [[nodiscard]] std::string transferSummary(int pluginCount, double latencyMs, double sampleRate);
+/// Las piezas de `transferSummary` (WS-314): «1 plugin» y, con latencia, «0,7 ms a 48 kHz». El resumen es esas piezas
+/// unidas con « · »; quien recorta el resumen pieza a pieza usa éstas y no parte el texto ya compuesto.
+[[nodiscard]] std::vector<std::string> transferSummaryPieces(int pluginCount, double latencyMs, double sampleRate);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Recorte por palabra (WS-102): el texto que no cabe pierde palabras enteras y acaba en «…»; nunca se parte una
@@ -105,10 +108,19 @@ using TextMeasure = std::function<float(const std::string&)>;
                                            const std::string& suffix, const std::string& fallback, float maxWidth,
                                            const TextMeasure& measure);
 
+/// Igual que arriba, pero el título entero sale de `make(nombre)` (una clave del catálogo con el nombre como marcador):
+/// el nombre pierde palabras y acaba en «…» hasta que el título cabe; si ni una palabra cabe, `fallback` (WS-314).
+[[nodiscard]] std::string fitTitleWithName(const std::function<std::string(const std::string&)>& make,
+                                           const std::string& name, const std::string& fallback, float maxWidth,
+                                           const TextMeasure& measure);
+
 /// Fila de la lista «Aplicar plantilla…»: «nombre  ·  resumen  ·  fecha». El ancho de la fecha se reserva siempre; lo
 /// que se recorta es antes el resumen (pieza a pieza) y luego el nombre (por palabra). Sin fecha, «nombre · resumen».
 [[nodiscard]] std::string fitTemplateRow(const std::string& name, const std::string& summary, const std::string& date,
                                          float maxWidth, const TextMeasure& measure);
+/// Lo mismo con las piezas del resumen ya separadas (`transferSummaryPieces`), sin partir texto traducido (WS-314).
+[[nodiscard]] std::string fitTemplateRow(const std::string& name, const std::vector<std::string>& pieces,
+                                         const std::string& date, float maxWidth, const TextMeasure& measure);
 /// La fuente que representa la cadena entera del canal (nullopt si no existe).
 [[nodiscard]] std::optional<TransferSource> chainSource(const RackState& rack, ChannelId channel);
 /// «2 · Guitarra» (sólo «2» si no tiene nombre). UTF-8.

@@ -4,6 +4,7 @@
 // pantalla". Sin ventanas reales, sin dispositivos de audio ni entrada simulada. Nombres de caso solo ASCII
 // (ctest/Windows).
 
+#include "OutcomeSupport.h"
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/RackView.h"
@@ -166,10 +167,12 @@ TEST_CASE_METHOD(JuceFixture, "ws044b ui real: + Plugin on a graph loads from th
                       [&](const ChainEdgeView& e) { return e.from == selected && e.to == pre; }));
 
     // Y se le puede dar otra entrada con dos toques como a cualquier nodo: entrada -> plugin nuevo.
+    const auto outcomesBefore = rig.outcomes.size();
     chain->tapOutPort(makeNodeId(NodeSpace::ChannelInput, 1));
     chain->tapInPort(selected, InputPort::Main);
     REQUIRE(rig.waitFor([&] { return chain->state().edges.size() == edges + 2; }));
-    CHECK(rig.outcomes.back().errorCode.empty());
+    // WS-316: la respuesta de SU orden (`routing.connect`), no la última de la lista (puede ser un aviso del motor).
+    (void)backlinedsp::testing::expectAnswer(rig, "routing.connect", outcomesBefore);
 }
 
 TEST_CASE_METHOD(JuceFixture, "ws044b ui real: closing the library without a pick leaves the chain as it was",

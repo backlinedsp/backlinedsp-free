@@ -5,6 +5,7 @@
 // y SHOW. Sin ventanas reales, sin dispositivos de audio y sin entrada simulada. Nombres de caso sólo ASCII
 // (ctest/Windows).
 
+#include "OutcomeSupport.h"
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/RackView.h"
@@ -167,6 +168,7 @@ TEST_CASE_METHOD(JuceFixture,
 
     const int loadsBefore = rig.count("plugin.load");
     const int routingBefore = rig.routingOrders();
+    const auto outcomesMark = rig.outcomes.size();
 
     // «⋯» del plugin -> «+ Rama en paralelo» -> biblioteca -> tarjeta -> «Elegir»
     chain->openMenu(firstNode);
@@ -188,7 +190,8 @@ TEST_CASE_METHOD(JuceFixture,
     REQUIRE(rig.waitFor([&] { return rig.count("plugin.load") == loadsBefore + 1; }));
     CHECK(rig.count("plugin.load") == loadsBefore + 1);
     CHECK(rig.routingOrders() == routingBefore);
-    CHECK(rig.outcomes.back().errorCode.empty());
+    // WS-316: la respuesta de SU orden, no la última de la lista (después puede llegar un aviso del motor).
+    (void)backlinedsp::testing::expectAnswer(rig, "plugin.load", outcomesMark);
 
     // Topología: entrada -> {primero, nuevo} -> unión -> segundo; la unión dice «⊕ 2 ramas».
     const auto& st = chain->state();

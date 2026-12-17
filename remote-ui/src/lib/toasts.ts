@@ -3,6 +3,8 @@
 //    un aviso informativo nunca los desplaza ni los oculta mientras duren; se muestran hasta dos, seguridad arriba.
 //  - Un aviso largo se recorta con una marca que lleva a Ajustes, donde el texto completo queda en «Últimos avisos».
 
+import { t } from './i18n';
+
 export type ToastLevel = 'info' | 'warning' | 'error';
 
 export interface ToastItem {
@@ -22,7 +24,8 @@ export const MAX_TOAST_LOG = 8;
 /** Caracteres por línea que se presupone en un teléfono (para decidir el recorte sin medir). */
 export const CHARS_PER_LINE = 40;
 /** Marca de recorte: dónde leer el texto completo. */
-export const TRUNCATED_MARK = '… (completo en Ajustes)';
+// La constante se calcula al importar (en `es`; la leen los tests); `displayToastText` usa la marca del idioma vigente.
+export const TRUNCATED_MARK = t('remote.toast.truncated');
 
 /** Líneas totales máximas del carril flotante (entre todos los avisos visibles). */
 export const FLOAT_TOTAL_LINES = 6;
@@ -40,13 +43,14 @@ export function toastMaxLines(reserved: boolean, count = 1): number {
 export function displayToastText(text: string, maxLines: number): string {
   const budget = Math.max(1, maxLines) * CHARS_PER_LINE;
   if (text.length <= budget) return text;
-  return text.slice(0, Math.max(1, budget - TRUNCATED_MARK.length)).trimEnd() + TRUNCATED_MARK;
+  const mark = t('remote.toast.truncated');
+  return text.slice(0, Math.max(1, budget - mark.length)).trimEnd() + mark;
 }
 
 /** Prioridad de un aviso: 2 fallo de seguridad (error de pánico), 1 resto de seguridad, 0 informativo. */
-export function toastPriority(t: ToastItem): number {
-  if (!t.safety) return 0;
-  return t.level === 'error' ? 2 : 1;
+export function toastPriority(toast: ToastItem): number {
+  if (!toast.safety) return 0;
+  return toast.level === 'error' ? 2 : 1;
 }
 
 /** Añade un aviso: si hay demasiados sale el de menor prioridad y, entre iguales, el más antiguo. */

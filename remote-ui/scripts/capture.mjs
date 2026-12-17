@@ -1,6 +1,6 @@
 // Capturas de pantalla del remoto con Chromium en modo headless (sin ventana): arranca backlinedsp-free --headless con
 // carpeta de datos temporal y puerto libre, prepara un estado de ejemplo y fotografía la app servida por el propio
-// motor. Uso: node scripts/capture.mjs <carpeta de salida> [sufijo]. Variables: BACKLINEDSP_ENGINE_EXE,
+// motor. Uso: node scripts/capture.mjs <carpeta de salida> [sufijo] [--lang=<código>] [--with-scan]. Variables: BACKLINEDSP_ENGINE_EXE,
 // BACKLINEDSP_CHROMIUM, BACKLINEDSP_TEST_CLAP. Nunca abre el navegador del usuario: Chrome va con --headless, perfil
 // temporal propio y puerto de depuración en loopback; los toques se envían por el protocolo de depuración (no son
 // entrada del sistema operativo: no hay teclado ni ratón simulados y no se toca ninguna ventana).
@@ -10,6 +10,12 @@
 //
 // Además de las imágenes escribe `<sufijo>-touch-audit.txt` (objetivos táctiles de cada vista) y comprueba que arrastrar
 // un deslizador con el dedo cambia el parámetro del motor sin desplazar la página.
+//
+// Idioma (WS-328): `--lang=en` o BACKLINEDSP_TEST_LANG (alias WORKSTAGE_TEST_LANG) añaden `?lang=` a todas las URL (el
+// inglés de la app no está publicado: sólo se activa con petición explícita). Los textos con los que el script busca
+// controles o compara (pestañas, etiquetas accesibles, listas) salen del catálogo `i18n/remote/<idioma>.json` (con el
+// español de respaldo), no de literales en español; los nombres de ejemplo que el script crea (cues, mapeos) siguen el
+// idioma. La sesión de ejemplo del repositorio (`session-v1-example.wstage`) se copia traducida al inglés (WS-333) con `--lang=en`.
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -20,8 +26,32 @@ import WebSocket from 'ws';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const repo = resolve(root, '..');
-const out = resolve(process.argv[2] ?? join(repo, 'tasks', 'evidence', 'WS-037'));
-const suffix = process.argv[3] ?? '-b';
+const positional = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const out = resolve(positional[0] ?? join(repo, 'tasks', 'evidence', 'WS-037'));
+const suffix = positional[1] ?? '-b';
+const withScan = process.argv.slice(2).includes('--with-scan');
+const langArg = process.argv.slice(2).find((a) => a.startsWith('--lang='))?.slice('--lang='.length);
+const lang = (langArg ?? process.env.BACKLINEDSP_TEST_LANG ?? process.env.WORKSTAGE_TEST_LANG ?? '').trim();
+if (lang && !/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(lang)) {
+  console.error(`Idioma no válido: ${lang}`);
+  process.exit(2);
+}
+const langQuery = lang ? `lang=${encodeURIComponent(lang)}` : '';
+const langBase = lang.toLowerCase().split('-')[0];
+const catalogOf = (code) => {
+  const file = join(repo, 'i18n', 'remote', `${code}.json`);
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+};
+const catalogEs = catalogOf('es');
+const catalogLang = lang ? { ...catalogOf(langBase), ...catalogOf(lang) } : catalogEs;
+/** Texto del catálogo del idioma de captura (español de respaldo), con `{variable}` sustituidas. Falla si la clave no existe. */
+const t = (key, vars = {}) => {
+  const text = catalogLang[key] ?? catalogEs[key];
+  if (text === undefined) throw new Error(`Clave de catálogo inexistente: ${key}`);
+  return text.replace(/\{(\w+)\}/g, (m, name) => (name in vars ? String(vars[name]) : m));
+};
+/** Nombre de ejemplo que crea el propio script: `es` por defecto, `en` con el inglés de captura. */
+const sample = (es, en) => (langBase === 'en' ? en : es);
 const dist = join(root, 'dist');
 const fixture = join(repo, 'core', 'tests', 'fixtures', 'legacy', 'session-v1-example.wstage');
 
@@ -93,7 +123,29 @@ const EMPTY_PLUGIN_FOLDERS = {
   CLAP_PATH: ''
 };
 const profile = makeScratchDir('backlinedsp-ws037-chrome-');
-copyFileSync(fixture, join(dataDir, 'sesion.wstage'));
+if (langBase === 'en') {
+  // WS-333: con el inglés de captura, la sesión de ejemplo lleva nombres de escenario en inglés (la misma lista que
+  // core/ui/tests/CaptureSession.h; el fixture del repositorio no se toca, se escribe una copia traducida).
+  const names = {
+    'Bar La Ruta - viernes': 'The Anchor - Friday',
+    'Voz principal': 'Lead Vox',
+    'Voz 2': 'Vox 2',
+    'Bajo DI': 'Bass DI',
+    'Bus FX': 'FX Bus',
+    'EQ voz': 'Vox EQ',
+    'Dinámica voz': 'Vox Comp',
+    'Canción 1 - balada': 'Song 1 - ballad'
+  };
+  const session = JSON.parse(readFileSync(fixture, 'utf8'));
+  const tr = (x) => names[x] ?? x;
+  session.name = tr(session.name);
+  for (const c of session.channels ?? []) c.name = tr(c.name);
+  for (const p of session.plugins ?? []) p.label = tr(p.label);
+  for (const sn of session.snapshots ?? []) sn.name = tr(sn.name);
+  writeFileSync(join(dataDir, 'sesion.wstage'), JSON.stringify(session, null, 2));
+} else {
+  copyFileSync(fixture, join(dataDir, 'sesion.wstage'));
+}
 mkdirSync(join(dataDir, 'cpf'));
 mkdirSync(join(dataDir, 'clap'));
 if (testClap) copyFileSync(testClap, join(dataDir, 'clap', 'ws-test.clap'));
@@ -154,8 +206,8 @@ try {
     return body.state ?? body.data?.state ?? body;
   };
 
-  await must('snapshot.save', { name: 'Canción 2 - rock' });
-  await must('snapshot.save', { name: 'Final - bises' });
+  await must('snapshot.save', { name: sample('Canción 2 - rock', 'Song 2 - rock') });
+  await must('snapshot.save', { name: sample('Final - bises', 'Finale - encore') });
   await must('snapshot.recall', { snapshotId: 'sn1' });
   await must('channel.set', { channelId: 'ch2', mute: true });
   // Canal 1 con ramas paralelas, una suma, una key desde el canal 2 y un envío al bus: la vista Cadena tiene algo que contar.
@@ -169,18 +221,18 @@ try {
   await must('routing.connect', { channelId: 'ch1', from: 'ch2.in', to: 'pl2', port: 'sidechain' });
   // La sesión de ejemplo no tiene bus: se cambia su cuarto canal (una entrada "Bus FX") por un bus de verdad.
   await must('channel.remove', { channelId: 'ch4' });
-  const bus = (await must('channel.addBus', { name: 'Bus FX', width: 2, out: [5, 6] })).channelId;
+  const bus = (await must('channel.addBus', { name: sample('Bus FX', 'FX Bus'), width: 2, out: [5, 6] })).channelId;
   await must('send.add', { channelId: 'ch1', to: { bus }, pre: false });
   await must('send.add', { channelId: 'ch3', to: { bus }, pre: true });
   if (modesRun) {
     // Mapping con algo que enseñar: un mute, un paso de snapshot, un recall por PC y, si hay parámetros, uno con rango.
-    await must('control.binding.add', { source: 'cc:1:20', action: { kind: 'setMute', channel: 'ch2' }, label: 'Mute guitarra' });
-    await must('control.binding.add', { source: 'note:10:41', action: { kind: 'stepSnapshot', step: 1 }, label: 'Siguiente' });
-    await must('control.binding.add', { source: 'pc:1:5', action: { kind: 'recallSnapshot', snapshot: 'sn2' }, label: 'Canción 2' });
+    await must('control.binding.add', { source: 'cc:1:20', action: { kind: 'setMute', channel: 'ch2' }, label: sample('Mute guitarra', 'Mute guitar') });
+    await must('control.binding.add', { source: 'note:10:41', action: { kind: 'stepSnapshot', step: 1 }, label: sample('Siguiente', 'Next') });
+    await must('control.binding.add', { source: 'pc:1:5', action: { kind: 'recallSnapshot', snapshot: 'sn2' }, label: sample('Canción 2', 'Song 2') });
     const st0 = await engineState();
     const firstPlugin = Object.keys(st0.plugins ?? {})[0];
     const firstParam = firstPlugin ? st0.plugins[firstPlugin].paramOrder?.[0] : undefined;
-    if (firstParam) await must('control.binding.add', { source: 'cc:*:7', action: { kind: 'setParam', node: firstPlugin, param: firstParam, min: 0.1, max: 0.9, inverted: true }, label: 'Ganancia' });
+    if (firstParam) await must('control.binding.add', { source: 'cc:*:7', action: { kind: 'setParam', node: firstPlugin, param: firstParam, min: 0.1, max: 0.9, inverted: true }, label: sample('Ganancia', 'Gain') });
     await send('session.save', {}); // sin «sin guardar» en la barra: el estado de ejemplo no debe apretar el bloque del snapshot
     // `BACKLINEDSP_DUMP_STATE=<ruta>` graba el `state.full` real de este estado (envíos, bindings, tres snapshots, audio simulado):
     // es el fixture `remote-ui/tests/fixtures/ws114e-state-full.json` de los tests de proyección de Canales y Mapping.
@@ -225,7 +277,7 @@ try {
     // Con puntero táctil la app elige la densidad Táctil (56 px); sin él, Normal (44 px), como pide el refinamiento de WS-082.
     if (mobile || touch) await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, sessionId);
     // Sin token se usa `localhost`: otro origen, así no hereda el token que los pasos anteriores guardaron en localStorage.
-    const themeQuery = currentTheme ? `theme=${currentTheme}` : '';
+    const themeQuery = [currentTheme ? `theme=${currentTheme}` : '', langQuery].filter(Boolean).join('&');
     const url = noToken
       ? `http://localhost:${port}/${themeQuery ? `?${themeQuery}` : ''}`
       : `http://127.0.0.1:${port}/?token=${token}${themeQuery ? `&${themeQuery}` : ''}${hash}`;
@@ -286,7 +338,7 @@ try {
       currentTheme = theme;
       const E = (base) => `e-05-${base}-${theme}${suffix}.png`;
       const deviceTab = async (page) => {
-        await page.evaluate(`(() => { [...document.querySelectorAll('[role=tab]')].find((b) => b.textContent.trim() === 'Dispositivo')?.click(); })()`);
+        await page.evaluate(`(() => { [...document.querySelectorAll('[role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(t('remote.channels.tab.device'))})?.click(); })()`);
         await sleep(300);
       };
       await shoot(E('tablet-1024-directo'), 1024, 768, '#live', { touch: true });
@@ -312,7 +364,7 @@ try {
 
     // ---- (e) Recorrido con el motor real: lo que hace cada vista ----
     const activeOf = async () => (await engineState()).activeSnapshot;
-    logStep(`motor ${engine}; sesión de ejemplo; audio ${process.env.BACKLINEDSP_CAPTURE_AUDIO ?? 'off'}`);
+    logStep(`motor ${engine}; sesión de ejemplo; audio ${process.env.BACKLINEDSP_CAPTURE_AUDIO ?? 'off'}; idioma ${lang || 'es (por defecto)'}`);
     await shoot(`e-08-01-tablet-directo${suffix}.png`, 1024, 768, '#live', {
       touch: true,
       after: async (page) => {
@@ -323,12 +375,12 @@ try {
         const after = await activeOf();
         logStep(`Directo: un toque en el disparo grande -> snapshot activo ${after}`);
         if (after === before) failures.push('Directo: el disparo no cambió el snapshot');
-        await page.evaluate(`document.querySelector('[aria-label="Snapshot anterior"].step')?.click()`);
+        await page.evaluate(`document.querySelector('[aria-label=${JSON.stringify(t('remote.cue.prev'))}].step')?.click()`);
         await sleep(600);
         const back = await activeOf();
         logStep(`Directo: ‹ -> snapshot activo ${back}`);
         if (back !== before) failures.push('Directo: ‹ no volvió al snapshot anterior');
-        await page.evaluate(`document.querySelector('[aria-label="Snapshot siguiente"].step')?.click()`);
+        await page.evaluate(`document.querySelector('[aria-label=${JSON.stringify(t('remote.cue.next'))}].step')?.click()`);
         await sleep(600);
         logStep(`Directo: › -> snapshot activo ${await activeOf()}`);
         await page.evaluate(`document.querySelector('.panic')?.click()`);
@@ -348,28 +400,28 @@ try {
     await shoot(`e-08-02-tablet-canales-sololectura${suffix}.png`, 1024, 768, '#channels', {
       touch: true,
       after: async (page) => {
-        const edit = await page.evaluate(`[...document.querySelectorAll('button')].map((b) => b.textContent.trim()).filter((t) => /Renombrar|Añadir|Quitar|Subir|Bajar|Aplicar|\\+ Canal|\\+ Bus/.test(t))`);
+        const edit = await page.evaluate(`[...document.querySelectorAll('button')].map((b) => b.textContent.trim()).filter((text) => /Renombrar|Añadir|Quitar|Subir|Bajar|Aplicar|\\+ Canal|\\+ Bus|Rename|Add|Remove|Move up|Move down|Apply|\\+ Channel/.test(text))`);
         logStep(`Canales (tablet): botones de edición presentes = ${JSON.stringify(edit)}`);
         if (edit.length) failures.push(`Canales: hay controles de edición ${edit}`);
         const before = (await engineState()).channels.ch1.mute;
-        await page.evaluate(`[...document.querySelectorAll('.actions button')].find((b) => b.textContent.trim() === 'Mute')?.click()`);
+        await page.evaluate(`[...document.querySelectorAll('.actions button')].find((b) => b.textContent.trim() === ${JSON.stringify(t('remote.channel.mute'))})?.click()`);
         await sleep(600);
         const after = (await engineState()).channels.ch1.mute;
         logStep(`Canales (tablet): Mute del canal 1 ${before} -> ${after} (orden ya permitida del remoto)`);
-        await page.evaluate(`[...document.querySelectorAll('.actions button')].find((b) => b.textContent.trim() === 'Mute')?.click()`);
+        await page.evaluate(`[...document.querySelectorAll('.actions button')].find((b) => b.textContent.trim() === ${JSON.stringify(t('remote.channel.mute'))})?.click()`);
         await sleep(300);
       }
     });
     await shoot(`e-08-03-tablet-mapping-sololectura${suffix}.png`, 1024, 768, '#mapping', {
       touch: true,
       after: async (page) => {
-        const rows = await page.evaluate(`document.querySelectorAll('ul[aria-label=Asignaciones] li').length`);
-        const edit = await page.evaluate(`[...document.querySelectorAll('button')].map((b) => b.textContent.trim()).filter((t) => /Aprender|Añadir|Quitar|Rango/.test(t))`);
+        const rows = await page.evaluate(`document.querySelectorAll('ul[aria-label=${JSON.stringify(t('remote.mapping.list.a11y'))}] li').length`);
+        const edit = await page.evaluate(`[...document.querySelectorAll('button')].map((b) => b.textContent.trim()).filter((text) => /Aprender|Añadir|Quitar|Rango|Learn|Add|Remove|Range/.test(text))`);
         logStep(`Mapping (tablet): ${rows} filas; botones de edición presentes = ${JSON.stringify(edit)}`);
         if (edit.length) failures.push(`Mapping: hay controles de edición ${edit}`);
         await page.evaluate(`(() => { const i = document.querySelector('input[type=search]'); i.value = 'mute'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
         await sleep(300);
-        logStep(`Mapping: filtro «mute» -> ${await page.evaluate(`document.querySelectorAll('ul[aria-label=Asignaciones] li').length`)} fila(s)`);
+        logStep(`Mapping: filtro «mute» -> ${await page.evaluate(`document.querySelectorAll('ul[aria-label=${JSON.stringify(t('remote.mapping.list.a11y'))}] li').length`)} fila(s)`);
       }
     });
     await shoot(`e-08-04-telefono-historial${suffix}.png`, 390, 844, '#live', {
@@ -378,16 +430,16 @@ try {
         const hash = () => page.evaluate('location.hash');
         const click = (label) => page.evaluate(`[...document.querySelectorAll('nav button')].find((b) => b.getAttribute('aria-label') === '${label}')?.click()`);
         logStep(`Teléfono: arranca en ${await hash()}`);
-        await click('Cues');
+        await click(t('remote.mode.cues'));
         await sleep(300);
         logStep(`Teléfono: Cues -> ${await hash()}`);
-        await click('Más');
+        await click(t('remote.nav.more'));
         await sleep(300);
         logStep(`Teléfono: Más -> ${await hash()}`);
-        await page.evaluate(`[...document.querySelectorAll('.more button')].find((b) => b.textContent.includes('Canales'))?.click()`);
+        await page.evaluate(`[...document.querySelectorAll('.more button')].find((b) => b.textContent.includes(${JSON.stringify(t('remote.mode.channels'))}))?.click()`);
         await sleep(300);
         logStep(`Teléfono: Más > Canales -> ${await hash()}`);
-        const tabs = await page.evaluate(`[...document.querySelectorAll('nav[aria-label=Vistas] button')].map((b) => b.textContent.trim() + ':' + b.getAttribute('aria-pressed') + ':' + Math.round(b.getBoundingClientRect().height))`);
+        const tabs = await page.evaluate(`[...document.querySelectorAll('nav[aria-label=${JSON.stringify(t('remote.nav.views'))}] button')].map((b) => b.textContent.trim() + ':' + b.getAttribute('aria-pressed') + ':' + Math.round(b.getBoundingClientRect().height))`);
         logStep(`Teléfono: pestaña inferior (texto:resaltada:alto) = ${JSON.stringify(tabs)}`);
         await page.evaluate('history.back()');
         await sleep(400);
@@ -414,7 +466,7 @@ try {
         const after = await activeOf();
         logStep(`SHOW: el disparo de Directo funciona -> ${after}`);
         if (after === before) failures.push('SHOW: Directo no disparó');
-        const modes = await page.evaluate(`[...document.querySelectorAll('nav[aria-label=Modos] button')].map((b) => b.getAttribute('aria-label') + (b.disabled ? ':desactivado' : ''))`);
+        const modes = await page.evaluate(`[...document.querySelectorAll('nav[aria-label=${JSON.stringify(t('remote.nav.modes'))}] button')].map((b) => b.getAttribute('aria-label') + (b.disabled ? ':desactivado' : ''))`);
         logStep(`SHOW: franja de modos = ${JSON.stringify(modes)}`);
         if (modes.some((m) => m.endsWith(':desactivado'))) failures.push('SHOW: un modo está desactivado');
       }
@@ -423,7 +475,7 @@ try {
     const html = await (await fetch(`http://127.0.0.1:${port}/`)).text();
     const asset = /assets\/[^"']+\.js/.exec(html)?.[0];
     const js = asset ? await (await fetch(`http://127.0.0.1:${port}/${asset}`)).text() : '';
-    logStep(`El motor sirve ${asset ?? '(sin bundle)'}: contiene «Modos» = ${js.includes('Modos')}, «Directo» = ${js.includes('Directo')}, «Mapping» = ${js.includes('Mapping')}`);
+    logStep(`El motor sirve ${asset ?? '(sin bundle)'}: contiene «${t('remote.nav.modes')}» = ${js.includes(t('remote.nav.modes'))}, «${t('remote.mode.live')}» = ${js.includes(t('remote.mode.live'))}, «${t('remote.mode.mapping')}» = ${js.includes(t('remote.mode.mapping'))}`);
     writeFileSync(join(out, `e-08-funcionamiento${suffix}.log`), [`WS-114 (e) remoto con el motor real, ${new Date().toString()}`, ...funcLog].join('\n') + '\n');
   }
   for (const theme of modesRun ? [] : themeList) {
@@ -488,7 +540,10 @@ try {
   await shoot(N('05-remote-settings-tablet'), 1024, 768, '#settings', { touch: true });
 
   // Biblioteca: se escanea la carpeta de prueba (nada más) y se fotografía con un plugin elegido.
-  if (testClap) {
+  // `scanner.start` escanea además las carpetas de plugins del sistema de quien ejecuta (extraPaths AÑADE, no sustituye), así que
+  // está apagado por defecto (QA WS-328): sólo con `--with-scan` explícito. Sin él se salta la biblioteca, que depende del escaneo.
+  if (testClap && !withScan) console.log('Biblioteca omitida: sin --with-scan no se llama a scanner.start (escanea carpetas del sistema).');
+  if (testClap && withScan) {
     await must('scanner.start', { formats: ['CLAP'], extraPaths: [join(dataDir, 'clap')] });
     await waitFor('escaneo', async () => {
       const s = (await engineState()).scanner;
@@ -521,7 +576,7 @@ try {
       }
     });
   } else {
-    console.log('Sin ws-test.clap: se omiten las capturas de la biblioteca.');
+    if (!testClap) console.log('Sin ws-test.clap: se omiten las capturas de la biblioteca.');
   }
   await shoot(N('05-remote-connect-phone'), 390, 844, '', { mobile: true, noToken: true });
   } // tanda

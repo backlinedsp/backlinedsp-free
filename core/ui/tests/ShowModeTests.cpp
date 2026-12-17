@@ -123,7 +123,7 @@ TEST_CASE("Show: el menu del slot responde Locked tambien para Reemplazar, y des
     CHECK(applySlotChoice(*engine, PluginId{1}, {SlotAction::CopyToChannel, ChannelId{2}}) == CommandResult::Locked);
     CHECK(applySlotChoice(*engine, PluginId{1}, {SlotAction::Remove, {}}) == CommandResult::Locked);
     CHECK(applySlotChoice(*engine, PluginId{1}, {SlotAction::ToggleBypass, {}}) == CommandResult::Ok);
-    CHECK(describeResult(CommandResult::Locked) == "Bloqueado por modo show");
+    CHECK(describeResult(CommandResult::Locked) == "Bloqueado por el modo SHOW");
 
     REQUIRE(engine->setShowMode(false) == CommandResult::Ok);
     CHECK(applySlotChoice(*engine, PluginId{1}, {SlotAction::MoveDown, {}}) == CommandResult::Ok);

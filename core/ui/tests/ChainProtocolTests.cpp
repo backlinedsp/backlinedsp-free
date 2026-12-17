@@ -4,6 +4,7 @@
 // los textos. Sin ventanas, sin dispositivos de audio ni entrada simulada. ASCII en los nombres de los casos
 // (ctest/Windows).
 
+#include "OutcomeSupport.h"
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/rack/ChainLogic.h"
@@ -271,8 +272,13 @@ TEST_CASE("ws044b real: a cycle the engine refuses leaves the chain untouched an
     const auto before = rig.chain(1);
     REQUIRE(rig.source.connect(ChannelId{1}, {EndpointKind::Plugin, 2}, {EndpointKind::Plugin, 1}, InputPort::Main) ==
             CommandResult::Ok);
-    REQUIRE(rig.waitFor([&] { return !rig.outcomes.empty(); }));
-    CHECK(rig.outcomes.back().result == CommandResult::Invalid);
-    CHECK(rig.outcomes.back().errorCode == "routing.cycle");
+    // WS-316: la respuesta de SU orden (`routing.connect`), no «la primera» ni «la última» de la lista.
+    const bool answered =
+        rig.waitFor([&] { return backlinedsp::testing::findOutcome(rig.outcomes, "routing.connect") != nullptr; });
+    CAPTURE(backlinedsp::testing::describeOutcomes(rig.outcomes));
+    REQUIRE(answered);
+    const auto answer = *backlinedsp::testing::findOutcome(rig.outcomes, "routing.connect");
+    CHECK(answer.result == CommandResult::Invalid);
+    CHECK(answer.errorCode == "routing.cycle");
     CHECK(rig.chain(1) == before);
 }

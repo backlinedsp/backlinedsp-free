@@ -1,10 +1,12 @@
 #include "backlinedsp/ui/ChainOutputColumn.h"
+#include "backlinedsp/ui/DesignText.h"
 
 #include "backlinedsp/ui/rack/FaderGestureLogic.h"
 #include "backlinedsp/ui/rack/StageGainLogic.h"
 
 #include "backlinedsp/ui/HelpTexts.h"
 #include "backlinedsp/ui/LayoutMetrics.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include <algorithm>
 #include <cmath>
@@ -413,7 +415,8 @@ public:
     }
     void setValueAsString(const juce::String& newValue) override
     {
-        setValue(newValue.getDoubleValue());
+        if (const auto parsed = parseNumberText(newValue.toRawUTF8())) // WS-297: coma o punto
+            setValue(*parsed);
     }
     AccessibleValueRange getRange() const override
     {
@@ -442,7 +445,7 @@ ChainOutputColumn::RowView::RowView()
         addAndMakeVisible(*c);
     pre.setNoIcon(true);
     mute.setNoIcon(true);
-    mute.setText("M");
+    mute.setText(tr("app.rack.mark.mute"));
     mute.setTone(ButtonTone::Danger);
     open.setIcon(Icon::ChevronRight);
     more.setIcon(Icon::More); // WS-166 (b)
@@ -509,7 +512,7 @@ void ChainOutputColumn::RowView::refreshTexts()
     const bool exists = row_.exists();
     const bool fromSide = side_ == Side::FromChannel;
     const juce::String name = text(fromSide ? row_.fromName : row_.busName);
-    setTextIf(pre, exists && row_.pre ? juce::String("Pre") : juce::String("Post"));
+    setTextIf(pre, exists && row_.pre ? tr("app.chain.sendRow.pre") : tr("app.chain.sendRow.post"));
     pre.setToggled(exists && row_.pre);
     mute.setToggled(exists && row_.mute);
     remove.setVisible(exists);
@@ -533,16 +536,19 @@ void ChainOutputColumn::RowView::refreshTexts()
     pre.setDescription(showMode_ && exists ? text(routingShowReason()) : juce::String());
     remove.setDescription(showMode_ ? text(routingShowReason()) : juce::String());
     mute.setDescription(exists ? juce::String() : text(sendNeedsFaderNotice()));
-    const juce::String of = fromSide ? ws("del envío de ") : ws("del envío a ");
-    fader.setTitle(ws("Nivel ") + of + name);
-    value.setAccessibleName(ws("Nivel ") + of + name + ws(": escribir el valor"));
-    pre.setAccessibleName(ws("Toma ") + of + name);
-    mute.setAccessibleName(ws("Mute ") + of + name);
-    more.setAccessibleName(ws("Toma ") + of + name + ws(": ") + text(row_.tapText) + ws(", abrir el menú"));
+    // Cada nombre accesible es una frase completa por sentido del envío («de» el canal o «a» el bus).
+    const std::string who = name.toStdString();
+    const auto named = [&](const char* from, const char* to) { return tr(fromSide ? from : to, {{"name", who}}); };
+    fader.setTitle(named("app.chain.sendRow.level.from", "app.chain.sendRow.level.to"));
+    value.setAccessibleName(named("app.chain.sendRow.value.from", "app.chain.sendRow.value.to"));
+    pre.setAccessibleName(named("app.chain.sendRow.tapName.from", "app.chain.sendRow.tapName.to"));
+    mute.setAccessibleName(named("app.chain.sendRow.mute.from", "app.chain.sendRow.mute.to"));
+    more.setAccessibleName(tr(fromSide ? "app.chain.sendRow.more.from" : "app.chain.sendRow.more.to",
+                              {{"name", who}, {"tap", row_.tapText}}));
     more.setDescription(showMode_ && exists ? text(sendTapShowReason()) : juce::String());
-    open.setAccessibleName(ws("Abrir la Cadena de ") + name);
-    remove.setAccessibleName(ws("Quitar el envío ") + (fromSide ? ws("de ") : ws("a ")) + name);
-    setTitle((fromSide ? ws("Envío de ") : ws("Envío a ")) + name);
+    open.setAccessibleName(tr("app.chain.sendRow.open", {{"name", who}}));
+    remove.setAccessibleName(named("app.chain.sendRow.remove.from", "app.chain.sendRow.remove.to"));
+    setTitle(named("app.chain.sendRow.title.from", "app.chain.sendRow.title.to"));
     repaint();
 }
 
@@ -616,7 +622,8 @@ void ChainOutputColumn::RowView::paint(juce::Graphics& g)
     {
         g.setColour(theme_.textSecondary());
         g.setFont(theme_.uiFont(density_));
-        g.drawText(ws("Toma: ") + text(row_.tapText), tapArea_, juce::Justification::centredLeft, true);
+        g.drawText(tr("app.chain.sendRow.tap", {{"tap", row_.tapText}}), tapArea_, juce::Justification::centredLeft,
+                   true);
     }
 }
 
@@ -627,7 +634,7 @@ ChainOutputColumn::KeyRowView::KeyRowView()
 {
     addAndMakeVisible(remove);
     remove.setNoIcon(true);
-    remove.setText("Quitar");
+    remove.setText(tr("app.chain.menu.remove"));
     help::set(remove, "chain.col-key-remove");
 }
 
@@ -660,7 +667,7 @@ void ChainOutputColumn::KeyRowView::update(const KeyRow& row, bool showMode)
     row_ = row;
     setAlphaIf(remove, showMode ? kDim : 1.0f);
     remove.setDescription(showMode ? text(routingShowReason()) : juce::String());
-    remove.setAccessibleName(ws("Quitar la key: ") + text(row.text));
+    remove.setAccessibleName(tr("app.chain.keyRow.remove", {{"text", row.text}}));
     setTitle(text(row.text));
     repaint();
 }
@@ -682,12 +689,12 @@ void ChainOutputColumn::Content::paint(juce::Graphics& g)
     const auto& t = owner->theme();
     g.setColour(t.textSecondary());
     g.setFont(t.uiFont(owner->density(), true));
-    g.drawText(ws("KEYS QUE MANDA"), keysCaption, juce::Justification::centredLeft, true);
+    g.drawText(tr("app.chain.column.keysCaption"), keysCaption, juce::Justification::centredLeft, true);
 }
 
 ChainOutputColumn::ChainOutputColumn()
 {
-    setTitle(ws("Salida y envíos"));
+    setTitle(tr("app.chain.column.title"));
     addAndMakeVisible(route_);
     addAndMakeVisible(fader_);
     addAndMakeVisible(faderValue_);
@@ -700,15 +707,15 @@ ChainOutputColumn::ChainOutputColumn()
     viewport_.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::nonHover);
     content_.owner = this;
 
-    route_.setAccessibleName(ws("Va a: salida del canal"));
+    route_.setAccessibleName(tr("app.chain.column.route"));
     route_.onClick = [this]
     {
         if (onRoute)
             onRoute();
     };
-    fader_.setTitle(ws("Fader del canal"));
+    fader_.setTitle(tr("app.rack.strip.fader"));
     faderValue_.setNoIcon(true);
-    faderValue_.setAccessibleName(ws("Nivel del fader del canal: escribir el valor"));
+    faderValue_.setAccessibleName(tr("app.chain.column.faderValue"));
     faderValue_.onClick = [this]
     {
         if (onFaderValue)
@@ -722,9 +729,9 @@ ChainOutputColumn::ChainOutputColumn()
     };
     // WS-214: la ganancia de entrada (el mismo deslizador y el mismo valor tecleable que la fila «Fader»)
     gain_.setRange(kStageMinDb, kStageMaxDb);
-    gain_.setTitle(ws("Ganancia de entrada de la cadena"));
+    gain_.setTitle(tr("app.chain.column.gain"));
     gainValue_.setNoIcon(true);
-    gainValue_.setAccessibleName(ws("Ganancia de entrada: escribir el valor"));
+    gainValue_.setAccessibleName(tr("app.chain.column.gainValue"));
     gainValue_.onClick = [this]
     {
         if (onGainValue)
@@ -740,7 +747,7 @@ ChainOutputColumn::ChainOutputColumn()
     help::set(gainValue_, "chain.col-gain-value");
     addEffectBus_.setNoIcon(true);
     addEffectBus_.setText(ws(effectBusButtonText()));
-    addEffectBus_.setAccessibleName(ws("Crear un bus de efecto nuevo con un plugin y enviarle este canal"));
+    addEffectBus_.setAccessibleName(tr("app.chain.column.addEffectBus"));
     addEffectBus_.onClick = [this]
     {
         if (onAddEffectBus)
@@ -939,7 +946,11 @@ void ChainOutputColumn::setData(const OutputColumnData& data)
     const bool validChanged = data_.valid != data.valid || data_.paDetail.isEmpty() != data.paDetail.isEmpty() ||
                               data_.gainKnown != data.gainKnown;
     data_ = data;
-    route_.setPort(data.route);
+    // WS-308 (X5): «Va a: Sal 1-2» y, si no cabe, sólo «Sal 1-2» (el dato), en vez de cortar la frase por palabras.
+    if (data.routeValue.isNotEmpty() && data.routeValue != data.route)
+        route_.setPortForms({data.route, data.routeValue});
+    else
+        route_.setPort(data.route);
     route_.setLocked(data.showMode);
     fader_.setValueDb(data.faderDb);
     setTextIf(faderValue_, levelText(fader_.dragging() ? fader_.valueDb() : data.faderDb));
@@ -966,7 +977,7 @@ void ChainOutputColumn::paint(juce::Graphics& g)
     g.fillRect(0, 0, 1, getHeight());
     g.setColour(t.textSecondary());
     g.setFont(t.uiFont(density(), true));
-    g.drawText(ws("SALIDA Y ENVÍOS"), headerArea_, juce::Justification::centredLeft, true);
+    g.drawText(tr("app.chain.column.caption"), headerArea_, juce::Justification::centredLeft, true);
     g.setFont(t.uiFont(density()));
     g.drawFittedText(data_.pa, paArea_, juce::Justification::centredLeft, 1);
     if (!paDetailArea_.isEmpty()) // WS-166 (a): «Voz 5,5 ms + Batería 1,3 ms = 6,8 ms»
@@ -976,18 +987,18 @@ void ChainOutputColumn::paint(juce::Graphics& g)
     }
     g.setColour(t.textPrimary());
     g.setFont(t.uiFont(density(), true));
-    g.drawText(ws("Fader"), faderLabelArea_, juce::Justification::centredLeft, true);
+    g.drawText(tr("app.rack.fader"), faderLabelArea_, juce::Justification::centredLeft, true);
     if (!gainCaptionArea_.isEmpty())
     {
         g.setColour(t.textPrimary());
         g.setFont(t.uiFont(density(), true));
-        g.drawText(ws("Ganancia de entrada"), gainCaptionArea_, juce::Justification::centredLeft, true);
+        g.drawText(tr("app.chain.column.gainLabel"), gainCaptionArea_, juce::Justification::centredLeft, true);
     }
     if (!sendsCaption_.isEmpty())
     {
         g.setColour(t.textSecondary());
         g.setFont(t.uiFont(density(), true));
-        g.drawText(ws("ENVÍOS A BUSES"), sendsCaption_, juce::Justification::centredLeft, true);
+        g.drawText(tr("app.chain.column.busSends"), sendsCaption_, juce::Justification::centredLeft, true);
     }
 }
 
@@ -1072,7 +1083,7 @@ void ChainOutputColumn::layoutContent()
 // ---------------------------------------------------------------------------------------------------------------------
 ChainReceivesPanel::ChainReceivesPanel()
 {
-    setTitle(ws("Recibe de"));
+    setTitle(tr("app.chain.receives.name"));
     setWantsKeyboardFocus(true);
     addAndMakeVisible(viewport_);
     viewport_.setViewedComponent(&content_, false);
@@ -1245,7 +1256,9 @@ void ChainReceivesPanel::paint(juce::Graphics& g)
     g.drawRoundedRectangle(box_.toFloat(), radius, 2.0f);
     g.setColour(t.textPrimary());
     g.setFont(t.uiFont(density(), true));
-    g.drawFittedText(data_.title + ws(" \u00b7 ") + data_.busName, titleArea_, juce::Justification::centredLeft, 1);
+    g.drawFittedText(
+        tr("app.chain.receives.heading", {{"title", data_.title.toStdString()}, {"bus", data_.busName.toStdString()}}),
+        titleArea_, juce::Justification::centredLeft, 1);
     if (!membersArea_.isEmpty())
     {
         g.setColour(t.textSecondary());
@@ -1256,9 +1269,9 @@ void ChainReceivesPanel::paint(juce::Graphics& g)
     {
         g.setColour(t.textSecondary());
         g.setFont(t.uiFont(density()));
-        g.drawFittedText(ws(data_.members.isEmpty() ? "Ningún otro canal puede enviarle."
-                                                    : "Nadie le envía: sólo salen por él los de arriba."),
-                         viewport_.getBounds(), juce::Justification::centred, 2);
+        g.drawFittedText(
+            tr(data_.members.isEmpty() ? "app.chain.receives.nobodyCan" : "app.chain.receives.nobodySends"),
+            viewport_.getBounds(), juce::Justification::centred, 2);
     }
 }
 

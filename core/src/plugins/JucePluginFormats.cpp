@@ -7,6 +7,7 @@
 #include "plugins/LatencyProbe.h"
 #include "plugins/PluginUid.h"
 #include "plugins/clap/ClapPluginFormat.h"
+#include "protocol/EngineTexts.h"
 #include "session/PathRoots.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -119,9 +120,8 @@ protected:
                                                                       setup.maxBlockSize, message);
             if (instance == nullptr)
             {
-                done(nullptr,
-                     "plugin.loadFailed: " +
-                         (message.isEmpty() ? std::string("el formato no creó la instancia") : message.toStdString()));
+                done(nullptr, "plugin.loadFailed: " + (message.isEmpty() ? engine_texts::loaderFormatCreateFailed()
+                                                                         : message.toStdString()));
                 return;
             }
             done(wrapJucePlugin(std::move(instance), std::move(description), std::string(codec_)), {});
@@ -195,12 +195,12 @@ public:
         const auto classId = parseVst3ClassId(description.ref.uid);
         if (!classId)
         {
-            done(nullptr, "plugin.loadFailed: uid VST3 no válido (se esperan 32 dígitos hexadecimales)");
+            done(nullptr, "plugin.loadFailed: " + engine_texts::loaderInvalidVst3Uid());
             return;
         }
         if (description.absolutePath.empty())
         {
-            done(nullptr, "plugin.loadFailed: la descripción no tiene ruta en esta máquina");
+            done(nullptr, "plugin.loadFailed: " + engine_texts::loaderNoPath());
             return;
         }
 
@@ -272,7 +272,7 @@ public:
         const auto identifier = juceIdentifierFromAuUid(description.ref.uid);
         if (!identifier)
         {
-            done(nullptr, "plugin.loadFailed: uid AU no válido (se espera tipo:subtipo:fabricante)");
+            done(nullptr, "plugin.loadFailed: " + engine_texts::loaderInvalidAuUid());
             return;
         }
         juce::PluginDescription juceDescription;

@@ -119,6 +119,7 @@ std::vector<Command> oneOfEachCommand()
     all.push_back(PluginListenBypass{PluginId{2}, true});                                 // WS-220 (a)
     all.push_back(ListenSet{std::vector<int>{3, 4}, std::string("afl"), -12.0f});         // WS-252 (b)
     all.push_back(ListenClear{});                                                         // WS-252 (b)
+    all.push_back(SessionNew{"Untitled"});                                                // WS-348
     // --- WS-022 ---
     AudioListDevices detailed;
     detailed.backend = "ASIO";

@@ -680,6 +680,39 @@ TEST_CASE_METHOD(JuceFixture, "ws249b startup: a file that could not be opened i
     CHECK_FALSE(rig.shell.alertListOpen());
 }
 
+// WS-334 (2a3): el aviso de arranque lleva `args` (la ruta y el motivo) y se compone al mostrarlo; la identidad («una
+// vez por texto») es el `message` del motor, no el texto compuesto. `message` y `args` se eligen distintos a propósito:
+// si el aviso se mostrara tal cual, o se deduplicara por el texto compuesto, el test fallaría.
+TEST_CASE_METHOD(JuceFixture, "ws334f startup: the open-failed notice composes its args; its identity is the message",
+                 "[ws334f][recovery][notice]")
+{
+    FlowRig rig;
+    CommandOutcome failed = outcome("notice", CommandResult::Ok, "session.openFailed", "texto del motor");
+    failed.level = "warning";
+    failed.loadId = 3;
+    failed.args = R"({"path":"x.backline","reason":{"code":"session.fileUnreadable","args":{"form":"open"}}})";
+    rig.shell.showOutcome(failed);
+    REQUIRE(rig.notice("session.problem"));
+    const std::string composed = "No se pudo abrir la sesi\xC3\xB3n \xC2\xAB"
+                                 "x.backline\xC2\xBB: No se pudo abrir el archivo de sesi\xC3\xB3n.. BacklineDSP ha "
+                                 "empezado con una sesi\xC3\xB3n "
+                                 "vac\xC3\xAD"
+                                 "a.";
+    CHECK(rig.shell.noticeCenter().find("session.problem")->text == composed);
+
+    failed.args = R"({"path":"y.backline","reason":"otro motivo"})"; // el mismo `message`: el motor lo reentrega
+    rig.shell.showOutcome(failed);
+    CHECK(rig.shell.noticeCenter().size() == 1);
+    CHECK(rig.shell.noticeCenter().find("session.problem")->text == composed); // no se vuelve a mostrar
+
+    failed.message = "otro texto del motor"; // otro `message`: otro aviso
+    rig.shell.showOutcome(failed);
+    CHECK(rig.shell.noticeCenter().find("session.problem")->text ==
+          "No se pudo abrir la sesi\xC3\xB3n \xC2\xAB"
+          "y.backline\xC2\xBB: otro motivo. BacklineDSP ha empezado con una sesi\xC3\xB3n vac\xC3\xAD"
+          "a.");
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Barra de menus
 // ---------------------------------------------------------------------------------------------------------------

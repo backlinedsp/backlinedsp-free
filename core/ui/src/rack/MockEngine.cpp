@@ -1,6 +1,7 @@
 #include "backlinedsp/ui/rack/MockEngine.h"
 
 #include "backlinedsp/edition/LimitChecks.h"
+#include "backlinedsp/i18n/I18n.h"         // WS-328: datos de ejemplo en el idioma de captura
 #include "backlinedsp/protocol/Commands.h" // WS-269: isExtensionCommandType
 #include "backlinedsp/session/PluginPlacement.h"
 #include "backlinedsp/session/RecentSessions.h" // WS-249 (a): toIsoUtc
@@ -31,6 +32,18 @@ namespace backlinedsp::ui
 {
 namespace
 {
+/// WS-328: nombres de ejemplo del dispositivo simulado en el idioma de captura. Sólo en inglés cambian; en el resto de
+/// idiomas (también el pseudo-idioma `qps-ploc`) se conservan los de siempre. Imitan lo que el driver informaría, no
+/// son texto de la interfaz.
+bool englishSamples()
+{
+    return backlinedsp::i18n::language() == "en";
+}
+std::string samplePort(const char* es, const char* en, int n)
+{
+    return std::string(englishSamples() ? en : es) + " " + std::to_string(n);
+}
+
 PluginModel makePlugin(SessionModel& s, const char* label, PluginFormatId format, const char* vendor)
 {
     PluginModel p;
@@ -121,7 +134,8 @@ void MockEngine::applyScenario(SessionModel& s, MockScenario scenario)
         while (s.channels.size() < 16)
         {
             const auto n = s.channels.size() + 1;
-            const std::string name = "Canal " + std::to_string(n);
+            const std::string name =
+                std::string(englishSamples() ? "Channel " : "Canal ") + std::to_string(n); // WS-347
             ensureChannel(s, s.channels.size(), name.c_str(), "#6088E0");
         }
         std::size_t i = 0;
@@ -146,13 +160,13 @@ MockEngine::MockEngine(SessionModel session, EditionLimits limits) : session_(st
     for (std::size_t i = 0; i < session_.snapshots.size(); ++i)
         snapshotColours_[session_.snapshots[i].id.value] = kSnapshotColours[i % std::size(kSnapshotColours)];
     io_.engine = EngineState::Running;
-    io_.backend = "Simulado";
-    io_.deviceName = "Dispositivo simulado";
-    io_.inputDevice = io_.outputDevice = "Dispositivo simulado";
+    io_.backend = englishSamples() ? "Simulated" : "Simulado";
+    io_.deviceName = englishSamples() ? "Simulated device" : "Dispositivo simulado";
+    io_.inputDevice = io_.outputDevice = io_.deviceName;
     for (int i = 1; i <= 8; ++i)
     {
-        io_.inputNames.push_back("Entrada " + std::to_string(i));
-        io_.outputNames.push_back("Salida " + std::to_string(i));
+        io_.inputNames.push_back(samplePort("Entrada", "Input", i));
+        io_.outputNames.push_back(samplePort("Salida", "Output", i));
     }
     io_.sampleRates = {44100.0, 48000.0, 96000.0};
     io_.bufferSizes = {32, 64, 128, 256, 512};
@@ -334,7 +348,7 @@ void MockEngine::update(double seconds)
         binding.id = nextBindingId_++;
         binding.source = MidiSource{MidiSourceKind::Note, 10, 36, std::nullopt};
         binding.action.kind = ControlActionKind::Panic;
-        binding.label = "Pánico";
+        binding.label = englishSamples() ? "Panic" : "P\xC3\xA1nico"; // WS-347: como `learnPanic` de la fuente real
         control_.bindings.push_back(std::move(binding));
         refresh(true);
     }
@@ -1312,6 +1326,7 @@ CommandResult MockEngine::selectAudioDevices(const AudioDeviceDescription& devic
     io_.sampleRates = device.sampleRates;
     io_.bufferSizes = device.bufferSizes;
     io_.warnings = device.warnings;
+    io_.warningCauses = device.warningCauses; // WS-334 (4c)
     io_.loopback = {};
     session_.audio.deviceType = device.backend;
     session_.audio.deviceName = name;
@@ -1709,6 +1724,9 @@ CommandResult MockEngine::exportChain(ChannelId channel, const std::string& path
         next.ok = true;
         next.count = static_cast<int>(chain->plugins.size());
         next.warnings = chain->warnings;
+        if (chainWarningCausesPublished_ &&
+            chain->warningCauses.size() == chain->warnings.size()) // WS-334 (4c): como `causeList` del protocolo
+            next.warningCauses = chain->warningCauses;
     }
     else
     {
@@ -1774,6 +1792,9 @@ CommandResult MockEngine::importChain(ChannelId channel, const std::string& path
                 next.stateNotImported = report.stateNotImported;
                 next.substituted = report.substituted;
                 next.warnings = report.warnings;
+                if (chainWarningCausesPublished_ &&
+                    report.warningCauses.size() == report.warnings.size()) // WS-334 (4c)
+                    next.warningCauses = report.warningCauses;
                 changed = report.imported > 0;
             }
         }
@@ -1807,6 +1828,7 @@ CommandResult MockEngine::cancelLoopback()
         return CommandResult::NoChange;
     io_.loopback = {};
     io_.loopback.error = "medida cancelada";
+    io_.loopback.errorCause = R"({"code":"loopback.cancelled"})"; // WS-334 (3b): como el motor real (3a)
     refresh(false);
     return CommandResult::Ok;
 }
@@ -3002,12 +3024,34 @@ void MockEngine::setHasEditor(PluginId plugin, bool hasEditor)
     notifyPlugin(plugin);
 }
 
-void MockEngine::setIoLastError(const std::string& text)
+void MockEngine::setIoLastError(const std::string& text, const std::string& cause)
 {
     io_.lastError = text;
+    io_.lastErrorCause = text.empty() ? std::string() : cause;
     refresh(false);
     RackChange change;
     change.io = true;
+    notify(change);
+}
+
+void MockEngine::setControlLastError(const std::string& text, const std::string& cause)
+{
+    control_.lastError = text;
+    control_.lastErrorCause = text.empty() ? std::string() : cause;
+    refresh(false);
+    RackChange change;
+    change.control = true;
+    notify(change);
+}
+
+void MockEngine::simulateOscEnabled(bool enabled, int port)
+{
+    control_.oscEnabled = enabled;
+    control_.oscOpen = enabled;
+    control_.oscPort = enabled ? port : 0;
+    refresh(false);
+    RackChange change;
+    change.control = true;
     notify(change);
 }
 
@@ -3016,9 +3060,9 @@ void MockEngine::simulateDevicePorts(int inputs, int outputs)
     io_.inputNames.clear();
     io_.outputNames.clear();
     for (int i = 1; i <= inputs; ++i)
-        io_.inputNames.push_back("Entrada " + std::to_string(i));
+        io_.inputNames.push_back(samplePort("Entrada", "Input", i));
     for (int i = 1; i <= outputs; ++i)
-        io_.outputNames.push_back("Salida " + std::to_string(i));
+        io_.outputNames.push_back(samplePort("Salida", "Output", i));
     refresh(true); // el patch de la sesión no se toca (WS-196)
 }
 
@@ -3030,20 +3074,30 @@ void MockEngine::setRejectEditorClose(PluginId plugin, bool reject)
         closeRejects_.erase(plugin.value);
 }
 
-void MockEngine::setRejectEditorOpen(PluginId plugin, const std::string& text)
+void MockEngine::setRejectEditorOpen(PluginId plugin, const std::string& text, const std::string& code)
 {
+    editorRejectCodes_.erase(plugin.value);
     if (text.empty())
         editorRejects_.erase(plugin.value);
     else
+    {
         editorRejects_[plugin.value] = text;
+        if (!code.empty())
+            editorRejectCodes_[plugin.value] = code;
+    }
 }
 
-void MockEngine::setEditorError(PluginId plugin, const std::string& text)
+void MockEngine::setEditorError(PluginId plugin, const std::string& text, const std::string& code)
 {
+    editorErrorCodes_.erase(plugin.value);
     if (text.empty())
         editorErrors_.erase(plugin.value);
     else
+    {
         editorErrors_[plugin.value] = text;
+        if (!code.empty())
+            editorErrorCodes_[plugin.value] = code;
+    }
     notifyPlugin(plugin);
 }
 
@@ -3058,7 +3112,11 @@ PluginDetail MockEngine::pluginDetail(PluginId plugin) const
     d.hasEditor = hasEditorFor(*it);
     d.editor = d.hasEditor ? editorStatus(plugin) : EditorStatus::Closed;
     if (const auto e = editorErrors_.find(plugin.value); e != editorErrors_.end())
+    {
         d.editorError = e->second;
+        if (const auto c = editorErrorCodes_.find(plugin.value); c != editorErrorCodes_.end())
+            d.editorErrorCode = c->second;
+    }
     if (const auto size = editorSizes_.find(plugin.value); size != editorSizes_.end())
         d.editorSize = hiddenEditorSizes_.count(plugin.value) != 0 ? EditorSizeInfo{} : size->second;
     if (d.editor != EditorStatus::Closed)
@@ -3150,11 +3208,15 @@ CommandResult MockEngine::openEditor(PluginId plugin, const EditorPlacement& pla
     if (const auto reject = editorRejects_.find(plugin.value); reject != editorRejects_.end())
     {
         editorErrors_[plugin.value] = reject->second; // WS-092: como el motor real, el rechazo llega como editorError
+        editorErrorCodes_.erase(plugin.value);
+        if (const auto c = editorRejectCodes_.find(plugin.value); c != editorRejectCodes_.end())
+            editorErrorCodes_[plugin.value] = c->second;
         notifyPlugin(plugin);
         return CommandResult::Invalid;
     }
     editorErrors_.erase(plugin.value); // como el motor real: una orden que sale bien borra el rechazo anterior
-    applyOwner(plugin, focus);         // WS-123: antes de pasar a Visible (con la ventana visible no cambia de dueño)
+    editorErrorCodes_.erase(plugin.value);
+    applyOwner(plugin, focus); // WS-123: antes de pasar a Visible (con la ventana visible no cambia de dueño)
     editors_[plugin.value] = EditorStatus::Visible;
     editorPlacements_[plugin.value] = fitted(plugin, placement);
     if (handleOnOpen_ != 0)

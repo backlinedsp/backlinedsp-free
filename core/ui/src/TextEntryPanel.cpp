@@ -9,7 +9,7 @@ namespace backlinedsp::ui
 {
 TextEntryPanel::TextEntryPanel()
 {
-    setTitle("Entrada de texto");
+    setTitle(ui::tr("app.shell.entry.title"));
     setWantsKeyboardFocus(true);
     for (auto* c : std::initializer_list<juce::Component*>{&name_, &description_, &confirm_, &cancel_})
         addAndMakeVisible(*c);
@@ -20,8 +20,8 @@ TextEntryPanel::TextEntryPanel()
         e->setScrollbarsShown(false);
         e->setSelectAllWhenFocused(true);
     }
-    name_.setTitle("Nombre");
-    description_.setTitle(juce::String::fromUTF8("Descripción"));
+    name_.setTitle(ui::tr("app.shell.entry.name"));
+    description_.setTitle(ui::tr("app.shell.entry.description"));
     help::set(name_, "entry.name");
     help::set(description_, "entry.description");
     help::set(confirm_, "entry.confirm");

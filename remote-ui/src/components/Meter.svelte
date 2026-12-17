@@ -3,6 +3,7 @@
   // −12 dB, rojo desde 0 dBFS), pico retenido 1,5 s y lámpara de clip encendida 2 s (un toque la apaga). Lee del bus de
   // medidores, no del estado: un nivel nuevo repinta sólo este componente, y como mucho una vez por fotograma.
   import { onDestroy } from 'svelte';
+  import { t } from '../lib/i18n';
   import {
     METER_AMBER_FROM_DB,
     METER_MIN_DB,
@@ -64,7 +65,7 @@
   style:width="{width}px"
   role="meter"
   tabindex="-1"
-  aria-label={clip ? `${label}: clip encendido, toca para apagar` : label}
+  aria-label={clip ? t('remote.meter.clip.a11y', { label }) : label}
   aria-valuemin={METER_MIN_DB}
   aria-valuemax={6}
   aria-valuenow={Math.round(level)}
@@ -74,7 +75,7 @@
   }}
 >
   {#if showClip}
-    <div class="clip" class:on={clip} aria-hidden="true">{clip ? 'CLIP' : ''}</div>
+    <div class="clip" class:on={clip} aria-hidden="true">{clip ? t('remote.meter.clip') : ''}</div>
   {/if}
   <div
     class="well"

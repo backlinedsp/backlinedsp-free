@@ -33,6 +33,36 @@ std::string getString(const json& object, const char* key, std::string fallback 
     return v != nullptr && v->is_string() ? v->get<std::string>() : fallback;
 }
 
+/// WS-334 (3b): la causa de un texto libre del estado (`lastErrorCode`/`lastErrorArgs`, `errorCode`/`errorArgs`). Sólo
+/// COPIA como texto JSON la causa `args.cause` (`{"code","args"}`) si el `…Code` es el del campo; un motor anterior,
+/// otro código, unos `args` que no son un objeto o sin causa dan vacío y la interfaz enseña el texto. Aquí no se
+/// traduce nada (hilo de red, ADR-0019 §2).
+std::string statusCauseOf(const json& object, const char* codeKey, const char* argsKey, std::string_view fieldCode)
+{
+    if (getString(object, codeKey) != fieldCode)
+        return {};
+    const auto* args = member(object, argsKey);
+    const auto* cause = args != nullptr ? member(*args, "cause") : nullptr;
+    if (cause == nullptr || !cause->is_object())
+        return {};
+    return cause->dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
+/// WS-334 (4c): una lista de causas paralela a una lista de textos (`warningCauses` junto a `warnings`, WS-334 fase 4).
+/// Cada objeto se COPIA como su texto JSON; `null` u otro valor, como vacío (sin forma). Si no es una lista o su tamaño
+/// no coincide con `expected`, se descarta entera y la interfaz enseña los textos del motor. Aquí no se traduce nada
+/// (hilo de red, ADR-0019 §2).
+std::vector<std::string> causeListOf(const json& object, const char* key, std::size_t expected)
+{
+    std::vector<std::string> out;
+    const auto* list = member(object, key);
+    if (list == nullptr || !list->is_array() || list->size() != expected)
+        return out;
+    for (const auto& item : *list)
+        out.push_back(item.is_object() ? item.dump(-1, ' ', false, json::error_handler_t::replace) : std::string{});
+    return out;
+}
+
 double getNumber(const json& object, const char* key, double fallback = 0.0)
 {
     const auto* v = member(object, key);
@@ -143,6 +173,10 @@ std::optional<CutEntry> cutEntryFrom(const json* v)
     e.backend = getString(*v, "backend");
     e.device = getString(*v, "device");
     e.reason = getString(*v, "reason");
+    // WS-334 (4c): `reasonCause` ({"code","args"}) sólo en `deviceLost`; sin ella o ilegible, vacío (se enseña
+    // `reason`).
+    if (const auto* cause = member(*v, "reasonCause"); cause != nullptr && cause->is_object())
+        e.reasonCause = cause->dump(-1, ' ', false, json::error_handler_t::replace);
     e.sampleRate = getNumber(*v, "sampleRate");
     e.bufferSize = getInt(*v, "bufferSize");
     if (const auto* top = member(*v, "topProcesses"); top != nullptr && top->is_array()) // WS-159
@@ -173,7 +207,9 @@ AudioDeviceDescription descriptionFrom(const json& d)
                  : method == "openDevice"   ? DescribeMethod::OpenDevice
                                             : DescribeMethod::None;
     out.warnings = getStrings(d, "warnings");
+    out.warningCauses = causeListOf(d, "warningCauses", out.warnings.size()); // WS-334 (4c)
     out.error = getString(d, "error");
+    out.errorCause = statusCauseOf(d, "errorCode", "errorArgs", "audio.deviceError"); // WS-334 (3b)
     out.elapsedMs = getNumber(d, "elapsedMs");
     return out;
 }
@@ -536,6 +572,7 @@ ControlInfo controlFrom(const json& j)
     info.known = true;
     info.midiOpen = getBool(j, "midiOpen");
     info.lastError = getString(j, "lastError");
+    info.lastErrorCause = statusCauseOf(j, "lastErrorCode", "lastErrorArgs", "control.lastError"); // WS-334 (3b)
     info.oscOpen = getBool(j, "oscOpen");
     info.oscPort = getInt(j, "oscPort");
     if (const auto* learn = member(j, "learn"); learn != nullptr && learn->is_object())
@@ -768,6 +805,7 @@ static LoopbackResult loopbackFrom(const json& d)
     LoopbackResult r;
     const auto phase = getString(d, "phase");
     r.error = getString(d, "error");
+    r.errorCause = statusCauseOf(d, "errorCode", "errorArgs", "audio.loopbackError"); // WS-334 (3b)
     if (phase == "measuring")
         r.phase = LoopbackPhase::Measuring;
     else if (phase == "done")
@@ -778,9 +816,17 @@ static LoopbackResult loopbackFrom(const json& d)
     {
         r.phase = LoopbackPhase::Idle;
         if (r.error.empty() && phase == "cancelled")
+        {
+            // Las fases `cancelled` y `failed` son del protocolo anterior a WS-054 (b): ese motor no manda el motivo.
+            // Se pone el mismo que `engine.cause.loopback.cancelled` (WS-334 3b)
             r.error = "medida cancelada";
+            r.errorCause = R"({"code":"loopback.cancelled"})";
+        }
         else if (r.error.empty() && phase == "failed")
+        {
             r.error = "la medida falló";
+            r.errorCause = R"({"code":"loopback.failed"})"; // WS-334 (4c): igual que la cancelada
+        }
     }
     r.output = getInt(d, "output");
     r.input = getInt(d, "input");
@@ -867,6 +913,8 @@ ProjectedState StateMirror::project(const EditionLimits& fallbackLimits) const
             }
             a.cpuLoad = static_cast<float>(getNumber(*audio, "cpuLoad"));
             a.lastError = getString(*audio, "lastError"); // WS-060 (a): null = sin fallo
+            a.lastErrorCause =
+                statusCauseOf(*audio, "lastErrorCode", "lastErrorArgs", "audio.lastError"); // WS-334 (3b)
             // WS-022: entrada y salida por separado y la descripción del dispositivo configurado (null = ninguno).
             out.audioInputDevice = getString(*audio, "inputDevice");
             out.audioOutputDevice = getString(*audio, "outputDevice");
@@ -1115,6 +1163,7 @@ std::vector<AudioDeviceInfo> parseAudioDevices(std::string_view text)
             info.isInput = getBool(d, "isInput");
             info.isOutput = getBool(d, "isOutput");
             info.error = getString(d, "error");
+            info.errorCause = statusCauseOf(d, "errorCode", "errorArgs", "audio.deviceError"); // WS-334 (3b)
             devices.push_back(std::move(info));
         }
     }
@@ -1290,7 +1339,8 @@ std::uint64_t projectedXruns(const ProjectedState& p) noexcept
 
 RackState projectRackState(const ProjectedState& p, const std::vector<AudioDeviceInfo>& devices)
 {
-    RackState s = buildRackState(p.session, p.limits, p.soloed, p.showLocked);
+    // WS-317: sin texto traducido (esta función corre en el hilo de red); `composeRackTexts` lo añade en la interfaz.
+    RackState s = buildRackData(p.session, p.limits, p.soloed, p.showLocked);
     s.connection = ConnectionStatus::Connected;
     s.sessionDirty = p.dirty;
     s.sessionPath = p.sessionPath;
@@ -1360,8 +1410,9 @@ RackState projectRackState(const ProjectedState& p, const std::vector<AudioDevic
     io.engine = a.state;
     io.backend = a.backend;
     io.deviceName = a.deviceName;
-    io.lastError = a.lastError; // WS-060 (a)
-    io.loopback = p.loopback;   // WS-054 (b)
+    io.lastError = a.lastError;           // WS-060 (a)
+    io.lastErrorCause = a.lastErrorCause; // WS-334 (3b)
+    io.loopback = p.loopback;             // WS-054 (b)
     io.reportedLatencyMs = samplesToMs(a.inputLatencySamples + a.outputLatencySamples, sr);
     io.engineSampleRate = a.sampleRate; // WS-153 (c): lo que el motor tiene abierto, para el consejo del panel
     io.engineBufferSize = a.effectiveBufferSize > 0 ? a.effectiveBufferSize : a.bufferSize;
@@ -1393,6 +1444,7 @@ RackState projectRackState(const ProjectedState& p, const std::vector<AudioDevic
         io.sampleRates = p.audioDevice->sampleRates;
         io.bufferSizes = p.audioDevice->bufferSizes;
         io.warnings = p.audioDevice->warnings;
+        io.warningCauses = p.audioDevice->warningCauses; // WS-334 (4c)
     }
     else
     {

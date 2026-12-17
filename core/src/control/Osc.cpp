@@ -117,6 +117,7 @@ struct OscEndpoint::Impl : public juce::OSCReceiver::Listener<juce::OSCReceiver:
     bool open = false;
     bool sending = false;
     std::uint16_t boundPort = 0;
+    OscOpenFailure failure; ///< WS-334 (2a3): el fallo del último open()
 };
 
 OscEndpoint::OscEndpoint() : impl_(std::make_unique<Impl>())
@@ -131,13 +132,18 @@ OscEndpoint::~OscEndpoint()
 std::string OscEndpoint::open(std::uint16_t inPort, const std::string& outHost, std::uint16_t outPort)
 {
     close();
+    impl_->failure = {};
     impl_->socket = std::make_unique<juce::DatagramSocket>();
     if (!impl_->socket->bindToPort(inPort, inPort == 0 ? "127.0.0.1" : ""))
+    {
+        impl_->failure = {OscOpenFailure::Kind::InPortBusy, inPort, {}, 0};
         return "No se pudo abrir el puerto OSC UDP " + std::to_string(inPort) + " (¿está en uso?)";
+    }
     impl_->boundPort = static_cast<std::uint16_t>(impl_->socket->getBoundPort());
     if (!impl_->receiver.connectToSocket(*impl_->socket))
     {
         impl_->socket->shutdown();
+        impl_->failure = {OscOpenFailure::Kind::ReceiveFailed, impl_->boundPort, {}, 0};
         return "No se pudo iniciar la recepción OSC en el puerto " + std::to_string(impl_->boundPort);
     }
     impl_->receiver.addListener(impl_.get());
@@ -151,11 +157,17 @@ std::string OscEndpoint::open(std::uint16_t inPort, const std::string& outHost, 
         {
             const auto port = impl_->boundPort;
             close();
+            impl_->failure = {OscOpenFailure::Kind::OutputFailed, port, outHost, outPort};
             return "No se pudo abrir la salida OSC hacia " + outHost + ":" + std::to_string(outPort) + " (entrada " +
                    std::to_string(port) + " cerrada)";
         }
     }
     return {};
+}
+
+const OscOpenFailure& OscEndpoint::lastFailure() const noexcept
+{
+    return impl_->failure;
 }
 
 void OscEndpoint::close()

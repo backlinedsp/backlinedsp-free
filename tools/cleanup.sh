@@ -3,32 +3,43 @@
 # imprime la RAM libre antes y después. Incidente 2026-10-29: el portátil se colgó con varios agentes compilando a la
 # vez y procesos sin cerrar. Se ejecuta al terminar cada tarea (antes de reportar), antes de cada ronda y al cerrar sesión.
 #
-# Uso: tools/cleanup.sh [--dry-run] [--all] [--max-age-min N]
+# Uso: tools/cleanup.sh [--dry-run] [--all] [--max-age-min N] [--grace-min N] [--name-pattern P1,P2]
 # Con varios agentes a la vez (hallazgo WS-056) sólo cierra procesos sin padre vivo o con más de N minutos (30 por
 # defecto): los que tienen padre vivo y son recientes son tests de otro agente y se listan como "en uso". --all cierra
-# todos (sólo si sabes que nadie más trabaja). Nunca toca procesos de otras aplicaciones del usuario. Salida 0 siempre.
+# todos (sólo si sabes que nadie más trabaja). Nunca toca procesos de otras aplicaciones del usuario. Salida 0, salvo 2 si en macOS/Linux se pasa --name-pattern o --grace-min (no implementados allí).
+# WS-330 (Windows): "sin padre vivo" exige además >= --grace-min minutos (5 por defecto), porque el padre intermedio de un
+# test lanzado por el script de otro agente puede haber salido. --name-pattern (patrones -like) vigila sólo esos nombres
+# y desactiva el resto de reglas (para pruebas con procesos sustitutos).
 set -u
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-dry=0; all=0; max_age_min=30
+dry=0; all=0; max_age_min=30; grace_min=5; grace_set=0; name_pattern=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --dry-run) dry=1; shift ;;
         --all) all=1; shift ;;
         --max-age-min) max_age_min="${2:?falta valor}"; shift 2 ;;
+        --grace-min) grace_min="${2:?falta valor}"; grace_set=1; shift 2 ;;
+        --name-pattern) name_pattern="${2:?falta valor}"; shift 2 ;;
         *) echo "opción desconocida: $1"; exit 0 ;;
     esac
 done
 
 case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*)
-        args=(-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(cygpath -w "$repo_root/tools/cleanup.ps1")" -MaxAgeMin "$max_age_min")
+        args=(-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(cygpath -w "$repo_root/tools/cleanup.ps1")" -MaxAgeMin "$max_age_min" -GraceMin "$grace_min")
+        [ -n "$name_pattern" ] && args+=(-NamePattern "$name_pattern")
         [ $dry = 1 ] && args+=(-DryRun)
         [ $all = 1 ] && args+=(-All)
         exec powershell.exe "${args[@]}"
         ;;
 esac
 
-# macOS / Linux
+# macOS / Linux: --name-pattern y --grace-min sólo existen en Windows; ignorarlos en silencio podría cerrar de más
+# (p. ej. `--name-pattern X --all` cerraría todos los backlinedsp-*), así que se rechazan (WS-330).
+if [ -n "$name_pattern" ] || [ $grace_set = 1 ]; then
+    echo "ERROR: --name-pattern y --grace-min sólo están implementados en Windows; no se ejecuta nada." >&2
+    exit 2
+fi
 free_mb() {
     if [ "$(uname -s)" = Darwin ]; then
         vm_stat 2>/dev/null | awk '/page size of/ {ps=$8} /Pages (free|inactive)/ {gsub(/\./,"",$NF); n+=$NF} END {printf "%d", n*ps/1048576}'

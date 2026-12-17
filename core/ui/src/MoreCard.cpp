@@ -1,6 +1,7 @@
 #include "backlinedsp/ui/MoreCard.h"
 
 #include "backlinedsp/ui/HelpTexts.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include "backlinedsp/ui/rack/PluginLibraryLogic.h"
 
@@ -10,14 +11,15 @@ namespace backlinedsp::ui
 {
 std::string moreTitleText(int hidden)
 {
-    return "+" + std::to_string(hidden) + " m\xc3\xa1s";
+    return i18n::tr("app.plugin.more.title", {{"count", hidden}});
 }
 
 std::string morePositionsText(const std::vector<int>& positions)
 {
     std::string out;
     for (std::size_t i = 0; i < positions.size(); ++i)
-        out += (i == 0 ? "" : ", ") + std::to_string(positions[i]);
+        out = i == 0 ? std::to_string(positions[i])
+                     : i18n::tr("app.plugin.more.positions", {{"head", out}, {"next", positions[i]}});
     return out;
 }
 
@@ -25,13 +27,14 @@ void MoreCard::setSummary(MoreSummary summary)
 {
     help::set(*this, "rack.more-card");
     summary_ = std::move(summary);
-    setTitle(ws(moreTitleText(summary_.hidden)) + ", " + destinationText());
+    setTitle(tr("app.plugin.more.a11y",
+                {{"title", moreTitleText(summary_.hidden)}, {"destination", destinationText().toStdString()}}));
     repaint();
 }
 
 juce::String MoreCard::destinationText() const
 {
-    return ws("Cadena"); // WS-114 (b): también con SHOW (la Cadena se abre en sólo lectura)
+    return tr("app.plugin.more.destination"); // WS-114 (b): también con SHOW (la Cadena se abre en sólo lectura)
 }
 
 std::vector<MoreCard::Segment> MoreCard::detailSegments() const
@@ -50,9 +53,9 @@ std::vector<MoreCard::Segment> MoreCard::detailSegments() const
         out.push_back(std::move(s));
     };
     if (summary_.bypassed > 0)
-        add(true, Icon::Bypass, t.bypassText, ws(std::to_string(summary_.bypassed) + " en bypass"));
+        add(true, Icon::Bypass, t.bypassText, tr("app.plugin.more.bypassed", {{"count", summary_.bypassed}}));
     if (summary_.failed > 0)
-        add(true, Icon::Error, t.dangerText, ws(std::to_string(summary_.failed) + " con fallo"));
+        add(true, Icon::Error, t.dangerText, tr("app.plugin.more.failed", {{"count", summary_.failed}}));
     if (summary_.latencyMs > 0.0)
         add(false, Icon::Info, t.fg2, ws(formatMs(summary_.latencyMs)));
     if (!summary_.positions.empty())

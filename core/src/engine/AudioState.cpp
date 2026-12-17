@@ -4,6 +4,7 @@
 
 #include "backlinedsp/session/StripBridge.h"
 #include "engine/AudioCommands.h" // audioDeviceDescriptionJson
+#include "protocol/EngineTexts.h" // WS-334 (3a)
 
 #include <cmath>
 
@@ -84,24 +85,27 @@ json loopbackJson(const LoopbackRuntime& l)
     const auto samples = [&](int value) { return done ? json(value) : json(nullptr); };
     const auto ms = [&](double value)
     { return done && l.sampleRate > 0.0 ? json(std::round(value * 100000.0 / l.sampleRate) / 100.0) : json(nullptr); };
-    return {{"phase", toString(l.phase)},
-            {"id", l.id},
-            {"output", l.id != 0 ? json(l.output) : json(nullptr)},
-            {"input", l.id != 0 ? json(l.input) : json(nullptr)},
-            {"latencySamples", samples(l.latencySamples)},
-            {"latencyMs", ms(l.latencySamples)},
-            {"reportedInputSamples", samples(l.reportedInputSamples)},
-            {"reportedOutputSamples", samples(l.reportedOutputSamples)},
-            {"reportedMs", ms(l.reportedInputSamples + l.reportedOutputSamples)},
-            {"bufferSamples", samples(l.bufferSamples)},
-            {"hostAddedSamples", samples(l.hostAddedSamples)},
-            {"confidenceDb", levels ? decibels(l.confidenceDb) : json(nullptr)},
-            {"peakDb", levels ? decibels(l.peakDb) : json(nullptr)},
-            {"noiseFloorDb", levels ? decibels(l.noiseFloorDb) : json(nullptr)},
-            {"repetitions", done ? json(l.repetitions) : json(nullptr)},
-            {"measurementsSamples", done ? json(l.measurementsSamples) : json(nullptr)},
-            {"spreadSamples", samples(l.spreadSamples)},
-            {"error", l.error.empty() ? json(nullptr) : json(l.error)}};
+    json result = {{"phase", toString(l.phase)},
+                   {"id", l.id},
+                   {"output", l.id != 0 ? json(l.output) : json(nullptr)},
+                   {"input", l.id != 0 ? json(l.input) : json(nullptr)},
+                   {"latencySamples", samples(l.latencySamples)},
+                   {"latencyMs", ms(l.latencySamples)},
+                   {"reportedInputSamples", samples(l.reportedInputSamples)},
+                   {"reportedOutputSamples", samples(l.reportedOutputSamples)},
+                   {"reportedMs", ms(l.reportedInputSamples + l.reportedOutputSamples)},
+                   {"bufferSamples", samples(l.bufferSamples)},
+                   {"hostAddedSamples", samples(l.hostAddedSamples)},
+                   {"confidenceDb", levels ? decibels(l.confidenceDb) : json(nullptr)},
+                   {"peakDb", levels ? decibels(l.peakDb) : json(nullptr)},
+                   {"noiseFloorDb", levels ? decibels(l.noiseFloorDb) : json(nullptr)},
+                   {"repetitions", done ? json(l.repetitions) : json(nullptr)},
+                   {"measurementsSamples", done ? json(l.measurementsSamples) : json(nullptr)},
+                   {"spreadSamples", samples(l.spreadSamples)},
+                   {"error", l.error.empty() ? json(nullptr) : json(l.error)}};
+    engine_texts::addStatusCause(result, "errorCode", "errorArgs", engine_texts::StatusField::AudioLoopbackError,
+                                 l.errorCause);
+    return result;
 }
 } // namespace
 
@@ -172,6 +176,9 @@ void applyAudioRuntime(json& state, const AudioRuntime& rt)
     audio["numInputs"] = s.numInputs;
     audio["numOutputs"] = s.numOutputs;
     audio["lastError"] = s.lastError.empty() ? json(nullptr) : json(s.lastError);
+    // WS-334 (3a): con forma, el motivo viaja también como código y argumentos (el texto de arriba no cambia).
+    engine_texts::addStatusCause(audio, "lastErrorCode", "lastErrorArgs", engine_texts::StatusField::AudioLastError,
+                                 s.lastErrorCause);
     // WS-060 (b): duración del último open() (con la vuelta al anterior si la hubo) en el hilo de dispositivos.
     audio["openMs"] = rt.lastOpenMs ? json(std::round(*rt.lastOpenMs * 10.0) / 10.0) : json(nullptr);
     if (rt.device)

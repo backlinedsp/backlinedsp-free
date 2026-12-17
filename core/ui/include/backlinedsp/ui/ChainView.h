@@ -7,6 +7,7 @@
 #include "backlinedsp/ui/PluginCard.h"
 #include "backlinedsp/ui/TextEntryPanel.h"
 #include "backlinedsp/ui/ThumbnailCache.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/WsButton.h"
 #include "backlinedsp/ui/WsComponent.h"
 #include "backlinedsp/ui/rack/ChainLogic.h"
@@ -282,6 +283,8 @@ public:
 
     void clear();
     void addLine(const juce::String& text, bool bold = false, bool mono = false, int maxLines = 1);
+    /// WS-308: línea «rótulo: valor (aclaración)» por piezas (el valor en la fuente monoespaciada).
+    void addLabelValueLine(const LabelValueText& line, int maxLines = 1);
     /// Varios botones en una fila de igual ancho. Devuelve el primero; los demás siguen en el orden dado.
     WsButton& addButtons(const std::vector<std::pair<juce::String, std::function<void()>>>& buttons);
     WsButton& addButton(const juce::String& text, std::function<void()> onClick)
@@ -312,6 +315,8 @@ private:
         juce::String text;
         bool bold = false;
         bool mono = false;
+        bool labelValue = false; ///< WS-308: se pinta por piezas (`line`)
+        LabelValueText line;
         int maxLines = 1;
         std::vector<int> buttons; ///< vacío = línea de texto
     };
@@ -384,7 +389,7 @@ private:
     juce::Viewport viewport_;
     Rows rows_;
     std::vector<std::unique_ptr<WsButton>> buttons_;
-    WsButton cancel_{"Cancelar"};
+    WsButton cancel_{tr("app.shell.action.cancel")};
 };
 
 // WS-124: hoja «?» con los tipos de nodo de la Cadena (título, frase corta, explicación y mini-diagrama de cada uno) y
@@ -441,7 +446,7 @@ private:
     juce::Rectangle<int> box_, titleArea_, manualArea_;
     juce::Viewport viewport_;
     Content content_{*this};
-    WsButton close_{"Cerrar"};
+    WsButton close_{tr("app.chain.close")};
 };
 
 // Vista Cadena/Grafo (ADR-0006 §6, WS-044): el canal elegido como nodos en columnas y cables, editable con
@@ -921,10 +926,11 @@ private:
     IconButton thumbs_; // WS-210: «Miniaturas»
     IconButton addPlugin_;
     IconButton fit_;
-    IconButton help_;                        // WS-124
-    juce::String removeLabel_{"Quitar bus"}; ///< WS-142: rótulo de «Quitar», que se omite si falta ancho
-    IconButton removeChannel_;               // WS-090: el texto cambia a "Quitar canal" según el canal
-    ChannelId afterRemoval_;                 ///< WS-090: canal al que pasa la vista cuando llegue la baja del motor
+    IconButton help_; // WS-124
+    juce::String removeLabel_{
+        tr("app.chain.bar.removeBus")}; ///< WS-142: rótulo de «Quitar», que se omite si falta ancho
+    IconButton removeChannel_;          // WS-090: el texto cambia a "Quitar canal" según el canal
+    ChannelId afterRemoval_;            ///< WS-090: canal al que pasa la vista cuando llegue la baja del motor
     /// WS-210: el lienzo avisa al desplazarse para pedir las miniaturas de los nodos que entran en pantalla.
     class ChainViewport : public juce::Viewport
     {
@@ -960,7 +966,8 @@ private:
     std::function<void(const std::string&)> overlayPick_;
     bool overlayOpen_ = false;
     bool routeLatencyWarning_ = false; ///< WS-166 (b): el panel abierto es el aviso de latencia de «Va a»
-    juce::String titleText_, zoomText_, infoText_;
+    juce::String titleText_, zoomText_;
+    LabelValueText infoLine_; ///< WS-308: la línea de estado por piezas (rótulo, valor y aclaración)
     juce::Rectangle<int> titleArea_, zoomArea_, infoArea_, topBand_, toolBand_, statusArea_;
     ThumbnailCache thumbCache_;       ///< WS-080
     ThumbnailRequests thumbRequests_; ///< WS-080

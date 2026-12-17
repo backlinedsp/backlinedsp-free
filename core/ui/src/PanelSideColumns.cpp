@@ -3,6 +3,7 @@
 #include "backlinedsp/ui/ChainView.h"
 #include "backlinedsp/ui/HelpTexts.h"
 #include "backlinedsp/ui/PluginCard.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/CardLogic.h"
 #include "backlinedsp/ui/rack/ModuleLogic.h"
 #include "backlinedsp/ui/rack/ThumbnailLogic.h"
@@ -33,18 +34,18 @@ PanelChannelColumn::PanelChannelColumn()
     for (auto* c : std::initializer_list<juce::Component*>{&inMeter_, &outMeter_, &fader_, &mute_, &fold_})
         addAndMakeVisible(*c);
     fold_.setIcon(Icon::ChevronRight);
-    fold_.setAccessibleName(ws("Plegar la columna del canal"));
+    fold_.setAccessibleName(tr("app.plugin.side.channel.fold"));
     help::set(fold_, "panel.channel-fold");
     fold_.onClick = [this]
     {
         if (onToggleFold)
             onToggleFold();
     };
-    setTitle(ws("Canal del plugin: niveles, fader y mute"));
-    inMeter_.setTitle(ws("Medidor de entrada del canal"));
-    outMeter_.setTitle(ws("Medidor de salida del canal"));
-    fader_.setTitle(ws("Fader del canal"));
-    mute_.setTitle(ws("Mute del canal"));
+    setTitle(tr("app.plugin.side.channel.title"));
+    inMeter_.setTitle(tr("app.plugin.side.channel.inMeter"));
+    outMeter_.setTitle(tr("app.plugin.side.channel.outMeter"));
+    fader_.setTitle(tr("app.plugin.side.channel.fader"));
+    mute_.setTitle(tr("app.plugin.side.channel.mute"));
     help::set(*this, "panel.channel-column");
     help::set(inMeter_, "panel.channel-meters");
     help::set(outMeter_, "panel.channel-meters");
@@ -83,11 +84,12 @@ void PanelChannelColumn::setChannel(const ChannelView& view)
     fader_.setValueDb(view.gainDb, false);
     mute_.setActive(view.mute);
     const auto name = juce::String::fromUTF8(view.name.c_str());
-    fader_.setTitle(ws("Fader del canal ") + name);
-    mute_.setTitle(ws("Mute del canal ") + name);
-    inMeter_.setTitle(bus_ ? ws("Medidor de entrada: un bus no tiene entrada física")
-                           : ws("Medidor de entrada del canal ") + name);
-    outMeter_.setTitle(ws("Medidor de salida del canal ") + name);
+    const auto channelName = name.toStdString();
+    fader_.setTitle(tr("app.plugin.side.channel.fader.named", {{"name", channelName}}));
+    mute_.setTitle(tr("app.plugin.side.channel.mute.named", {{"name", channelName}}));
+    inMeter_.setTitle(bus_ ? tr("app.plugin.side.channel.inMeter.bus")
+                           : tr("app.plugin.side.channel.inMeter.named", {{"name", channelName}}));
+    outMeter_.setTitle(tr("app.plugin.side.channel.outMeter.named", {{"name", channelName}}));
     for (auto* c : std::initializer_list<juce::Component*>{&mute_, &fader_})
         c->setEnabled(view.active);
     if (changed)
@@ -165,7 +167,7 @@ void PanelChannelColumn::setCollapsed(bool collapsed)
         return;
     collapsed_ = collapsed;
     fold_.setIcon(collapsed_ ? Icon::ChevronLeft : Icon::ChevronRight);
-    fold_.setAccessibleName(collapsed_ ? ws("Desplegar la columna del canal") : ws("Plegar la columna del canal"));
+    fold_.setAccessibleName(collapsed_ ? tr("app.plugin.side.channel.unfold") : tr("app.plugin.side.channel.fold"));
     resized();
     repaint();
 }
@@ -226,7 +228,8 @@ void PanelChannelColumn::paint(juce::Graphics& g)
     {
         g.setColour(colour(t.fg2));
         g.setFont(consoleFont(ConsoleRole::Caption));
-        g.drawFittedText(ws("SALIDA"), toJuce(plan_.label), juce::Justification::centred, 1, 0.6f);
+        g.drawFittedText(tr("app.plugin.side.channel.caption"), toJuce(plan_.label), juce::Justification::centred, 1,
+                         0.6f);
     }
 }
 
@@ -296,12 +299,12 @@ PanelInputStrip::PanelInputStrip()
         addAndMakeVisible(*c);
     addChildComponent(listen_);
     addChildComponent(field_);
-    listen_.setText(ws("Escuchar entrada"));
+    listen_.setText(tr("app.plugin.side.input.listen"));
     listen_.setIcon(Icon::Headphones); // WS-219 (c, 5B): el mismo recurso que «Escuchar sin plugin» (barra superior)
     listen_.setPaintHeld(false);
     listen_.setLatching(true);   // WS-229 (c): un toque fija, otro apaga; mantener es momentáneo
     listen_.setAccentTone(true); // WS-219 (c): el mismo tono que el aviso de la tira del Rack
-    listen_.setTitle(ws("Escuchar entrada"));
+    listen_.setTitle(tr("app.plugin.side.input.listen"));
     help::set(listen_, "panel.input-listen");
     listen_.onPress = [this]
     {
@@ -317,9 +320,9 @@ PanelInputStrip::PanelInputStrip()
     fader_.setValueDb(0.0f, false);
     caption_.setCaption(ws(formatStageGainUnit(0.0f)));
     fader_.setValueShown(false); // la cifra va en su botón (arriba), que también la teclea
-    setTitle(ws("Ganancia de entrada de la cadena"));
-    meter_.setTitle(ws("Medidor de entrada del canal, después de la ganancia"));
-    fader_.setTitle(ws("Ganancia de entrada"));
+    setTitle(tr("app.plugin.side.input.title"));
+    meter_.setTitle(tr("app.plugin.side.input.meter"));
+    fader_.setTitle(tr("app.plugin.side.input.fader"));
     help::set(*this, "panel.input-strip");
     help::set(caption_, "panel.input-strip-value");
     help::set(fader_, "panel.input-strip-fader");
@@ -329,7 +332,7 @@ PanelInputStrip::PanelInputStrip()
     field_.setReturnKeyStartsNewLine(false);
     field_.setScrollbarsShown(false);
     field_.setSelectAllWhenFocused(true);
-    field_.setTitle(ws("Ganancia de entrada (dB)"));
+    field_.setTitle(tr("app.plugin.side.input.field"));
     field_.onReturnKey = [this] { commitText(); };
     field_.onEscapeKey = [this] { cancelEdit(); };
     field_.onFocusLost = [this]
@@ -382,10 +385,9 @@ void PanelInputStrip::applyListen(const ChannelView& view)
     listen_.setEnabled(view.active);
     const auto name = juce::String::fromUTF8(view.name.c_str());
     if (lit && !listen_.held())
-        listen_.setTitle(ws("Otro cliente está escuchando la entrada de este canal"));
+        listen_.setTitle(tr("app.plugin.side.input.listen.other"));
     else
-        listen_.setTitle(ws("Escuchar entrada") + ws(", canal ") + name +
-                         ws(": pulsa para encender o apagar; mantén para escuchar sólo mientras aprietas"));
+        listen_.setTitle(tr("app.plugin.side.input.listen.named", {{"name", name.toStdString()}}));
     if (known != listenKnown_)
     {
         listenKnown_ = known;
@@ -421,10 +423,11 @@ void PanelInputStrip::setChannel(const ChannelView& view)
         syncValueText();
     }
     const auto name = juce::String::fromUTF8(view.name.c_str());
-    fader_.setTitle(ws("Ganancia de entrada ") + name + ws(": ") + ws(formatStageGainUnit(v)));
-    caption_.setAccessibleName(ws("Ganancia de entrada ") + ws(formatStageGainUnit(v)) + ws(", canal ") + name +
-                               ws(". Toca para escribir el valor"));
-    meter_.setTitle(ws("Medidor de entrada del canal ") + name + ws(", después de la ganancia"));
+    fader_.setTitle(
+        tr("app.plugin.side.input.fader.named", {{"name", name.toStdString()}, {"value", formatStageGainUnit(v)}}));
+    caption_.setAccessibleName(
+        tr("app.plugin.side.input.caption.named", {{"value", formatStageGainUnit(v)}, {"name", name.toStdString()}}));
+    meter_.setTitle(tr("app.plugin.side.input.meter.named", {{"name", name.toStdString()}}));
     for (auto* c : std::initializer_list<juce::Component*>{&fader_, &caption_})
         c->setEnabled(view.active);
     applyListen(view);
@@ -513,7 +516,7 @@ void PanelInputStrip::cancelEdit()
         return;
     entryError_ = false;
     field_.setVisible(false);
-    field_.setTitle(ws("Ganancia de entrada (dB)"));
+    field_.setTitle(tr("app.plugin.side.input.field"));
     repaint();
 }
 
@@ -581,7 +584,7 @@ void PanelInputStrip::paint(juce::Graphics& g)
     g.drawRoundedRectangle(area.reduced(0.5f), radius, 1.0f);
     g.setColour(colour(t.fg2));
     g.setFont(consoleFont(ConsoleRole::Caption));
-    g.drawFittedText(ws("ENTRADA"), toJuce(plan_.label), juce::Justification::centred, 1, 0.6f);
+    g.drawFittedText(tr("app.plugin.side.input.caption"), toJuce(plan_.label), juce::Justification::centred, 1, 0.6f);
 }
 
 void PanelInputStrip::paintOverChildren(juce::Graphics& g)
@@ -605,7 +608,7 @@ FaderResizeEdge::FaderResizeEdge(Side side) : side_(side)
 {
     setWantsKeyboardFocus(true);
     setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);
-    setTitle(ws("Ancho de las columnas de fader"));
+    setTitle(tr("app.plugin.side.faderEdge"));
     help::set(*this, "panel.fader-edge");
 }
 
@@ -818,7 +821,7 @@ public:
     {
         setWantsKeyboardFocus(true);
         addAndMakeVisible(bypass_);
-        bypass_.setAccessibleName("Bypass");
+        bypass_.setAccessibleName(tr("app.plugin.side.card.bypass"));
         help::set(*this, "panel.chain-card");
         help::set(bypass_, "panel.chain-card-bypass");
         bypass_.onClick = [this]
@@ -835,12 +838,12 @@ public:
         bypass_.setLook(look);
         bypass_.setToggled(state == CardState::Bypass);
         bypass_.setEnabled(look.bypassEnabled);
-        auto text = fromUtf8(model_.label) + ", " + fromUtf8(model_.format);
+        auto text = i18n::tr("app.plugin.side.card.a11y", {{"label", model_.label}, {"format", model_.format}});
         if (model_.current)
-            text += ws(", se edita");
+            text = i18n::tr("app.plugin.side.card.a11y.edit", {{"text", text}});
         if (model_.shownBypass())
-            text += ws(", en bypass");
-        setTitle(text);
+            text = i18n::tr("app.plugin.side.card.a11y.bypass", {{"text", text}});
+        setTitle(juce::String::fromUTF8(text.c_str()));
         repaint();
     }
     void setThumbnail(juce::Image image)
@@ -1040,12 +1043,12 @@ public:
     void setModel(const SideCard& model)
     {
         model_ = model;
-        auto text = juce::String::fromUTF8(model_.label.c_str());
+        auto text = model_.label;
         if (model_.current)
-            text += ws(", se edita");
+            text = i18n::tr("app.plugin.side.card.a11y.edit", {{"text", text}});
         if (model_.shownBypass())
-            text += ws(", en bypass");
-        setTitle(text);
+            text = i18n::tr("app.plugin.side.card.a11y.bypass", {{"text", text}});
+        setTitle(juce::String::fromUTF8(text.c_str()));
         repaint();
     }
     [[nodiscard]] const SideCard& model() const noexcept
@@ -1134,15 +1137,15 @@ PanelChainColumn::PanelChainColumn(IRackSource& source) : source_(source), conte
     viewport_.setScrollBarsShown(true, false);
     viewport_.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::nonHover);
     viewport_.onScrolled = [this] { updateThumbnails(); };
-    setTitle(ws("Cadena del canal"));
+    setTitle(tr("app.plugin.side.chain.title"));
     help::set(*this, "panel.chain-column");
     help::set(fold_, "panel.chain-fold");
     help::set(add_, "panel.chain-add");
     fold_.setIcon(Icon::ChevronLeft);
-    fold_.setAccessibleName(ws("Plegar la columna de la cadena"));
+    fold_.setAccessibleName(tr("app.plugin.side.chain.fold"));
     add_.setIcon(Icon::Add);
-    add_.setText(ws("+ Plugin"));
-    add_.setAccessibleName(ws("Añadir un plugin detrás del activo"));
+    add_.setText(tr("app.plugin.side.chain.add"));
+    add_.setAccessibleName(tr("app.plugin.side.chain.add.a11y"));
     fold_.onClick = [this]
     {
         if (onToggleFold)
@@ -1284,9 +1287,8 @@ void PanelChainColumn::rebuild()
     }
     viewport_.setViewedComponent(content_.get(), false);
     fold_.setIcon(collapsed_ ? Icon::ChevronRight : Icon::ChevronLeft);
-    fold_.setAccessibleName(collapsed_ ? ws("Desplegar la columna de la cadena")
-                                       : ws("Plegar la columna de la cadena"));
-    add_.setText(collapsed_ ? juce::String() : ws("+ Plugin"));
+    fold_.setAccessibleName(collapsed_ ? tr("app.plugin.side.chain.unfold") : tr("app.plugin.side.chain.fold"));
+    add_.setText(collapsed_ ? juce::String() : tr("app.plugin.side.chain.add"));
     pendingReveal_ = true;
     layoutAll();
     updateThumbnails();
@@ -1499,7 +1501,7 @@ void PanelChainColumn::paint(juce::Graphics& g)
     {
         g.setColour(colour(t.fg2));
         g.setFont(font(TypeRole::Caption));
-        const juce::String title = ws("CADENA · ") + juce::String(static_cast<int>(cards_.size()));
+        const juce::String title = tr("app.plugin.side.chain.header", {{"count", static_cast<int>(cards_.size())}});
         g.drawText(title, headerArea_.withTrimmedLeft(10).withTrimmedRight(metrics().ctl),
                    juce::Justification::centredLeft, true);
     }

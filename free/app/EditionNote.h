@@ -12,4 +12,8 @@ namespace backlinedsp::free_app
 inline constexpr std::string_view kProEditionNote =
     "Existe BacklineDSP Pro, la edición de pago: añade, entre otras cosas, qué programa del equipo trabajaba cuando "
     "hubo un corte.";
+
+/// WS-347: la misma frase en el catálogo de la interfaz (`i18n/app`), para que salga en el idioma elegido. La constante
+/// de arriba queda como el texto aprobado en español (lo fijan los tests de WS-261).
+inline constexpr std::string_view kProEditionNoteKey = "app.edition.proNote";
 } // namespace backlinedsp::free_app

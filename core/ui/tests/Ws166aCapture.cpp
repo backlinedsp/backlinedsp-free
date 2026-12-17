@@ -5,6 +5,8 @@
 // Táctil. La vista se pinta en una imagen: no se crea ninguna ventana de escritorio, no se abre ningún dispositivo y no
 // se simula ninguna entrada. Uso: backlinedsp-ws166a-capture <directorio-de-salida>. No es un test: se lanza a mano.
 
+#include "CaptureSamples.h" // WS-328
+#include "CaptureSession.h" // WS-333
 #include "ChainTestSupport.h"
 #include "backlinedsp/ui/ChainView.h"
 #include "backlinedsp/ui/ChannelsView.h"
@@ -45,7 +47,7 @@ void save(juce::Component& c, const juce::File& file)
 SessionModel drumSession()
 {
     SessionModel s;
-    s.name = "Directo";
+    s.name = backlinedsp::ui::capture_lang::sample("Directo", "Live"); // WS-328
     s.audio.sampleRate = 48000.0;
     auto voz = makeChannel(1, "Voz", 1, 0);
     voz.out = {1, 2};
@@ -84,7 +86,7 @@ struct Rig
 {
     explicit Rig(Density d)
     {
-        engine = std::make_unique<MockEngine>(drumSession(), EditionLimits::unlimited());
+        engine = backlinedsp::ui::capture_lang::makeMockEngine(drumSession(), EditionLimits::unlimited());
         engine->simulateDevicePorts(2, 2);
         RackViewOptions options;
         options.density = d;
@@ -145,7 +147,8 @@ int main(int argc, char** argv)
             if (rig.rack->templateEntryPanel() == nullptr || !rig.rack->templateEntryPanel()->isOpen())
                 ++failures;
             else
-                rig.rack->templateEntryPanel()->setName(juce::String::fromUTF8("Percusi\xC3\xB3n"));
+                rig.rack->templateEntryPanel()->setName(juce::String::fromUTF8(
+                    backlinedsp::ui::capture_lang::sampleName("Percusi\xC3\xB3n").c_str())) /* WS-333 */;
             save(*rig.rack, file("03-nuevo-grupo-nombre"));
             // 04: «Crear»: «Bombo» sale por el grupo nuevo (el pie dice «→ 7 Percusión»)
             if (rig.rack->templateEntryPanel() == nullptr || !rig.rack->templateEntryPanel()->submit())

@@ -156,7 +156,7 @@ TEST_CASE("ws061 midi: the indicator reports open, not found, none and no link",
 
     view = describeMidi(st, devices, false, std::nullopt);
     CHECK(view.indicator == MidiIndicator::Warning);
-    CHECK(view.status.find("Sin enlace") == 0);
+    CHECK(view.status.find("Sin conexi\xC3\xB3n") == 0);
 
     st.control.learnArmed = true;
     CHECK(describeMidi(st, devices, true, SnapshotId{2}).learnLine.find("Esperando MIDI") == 0);

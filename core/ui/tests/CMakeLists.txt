@@ -74,7 +74,7 @@ endif()
 add_executable(backlinedsp-protocol-source-tests StateProjectionTests.cpp ProtocolRackSourceTests.cpp
     ProtocolLibraryTests.cpp ChainProtocolTests.cpp IoProtocolTests.cpp PairingProtocolTests.cpp
     Ws060aProtocolTests.cpp Ws060aProjectionTests.cpp SettingsProjectionTests.cpp Ws061ProtocolTests.cpp
-    Ws050bProtocolTests.cpp Ws051bProtocolTests.cpp Ws054bTests.cpp) # WS-061: SettingsProjectionTests y Ws061ProtocolTests # PairingProtocolTests: WS-037 (b) # IoProtocolTests: WS-034 (b) # ChainProtocolTests: WS-044 (b) # ProtocolLibraryTests: WS-039 (c), con el hijo de prueba del escáner (WS-013)
+    Ws050bProtocolTests.cpp Ws051bProtocolTests.cpp Ws054bTests.cpp Ws334fTests.cpp Ws334lTests.cpp) # WS-061: SettingsProjectionTests y Ws061ProtocolTests # PairingProtocolTests: WS-037 (b) # IoProtocolTests: WS-034 (b) # ChainProtocolTests: WS-044 (b) # ProtocolLibraryTests: WS-039 (c), con el hijo de prueba del escáner (WS-013)
 target_link_libraries(backlinedsp-protocol-source-tests PRIVATE backlinedsp-protocol-source nlohmann_json::nlohmann_json
     Catch2::Catch2WithMain)
 target_include_directories(backlinedsp-protocol-source-tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests/protocol")
@@ -95,7 +95,7 @@ catch_discover_tests(backlinedsp-protocol-source-tests)
 add_executable(backlinedsp-appshell-tests AppShellTests.cpp AppShellCloseTests.cpp
     ChainRealTests.cpp KeyboardTests.cpp PairingWidgetTests.cpp SettingsWidgetTests.cpp
     Ws032bRealTests.cpp Ws050bWidgetTests.cpp Ws051bWidgetTests.cpp Ws085WidgetTests.cpp Ws110Tests.cpp
-    Ws249bTests.cpp Ws278AppRootTests.cpp) # Ws278AppRootTests: WS-278 # Ws032bRealTests: WS-032 (b), editor real del motor (ventanas fuera del escritorio, con guarda) # SettingsWidgetTests: WS-061 # KeyboardTests: WS-059 # PairingWidgetTests: WS-037 (b)
+    Ws249bTests.cpp Ws278AppRootTests.cpp Ws286Captures.cpp Ws295AppRootTests.cpp Ws324Tests.cpp Ws344Tests.cpp Ws344RealTests.cpp) # Ws344Tests: WS-344 (selector de idioma) # Ws324Tests: WS-324 # Ws286Captures: WS-286 (capturas de la web, sólo con WS_286_OUT) # Ws278AppRootTests: WS-278 # Ws032bRealTests: WS-032 (b), editor real del motor (ventanas fuera del escritorio, con guarda) # SettingsWidgetTests: WS-061 # KeyboardTests: WS-059 # PairingWidgetTests: WS-037 (b)
 # # AppShellCloseTests: WS-039 (c) # ChainRealTests: WS-044 (b)
 target_link_libraries(backlinedsp-appshell-tests PRIVATE backlinedsp-ui nlohmann_json::nlohmann_json Catch2::Catch2WithMain)
 target_include_directories(backlinedsp-appshell-tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests/protocol"
@@ -176,6 +176,16 @@ if(MSVC)
     target_compile_options(backlinedsp-settings-capture PRIVATE /W4 /permissive- /utf-8)
 endif()
 # --- fin WS-061 ---
+
+# --- WS-344: capturas de Ajustes › Idioma (sin ventana; no es un test: se lanza a mano) ---
+add_executable(backlinedsp-ws344-capture Ws344Capture.cpp)
+target_link_libraries(backlinedsp-ws344-capture PRIVATE backlinedsp-ui)
+target_compile_definitions(backlinedsp-ws344-capture PRIVATE
+    "BACKLINEDSP_RACK_FIXTURE=\"${PROJECT_SOURCE_DIR}/core/tests/fixtures/session-v1-example.backline\"")
+if(MSVC)
+    target_compile_options(backlinedsp-ws344-capture PRIVATE /W4 /permissive- /utf-8)
+endif()
+# --- fin WS-344 ---
 
 # --- WS-085: capturas del Rack y de Ajustes con tres tamaños de texto (sin ventana; no es un test: se lanza a mano) ---
 add_executable(backlinedsp-ws085-capture Ws085Capture.cpp)
@@ -463,6 +473,7 @@ endif()
 # (plugin de prueba con estado), Ws083RealTests. Las capturas (sin ventana; no es un test: se lanza a mano) son un ejecutable aparte ---
 target_sources(backlinedsp-rack-tests PRIVATE Ws083LogicTests.cpp)
 target_sources(backlinedsp-appshell-tests PRIVATE Ws083WidgetTests.cpp Ws083RealTests.cpp)
+target_sources(backlinedsp-appshell-tests PRIVATE Ws308WidgetTests.cpp) # WS-308: ramas de error de las plantillas y de Copiar cadena a…
 add_executable(backlinedsp-ws083-capture Ws083Capture.cpp)
 target_link_libraries(backlinedsp-ws083-capture PRIVATE backlinedsp-ui)
 if(MSVC)
@@ -1280,6 +1291,10 @@ target_sources(backlinedsp-ui-widget-tests PRIVATE Ws198c2rWidgetTests.cpp)
 target_sources(backlinedsp-appshell-tests PRIVATE Ws198c2rRealTests.cpp)
 # --- fin WS-198 (c2r) ---
 
+# --- WS-348 (clientes): session.new con el nombre en el idioma, «Canal N» como causa y forma many (motor real en proceso) ---
+target_sources(backlinedsp-appshell-tests PRIVATE Ws348Tests.cpp)
+# --- fin WS-348 ---
+
 # (retirada en WS-253 a: la captura enseñaba las cajas flotantes que ya no existen; ver backlinedsp-ws253a-capture)
 
 # --- WS-230 (d): marca «BACKLINE»+«DSP» de la barra, avisos de migración e importación y diálogos de sesión. Lógica pura
@@ -1402,6 +1417,23 @@ if(MSVC)
 endif()
 # --- fin WS-253 (a) ---
 
+# --- WS-347: restos en español con la interfaz en inglés (nombres por defecto, literales sueltos, datos de los motores
+# simulados). Lógica pura y un solo test de idioma (Ws347Tests) y capturas offscreen (backlinedsp-ws347-capture) ---
+target_sources(backlinedsp-rack-tests PRIVATE Ws347Tests.cpp)
+add_executable(backlinedsp-ws347-capture Ws347Capture.cpp)
+target_link_libraries(backlinedsp-ws347-capture PRIVATE backlinedsp-ui)
+target_compile_definitions(backlinedsp-ws347-capture PRIVATE
+    "BACKLINEDSP_RACK_FIXTURE=\"${PROJECT_SOURCE_DIR}/core/tests/fixtures/session-v1-example.backline\"")
+if(MSVC)
+    target_compile_options(backlinedsp-ws347-capture PRIVATE /W4 /permissive- /utf-8)
+endif()
+# --- fin WS-347 ---
+
+# --- WS-346: ayudas («?») en el catálogo i18n/help/ y UN solo test de idioma (inglés) ---
+target_sources(backlinedsp-ui-widget-tests PRIVATE Ws346Tests.cpp)
+# --- fin WS-346 ---
+
+
 # --- WS-253 (b): reclasificación de los avisos (tabla de códigos del motor, confirmaciones, línea de motivo, sucesos,
 # medidor y etiqueta de la escucha) y capturas offscreen (backlinedsp-ws253b-capture) ---
 target_sources(backlinedsp-rack-tests PRIVATE Ws253bTests.cpp)
@@ -1472,9 +1504,136 @@ endif()
 # --- fin WS-260 (e5) ---
 
 # --- WS-259 / ADR-0019: el listener de Catch2 vuelve a `es` antes de cada caso en los ejecutables de tests de Catch2 ---
-target_sources(backlinedsp-rack-tests PRIVATE I18nResetTests.cpp)
+target_sources(backlinedsp-rack-tests PRIVATE I18nResetTests.cpp Ws295Tests.cpp) # Ws295Tests: WS-295 (d), idioma inicial
 foreach(_t backlinedsp-ui-tests backlinedsp-rack-tests backlinedsp-ui-widget-tests backlinedsp-protocol-source-tests
         backlinedsp-appshell-tests)
     target_link_libraries(${_t} PRIVATE backlinedsp-i18n-test-listener)
 endforeach()
 # --- fin WS-259 ---
+
+# --- WS-292: nombres con tilde, «ñ», «ü» y «Ω» por el protocolo, la sesión guardada y lo que pinta la interfaz ---
+target_sources(backlinedsp-appshell-tests PRIVATE Ws292Tests.cpp)
+# --- fin WS-292 ---
+
+# --- WS-292 (guardas de codificación sobre las fuentes; sin JUCE ni motor) ---
+target_sources(backlinedsp-rack-tests PRIVATE Ws292LintTests.cpp)
+target_sources(backlinedsp-rack-tests PRIVATE Ws297Tests.cpp) # WS-297 (c): números por idioma y guarda de i18n::tr
+target_sources(backlinedsp-ui-widget-tests PRIVATE Ws297TrTests.cpp Ws297WidgetTests.cpp) # WS-297 (c5): ui::tr; (c3): widgets
+target_sources(backlinedsp-rack-tests PRIVATE Ws300Tests.cpp) # WS-300 (i1): textos del Rack y la vista general por clave
+target_sources(backlinedsp-ui-widget-tests PRIVATE Ws300WidgetTests.cpp) # WS-300 (i1): nombres accesibles de los widgets
+target_sources(backlinedsp-rack-tests PRIVATE Ws299Tests.cpp) # WS-299 (h1): textos de la barra superior y del marco por clave
+target_sources(backlinedsp-appshell-tests PRIVATE Ws299WidgetTests.cpp) # WS-299 (h1): nombres accesibles de la barra superior
+target_sources(backlinedsp-rack-tests PRIVATE Ws301Tests.cpp) # WS-301 (j): textos de la Cadena por clave
+target_sources(backlinedsp-rack-tests PRIVATE Ws306Tests.cpp) # WS-306 (h2): textos del resto del marco por clave
+target_sources(backlinedsp-ui-widget-tests PRIVATE Ws301WidgetTests.cpp) # WS-301 (j): nombres accesibles de los widgets de la Cadena
+add_executable(backlinedsp-ws301-capture Ws301Capture.cpp) # WS-301 (j): las capturas de la Cadena con BACKLINEDSP_TEST_LANG (no es un test)
+target_link_libraries(backlinedsp-ws301-capture PRIVATE backlinedsp-ui)
+if(MSVC)
+    target_compile_options(backlinedsp-ws301-capture PRIVATE /W4 /permissive- /utf-8)
+endif()
+target_sources(backlinedsp-rack-tests PRIVATE Ws334bTests.cpp) # WS-334 (1b, 2b): composeEngineText, planEngineAlert y errorTextOf con args
+# WS-334 (2b): capturas offscreen de errores de órdenes compuestos con `error.args` (no es un test: se lanza a mano)
+add_executable(backlinedsp-ws334e-capture Ws334eCapture.cpp)
+target_link_libraries(backlinedsp-ws334e-capture PRIVATE backlinedsp-ui)
+target_compile_definitions(backlinedsp-ws334e-capture PRIVATE
+    "BACKLINEDSP_RACK_FIXTURE=\"${PROJECT_SOURCE_DIR}/core/tests/fixtures/session-v1-example.backline\"")
+if(MSVC)
+    target_compile_options(backlinedsp-ws334e-capture PRIVATE /W4 /permissive- /utf-8)
+endif()
+# WS-334 (3b): capturas offscreen de los textos libres del estado compuestos con su causa (no es un test: se lanza a mano)
+add_executable(backlinedsp-ws334f-capture Ws334fCapture.cpp)
+target_link_libraries(backlinedsp-ws334f-capture PRIVATE backlinedsp-ui)
+target_compile_definitions(backlinedsp-ws334f-capture PRIVATE
+    "BACKLINEDSP_RACK_FIXTURE=\"${PROJECT_SOURCE_DIR}/core/tests/fixtures/session-v1-example.backline\"")
+if(MSVC)
+    target_compile_options(backlinedsp-ws334f-capture PRIVATE /W4 /permissive- /utf-8)
+endif()
+# WS-334 (4c, escritorio): capturas offscreen de los textos con `args` y causas de la ronda 4ab (no es un test: se lanza a mano)
+add_executable(backlinedsp-ws334l-capture Ws334lCapture.cpp)
+target_link_libraries(backlinedsp-ws334l-capture PRIVATE backlinedsp-ui)
+target_compile_definitions(backlinedsp-ws334l-capture PRIVATE
+    "BACKLINEDSP_RACK_FIXTURE=\"${PROJECT_SOURCE_DIR}/core/tests/fixtures/session-v1-example.backline\"")
+if(MSVC)
+    target_compile_options(backlinedsp-ws334l-capture PRIVATE /W4 /permissive- /utf-8)
+endif()
+target_sources(backlinedsp-rack-tests PRIVATE Ws305Tests.cpp) # WS-305 (k1): textos de la pantalla de plugin por clave
+target_sources(backlinedsp-ui-widget-tests PRIVATE Ws305WidgetTests.cpp) # WS-305 (k1): nombres accesibles de la pantalla de plugin
+foreach(ws305_capture IN ITEMS Ws305Capture Ws305bCapture Ws305cCapture)
+    string(TOLOWER "${ws305_capture}" ws305_name)
+    string(REPLACE "capture" "-capture" ws305_name "${ws305_name}")
+    add_executable(backlinedsp-${ws305_name} ${ws305_capture}.cpp) # WS-305 (k1): capturas de la pantalla de plugin con BACKLINEDSP_TEST_LANG (no es un test)
+    target_link_libraries(backlinedsp-${ws305_name} PRIVATE backlinedsp-ui)
+    target_compile_definitions(backlinedsp-${ws305_name} PRIVATE
+        "BACKLINEDSP_RACK_FIXTURE=\"${PROJECT_SOURCE_DIR}/core/tests/fixtures/session-v1-example.backline\"")
+    if(MSVC)
+        target_compile_options(backlinedsp-${ws305_name} PRIVATE /W4 /permissive- /utf-8)
+    endif()
+endforeach()
+target_sources(backlinedsp-rack-tests PRIVATE Ws309Tests.cpp) # WS-309 (i2): textos de la vista Canales y de «Quitar canal» por clave
+target_sources(backlinedsp-ui-widget-tests PRIVATE Ws309WidgetTests.cpp) # WS-309 (i2): nombres accesibles de la vista Canales
+foreach(ws309_capture IN ITEMS Ws309Capture Ws309bCapture Ws309cCapture)
+    string(TOLOWER "${ws309_capture}" ws309_name)
+    string(REPLACE "capture" "-capture" ws309_name "${ws309_name}")
+    add_executable(backlinedsp-${ws309_name} ${ws309_capture}.cpp) # WS-309 (i2): capturas de la vista Canales con BACKLINEDSP_TEST_LANG (no es un test)
+    target_link_libraries(backlinedsp-${ws309_name} PRIVATE backlinedsp-ui)
+    target_compile_definitions(backlinedsp-${ws309_name} PRIVATE
+        "BACKLINEDSP_RACK_FIXTURE=\"${PROJECT_SOURCE_DIR}/core/tests/fixtures/session-v1-example.backline\"")
+    if(MSVC)
+        target_compile_options(backlinedsp-${ws309_name} PRIVATE /W4 /permissive- /utf-8)
+    endif()
+endforeach()
+# --- fin WS-292 (guardas) ---
+target_sources(backlinedsp-protocol-source-tests PRIVATE Ws302Tests.cpp) # WS-302: niveles fijos para capturas de test
+target_sources(backlinedsp-rack-tests PRIVATE Ws310Tests.cpp) # WS-310 (l): textos de Cues y Mapping por clave
+target_sources(backlinedsp-ui-widget-tests PRIVATE Ws310WidgetTests.cpp) # WS-310 (l): nombres accesibles de Cues y Mapping
+foreach(ws310_capture IN ITEMS Ws310Capture Ws310bCapture Ws310cCapture)
+    string(TOLOWER "${ws310_capture}" ws310_name)
+    string(REPLACE "capture" "-capture" ws310_name "${ws310_name}")
+    add_executable(backlinedsp-${ws310_name} ${ws310_capture}.cpp) # WS-310 (l): capturas de Cues y Mapping con BACKLINEDSP_TEST_LANG (no es un test)
+    target_link_libraries(backlinedsp-${ws310_name} PRIVATE backlinedsp-ui)
+    target_compile_definitions(backlinedsp-${ws310_name} PRIVATE
+        "BACKLINEDSP_RACK_FIXTURE=\"${PROJECT_SOURCE_DIR}/core/tests/fixtures/session-v1-example.backline\"")
+    if(MSVC)
+        target_compile_options(backlinedsp-${ws310_name} PRIVATE /W4 /permissive- /utf-8)
+    endif()
+endforeach()
+target_sources(backlinedsp-rack-tests PRIVATE Ws312Tests.cpp) # WS-312 (m): textos de Ajustes, Dispositivo, cortes y tablet por clave
+target_sources(backlinedsp-ui-widget-tests PRIVATE Ws312WidgetTests.cpp) # WS-312 (m): nombres accesibles de Ajustes, Dispositivo, cortes y tablet
+foreach(ws312_capture IN ITEMS Ws312Capture Ws312bCapture Ws312cCapture Ws312dCapture Ws312eCapture Ws312fCapture)
+    string(TOLOWER "${ws312_capture}" ws312_name)
+    string(REPLACE "capture" "-capture" ws312_name "${ws312_name}")
+    add_executable(backlinedsp-${ws312_name} ${ws312_capture}.cpp) # WS-312 (m): capturas de Ajustes, Dispositivo, tablet y cortes con BACKLINEDSP_TEST_LANG (no es un test)
+    target_link_libraries(backlinedsp-${ws312_name} PRIVATE backlinedsp-ui)
+    target_compile_definitions(backlinedsp-${ws312_name} PRIVATE
+        "BACKLINEDSP_RACK_FIXTURE=\"${PROJECT_SOURCE_DIR}/core/tests/fixtures/session-v1-example.backline\"")
+    if(MSVC)
+        target_compile_options(backlinedsp-${ws312_name} PRIVATE /W4 /permissive- /utf-8)
+    endif()
+endforeach()
+target_sources(backlinedsp-rack-tests PRIVATE Ws314Tests.cpp) # WS-314 (k2 + i3): textos de la biblioteca y las plantillas por clave
+target_sources(backlinedsp-ui-widget-tests PRIVATE Ws314WidgetTests.cpp) # WS-314 (k2 + i3): botones y nombres accesibles de la biblioteca
+foreach(ws314_capture IN ITEMS Ws314Capture Ws314bCapture Ws314cCapture Ws314dCapture Ws314eCapture)
+    string(TOLOWER "${ws314_capture}" ws314_name)
+    string(REPLACE "capture" "-capture" ws314_name "${ws314_name}")
+    add_executable(backlinedsp-${ws314_name} ${ws314_capture}.cpp) # WS-314 (k2 + i3): capturas de la biblioteca, plantillas y Ajustes › Plugins con BACKLINEDSP_TEST_LANG (no es un test)
+    target_link_libraries(backlinedsp-${ws314_name} PRIVATE backlinedsp-ui)
+    target_compile_definitions(backlinedsp-${ws314_name} PRIVATE
+        "BACKLINEDSP_RACK_FIXTURE=\"${PROJECT_SOURCE_DIR}/core/tests/fixtures/session-v1-example.backline\"")
+    if(MSVC)
+        target_compile_options(backlinedsp-${ws314_name} PRIVATE /W4 /permissive- /utf-8)
+    endif()
+endforeach()
+# --- WS-317: el hilo de red de ProtocolRackSource no compone texto (el contador de WS-313 se queda en 0) ---
+target_sources(backlinedsp-protocol-source-tests PRIVATE Ws317Tests.cpp)
+target_sources(backlinedsp-rack-tests PRIVATE Ws317LogicTests.cpp) # las líneas de snapshot idénticas a las de antes, en es y en
+add_executable(backlinedsp-ws317-capture Ws317Capture.cpp) # capturas de la pantalla Snapshots con BACKLINEDSP_TEST_LANG (no es un test)
+target_link_libraries(backlinedsp-ws317-capture PRIVATE backlinedsp-ui)
+target_compile_definitions(backlinedsp-ws317-capture PRIVATE
+    "BACKLINEDSP_RACK_FIXTURE=\"${PROJECT_SOURCE_DIR}/core/tests/fixtures/session-v1-example.backline\"")
+if(MSVC)
+    target_compile_options(backlinedsp-ws317-capture PRIVATE /W4 /permissive- /utf-8)
+endif()
+# --- fin WS-317 ---
+target_sources(backlinedsp-rack-tests PRIVATE Ws321Tests.cpp) # WS-321: términos del glosario en inglés (G1 a G14) y «Exit» / «Quit BacklineDSP» por plataforma
+target_sources(backlinedsp-rack-tests PRIVATE Ws327Tests.cpp) # WS-327: el nivel de escucha y el cero de la ganancia de entrada siguen el formato de números del idioma
+target_sources(backlinedsp-rack-tests PRIVATE Ws322Tests.cpp) # WS-322: una muestra de los términos nuevos del español visible (interfaz, buffer, suma, Reemplazar, conexión, Sobrecarga de CPU)

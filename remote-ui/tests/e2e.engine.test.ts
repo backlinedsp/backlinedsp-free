@@ -17,7 +17,9 @@ import { projectChain } from '../src/lib/chain';
 import { channelCards, miniPanelParams } from '../src/lib/cards';
 import { panicElapsedMs } from '../src/lib/panic';
 import { projectPlugin } from '../src/lib/projection';
-import { RemoteStore } from '../src/lib/store';
+import { projectDevice } from '../src/lib/channels';
+import { RemoteStore, describeError } from '../src/lib/store';
+import { setLanguage } from '../src/lib/i18n';
 
 redirectSystemTmp(); // WS-250 (b): ni el motor ni Node escriben en la carpeta temporal del sistema
 const exe = process.env.BACKLINEDSP_ENGINE_EXE ?? '';
@@ -135,6 +137,7 @@ describe.skipIf(!enabled)('remoto web contra el motor real', () => {
     mkdirSync(join(dataDir, 'cpf'));
     mkdirSync(join(dataDir, 'clap'));
     if (testClap) copyFileSync(testClap, join(dataDir, 'clap', clapName));
+    console.log(`e2e: motor ${exe} --headless --audio=off --port=${port} (puerto libre elegido por la prueba; nunca el 9470)`);
     child = spawn(exe, ['--headless', '--audio=off', `--port=${port}`, `--remote-ui=${dist}`, `--session=${sessionFile}`], {
       env: envWith({ BACKLINEDSP_DATA_DIR: dataDir, ...emptyPluginFolders(join(dataDir, 'cpf')) }),
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -326,6 +329,14 @@ describe.skipIf(!enabled)('remoto web contra el motor real', () => {
       second.connect(token);
       await waitFor('limit', () => second.current.status === 'limit');
       expect(second.current.statusDetail?.code).toBe('limit.remoteClients');
+      // WS-334 (2c, c8): el motor manda `args = {max: 1}` en el error del saludo y el remoto en inglés lo compone.
+      expect(second.current.statusDetail?.args).toEqual({ max: 1 });
+      try {
+        expect(setLanguage('en')).toBe(true);
+        expect(describeError(second.current.statusDetail!)).toBe('Only 1 remote in Free: another one is already connected.');
+      } finally {
+        setLanguage('es');
+      }
       expect(second.current.doc).toBeNull();
 
       // La UI de escritorio (token local desde 127.0.0.1, clientKind desktop) entra aunque haya un remoto.
@@ -482,6 +493,14 @@ describe.skipIf(!enabled)('remoto web contra el motor real', () => {
       const result = await store.request('plugin.load', { channelId: 'ch99', ref: { format: 'CLAP', uid: 'no.existe' } });
       expect(result.ok).toBe(false);
       expect(result.error?.code).toBe('notFound.channel');
+      // WS-334 (2c, c8): el rechazo trae `args = {channel: 'ch99'}`; en inglés sale el texto del catálogo, no el `message` en español.
+      expect(result.error?.args).toEqual({ channel: 'ch99' });
+      try {
+        expect(setLanguage('en')).toBe(true);
+        expect(describeError(result.error!)).toBe("Channel ch99 doesn't exist");
+      } finally {
+        setLanguage('es');
+      }
       expect(await store.loadPlugin('ch99', { format: 'CLAP', uid: 'no.existe' })).toBeNull();
       expect(store.current.rack.limits.pluginInstances.used).toBe(usedBefore); // no se coló nada en la sesión
     }));
@@ -570,3 +589,77 @@ describe.skipIf(!enabled)('remoto web contra el motor real', () => {
     60000
   );
 });
+
+// WS-334 (3b): un motor REAL con audio simulado (sin hardware ni ventanas) falla al abrir un dispositivo y publica `lastError` con
+// `lastErrorCode`/`lastErrorArgs`; el remoto lo compone en el idioma de la interfaz. Motor propio (puerto libre, carpeta de datos
+// temporal, carpetas de plugins vacías: nada de escaneos de los plugins de la máquina) que se cierra al terminar.
+describe.skipIf(!enabled)('WS-334 3b: textos libres del estado en el remoto (motor real con audio simulado)', () => {
+  let sim: ChildProcess | null = null;
+  let simDir = '';
+  let simPort = 0;
+  let simToken = '';
+  let simOutput = '';
+
+  beforeAll(async () => {
+    simDir = makeScratchDir('backlinedsp-ws334-3b-');
+    const session = join(simDir, 'sesion.wstage');
+    copyFileSync(fixture, session);
+    simPort = await freePort();
+    mkdirSync(join(simDir, 'cpf'));
+    mkdirSync(join(simDir, 'clap'));
+    sim = spawn(exe, ['--headless', '--audio=simulated-loopback', `--port=${simPort}`, `--remote-ui=${dist}`, `--session=${session}`], {
+      env: envWith({ BACKLINEDSP_DATA_DIR: simDir, ...emptyPluginFolders(join(simDir, 'cpf')) }),
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true
+    });
+    sim.stdout?.on('data', (d: Buffer) => (simOutput += d.toString()));
+    sim.stderr?.on('data', (d: Buffer) => (simOutput += d.toString()));
+    await waitFor('engine.json', () => existsSync(join(simDir, 'engine.json')), 20000);
+    simToken = JSON.parse(readFileSync(join(simDir, 'engine.json'), 'utf8')).token;
+    await waitFor('el motor escuchando', () => simOutput.includes('BacklineDSP engine listo'), 20000);
+  }, 40000);
+
+  afterAll(async () => {
+    if (sim && sim.exitCode === null) {
+      const store = new RemoteStore({ url: `ws://127.0.0.1:${simPort}/ws`, clientName: 'cierre 3b', createSocket: wsFactory() });
+      try {
+        store.connect(simToken);
+        await waitFor('conexión de cierre', () => store.current.status === 'connected', 5000);
+        await store.send('engine.shutdown', { save: false });
+      } catch {
+        /* si no conecta se mata el proceso */
+      }
+      store.disconnect();
+      await waitFor('salida del motor', () => sim!.exitCode !== null, 10000).catch(() => sim!.kill());
+    }
+    removeScratchDir(simDir);
+  }, 30000);
+
+  it('audio.setDevice a 22050 Hz deja lastErrorCode/lastErrorArgs y el remoto compone el motivo en inglés (y en español, igual que el motor)', async () => {
+    const store = new RemoteStore({ url: `ws://127.0.0.1:${simPort}/ws`, clientName: 'Remoto 3b', createSocket: wsFactory() });
+    try {
+      store.connect(simToken);
+      await waitFor('connected', () => store.current.status === 'connected');
+      const result = await store.request('audio.setDevice', {
+        backend: 'Simulated',
+        inputDevice: 'BacklineDSP Simulated I/O',
+        outputDevice: 'BacklineDSP Simulated I/O',
+        sampleRate: 22050,
+        bufferSize: 64
+      });
+      expect(result.ok).toBe(false);
+      await waitFor('lastErrorCode en el estado', () => store.current.doc?.engine?.audio?.lastErrorCode === 'audio.lastError');
+      const audio = store.current.doc!.engine!.audio as Record<string, unknown>;
+      expect(audio.lastError).toBe('el dispositivo no admite 22050 Hz');
+      expect(audio.lastErrorArgs).toEqual({ cause: { code: 'device.rateUnsupported', args: { rate: 22050 } } });
+      expect(projectDevice(store.current.doc)!.lastError).toBe('el dispositivo no admite 22050 Hz'); // español idéntico al del motor
+      setLanguage('en');
+      expect(projectDevice(store.current.doc)!.lastError).toBe("the device doesn't support 22050 Hz");
+    } finally {
+      setLanguage('es');
+      store.disconnect();
+      await sleep(150);
+    }
+  }, 30000);
+});
+

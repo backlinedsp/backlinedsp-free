@@ -3,6 +3,7 @@
 
 #include "backlinedsp/edition/EditionLimits.h"
 #include "backlinedsp/graph/Rack.h" // WS-252 (c): kListenChannelId
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/protocol/ProtocolServer.h"
 #include "backlinedsp/session/StripBridge.h"
 #include "backlinedsp/ui/MeterScale.h"
@@ -53,6 +54,50 @@ constexpr auto kPingEvery = std::chrono::milliseconds(kPingIntervalMs);
 constexpr auto kHungAfter = std::chrono::milliseconds(kPingIntervalMs * kMissedPingsBeforeDrop * 3);
 constexpr std::size_t kMaxQueuedOutcomes = 256;
 constexpr float kMeterFallDbPerSecond = 20.0f;
+
+// WS-334 (2b): textos propios de la interfaz que nacen en el hilo de red. Éste sólo deja un discriminante en
+// `CommandOutcome::reason` (sin texto); `update()`, en el hilo de mensajes, lo traduce con el catálogo de la app.
+constexpr std::string_view kReasonLostBeforeReply = "lostBeforeReply";
+constexpr std::string_view kReasonLostBeforeSend = "lostBeforeSend";
+constexpr std::string_view kReasonBlacklistNotListed = "blacklistNotListed";
+
+/// WS-334 (2b): hilo de mensajes. Pone el texto de los resultados que el hilo de red dejó sin él (`message` vacío y un
+/// discriminante en `reason`). Los demás no se tocan.
+void fillInterfaceText(CommandOutcome& outcome)
+{
+    // Un aviso del motor (`notice`) lleva su propio `reason` (p. ej. «listenChanged») y nunca es uno de estos
+    // discriminantes: no se toca (R3 de la revisión de la 2b).
+    if (outcome.type == "notice" || !outcome.message.empty())
+        return;
+    if (outcome.reason == kReasonLostBeforeReply)
+        outcome.message = i18n::tr("app.shell.link.lostBeforeReply");
+    else if (outcome.reason == kReasonLostBeforeSend)
+        outcome.message = i18n::tr("app.shell.link.lostBeforeSend");
+    else if (outcome.reason == kReasonBlacklistNotListed)
+        outcome.message = i18n::tr("app.library.blacklist.notListed");
+}
+
+/// WS-334 (2b): el texto de un error para mostrarlo (compuesto si hay `args`) o, si no hay ninguno, su código.
+std::string errorDisplayText(const CommandOutcome& outcome)
+{
+    auto text = errorTextOf(outcome);
+    return text.empty() ? outcome.errorCode : text;
+}
+
+/// WS-347: el código del error con su forma (`plugin.noEditor.createFailed`): `errorCode` + «.» + `args.form`. Sin
+/// `args` o sin `form`, sólo `errorCode`. Es identidad del error, no texto: sirve para decidir sin mirar el idioma del
+/// mensaje.
+std::string errorFullCode(const CommandOutcome& outcome)
+{
+    if (outcome.errorCode.empty() || outcome.args.empty())
+        return outcome.errorCode;
+    const auto doc = nlohmann::json::parse(outcome.args, nullptr, false);
+    if (doc.is_object())
+        if (const auto form = doc.find("form");
+            form != doc.end() && form->is_string() && !form->get<std::string>().empty())
+            return outcome.errorCode + "." + form->get<std::string>();
+    return outcome.errorCode;
+}
 
 std::int64_t ownPid(); // definido más abajo (pantalla del plugin); WS-198: también va en `hello.pid`
 
@@ -430,6 +475,7 @@ private:
         outcome.message = notice.message;
         outcome.loadId = notice.loadId;
         outcome.reason = notice.reason;
+        outcome.args = notice.args; // WS-334 (1b): sólo se copia (el hilo de red no compone: ADR-0019 §2, WS-317)
         // WS-257 (b): el sujeto del aviso (plugin o canal). En un `notice` estos campos no sirven a nada más: el
         // seguimiento de editores exige el prefijo `editor.` y el del patch `patchSide != 0`.
         outcome.plugin = notice.nodeId;
@@ -518,6 +564,10 @@ private:
                 outcome.errorCode = result.error->moduleCode.empty() ? std::string(toString(result.error->code))
                                                                      : result.error->moduleCode;
                 outcome.message = result.error->message;
+                // WS-334 (2b): `error.args` sólo se COPIA (el hilo de red no compone: ADR-0019 §2). El error de un
+                // módulo conserva su texto: no hay clave `engine.error.<moduleCode>`.
+                if (result.error->moduleCode.empty())
+                    outcome.args = result.error->args;
             }
             if (info.type == "scanner.unblacklist") // WS-025 (b): `notFound.blacklist`; la lista se relee igual
                 refreshBlacklist(client);
@@ -528,7 +578,9 @@ private:
             if (!parseRemovedFlag(result.data, true))
             {
                 outcome.result = CommandResult::NotFound;
-                outcome.message = "Ese archivo no estaba en la lista negra";
+                // WS-334 (2b): hilo de red, sólo datos: el texto lo pone `update()` desde el catálogo de la app.
+                outcome.errorCode = "notFound.blacklist";
+                outcome.reason = kReasonBlacklistNotListed;
             }
             refreshBlacklist(client);
         }
@@ -564,8 +616,8 @@ private:
                 outcome.type = info.type;
                 outcome.result = CommandResult::Invalid;
                 outcome.errorCode = "connection.lost";
-                outcome.message = "Se perdi\xC3\xB3 la conexi\xC3\xB3n con el motor antes de recibir la respuesta";
-                outcome.ticket = info.ticket; // WS-260 (e5)
+                outcome.reason = kReasonLostBeforeReply; // WS-334 (2b): el texto lo pone `update()`
+                outcome.ticket = info.ticket;            // WS-260 (e5)
                 postOutcome(std::move(outcome));
             }
         pending_.clear();
@@ -583,12 +635,14 @@ private:
                 outcome.type = std::string(commandType(out.command));
                 outcome.result = CommandResult::Invalid;
                 outcome.errorCode = "connection.lost";
-                outcome.message = "Se perdi\xC3\xB3 la conexi\xC3\xB3n con el motor antes de enviar la orden";
+                outcome.reason = kReasonLostBeforeSend; // WS-334 (2b): el texto lo pone `update()`
                 outcome.ticket = out.ticket;
                 postOutcome(std::move(outcome));
             }
     }
 
+    /// WS-317: HILO DE RED. Sólo datos: nada de esto llama a la biblioteca de textos (`StateMirror::project`,
+    /// `projectRackState` = `buildRackData`). El texto lo compone `update()` con `composeRackTexts`.
     Frame makeFrame() const
     {
         Frame frame;
@@ -831,6 +885,7 @@ struct ProtocolRackSource::Impl
     std::optional<ReplaceOnLearn> replaceOnLearn;
     bool everHadState = false;
     float cpu = 0.0f;
+    std::optional<FrozenLevels> frozen; ///< WS-302: sólo capturas de test
     ConnectionStatus connection = ConnectionStatus::Reconnecting;
     std::function<void(const RackChange&)> listener;
     std::function<void(const CommandOutcome&)> outcomeListener;
@@ -879,7 +934,15 @@ struct ProtocolRackSource::Impl
     ChainTransferResult chainTransferState; ///< WS-083: último `chain.exportRfx` / `chain.importRfx`
     std::deque<std::pair<ChannelId, std::string>> transferQueue; ///< WS-083: canal y ruta de cada transferencia enviada
     /// WS-032 (b): último rechazo del motor a un `editor.*`, por plugin; se borra con la siguiente orden que sale bien.
-    std::unordered_map<std::uint32_t, std::string> editorErrors;
+    /// WS-334 (2b): `identity` = errorCode + message + args (la identidad, nunca el texto mostrado); `text` = lo que se
+    /// ve.
+    struct EditorError
+    {
+        std::string identity;
+        std::string text;
+        std::string code; ///< WS-347: `errorCode` + «.» + `args.form` (vacío si no se sabe)
+    };
+    std::unordered_map<std::uint32_t, EditorError> editorErrors;
     /// WS-092: HWND de la ventana del editor por plugin (`result.window` de `editor.open`/`editor.show`, sólo UI
     /// local).
     std::unordered_map<std::uint32_t, std::int64_t> editorHandles;
@@ -1154,11 +1217,11 @@ struct ProtocolRackSource::Impl
             next.ok = next.kind == DiagnosticsState::Kind::Save ? parseDiagnosticsSaved(outcome.data, next)
                                                                 : parseDiagnosticsReport(outcome.data, next);
             if (!next.ok)
-                next.error = "El motor respondió con un informe ilegible";
+                next.error = i18n::tr("app.shell.engine.reportUnreadable");
         }
         else
         {
-            next.error = outcome.message.empty() ? outcome.errorCode : outcome.message;
+            next.error = errorDisplayText(outcome);
         }
         diagnosticsState = std::move(next);
         RackChange change;
@@ -1175,7 +1238,7 @@ struct ProtocolRackSource::Impl
         if (outcome.result == CommandResult::Ok && parseCutsLogReply(outcome.data, reply))
             cuts::mergeLog(cutsLogState, reply);
         else
-            cuts::failLog(cutsLogState, outcome.message.empty() ? outcome.errorCode : outcome.message);
+            cuts::failLog(cutsLogState, errorDisplayText(outcome));
         RackChange change;
         change.xrunLog = true;
         if (listener)
@@ -1197,7 +1260,7 @@ struct ProtocolRackSource::Impl
         {
             next = processesState;
             next.ok = false;
-            next.error = outcome.message.empty() ? outcome.errorCode : outcome.message;
+            next.error = errorDisplayText(outcome);
         }
         next.seq = processesState.seq + 1;
         processesState = std::move(next);
@@ -1225,12 +1288,12 @@ struct ProtocolRackSource::Impl
         {
             next.ok = parseChainTransfer(outcome.data, next);
             if (!next.ok)
-                next.error = "El motor respondió con un resultado ilegible";
+                next.error = i18n::tr("app.shell.engine.resultUnreadable");
         }
         else
         {
             next.errorCode = outcome.errorCode;
-            next.error = outcome.message.empty() ? outcome.errorCode : outcome.message;
+            next.error = errorDisplayText(outcome);
         }
         chainTransferState = std::move(next);
         RackChange change;
@@ -1499,10 +1562,16 @@ struct ProtocolRackSource::Impl
         bool changed = trackEditorHandle(outcome, failed);
         if (failed)
         {
-            const std::string text = outcome.message.empty() ? std::string(outcome.errorCode) : outcome.message;
-            if (!(had && it->second == text))
+            // La deduplicación compara la identidad del error, no el texto mostrado (ADR-0019 §2).
+            std::string identity = outcome.errorCode;
+            identity += '\x1f';
+            identity += outcome.message;
+            identity += '\x1f';
+            identity += outcome.args;
+            if (!(had && it->second.identity == identity))
             {
-                editorErrors[outcome.plugin.value] = text;
+                editorErrors[outcome.plugin.value] = {std::move(identity), errorDisplayText(outcome),
+                                                      errorFullCode(outcome)};
                 changed = true;
             }
         }
@@ -1588,6 +1657,9 @@ struct ProtocolRackSource::Impl
         {
             libraryChanged = libraryChanged || frame->projected.scanner != projected.scanner;
             frame->rack.connection = link;
+            // WS-317: el hilo de red entrega datos; el texto traducido se compone aquí, en el hilo de la interfaz y
+            // con el idioma vigente, ANTES de comparar (`diff` ve los mismos textos que ve la vista).
+            composeRackTexts(frame->rack, frame->projected.session);
             EngineModules incoming{std::move(frame->modulesActive), frame->projected.modules};
             change = diff(state, frame->rack, projected, frame->projected, !everHadState, incoming);
             modules = std::move(incoming);
@@ -1638,8 +1710,9 @@ struct ProtocolRackSource::Impl
             event.atMs = linkPongLocal;
             linkObserver(event);
         }
-        for (const auto& outcome : outcomes)
+        for (auto& outcome : outcomes)
         {
+            fillInterfaceText(outcome); // WS-334 (2b): textos de la interfaz que el hilo de red dejó sin componer
             if (outcome.type == "channel.listenInput" && outcome.errorCode == "channel.inputNotAudible")
                 listenRefused = true; // WS-219 (b3): sin entrada que escuchar: se deja de renovar
             if (outcome.type == "plugin.listenBypass" && outcome.errorCode == "protocol.unknownType")
@@ -1693,7 +1766,7 @@ struct ProtocolRackSource::Impl
             {
                 // WS-148: rechazo tardío de un patch: lo oye la vista de Canales (que avisa y redibuja el patch
                 // publicado) y no se repite como aviso general.
-                patchRejectedListener({outcome.channel, outcome.patchSide == 1, outcome.result, outcome.message});
+                patchRejectedListener({outcome.channel, outcome.patchSide == 1, outcome.result, errorTextOf(outcome)});
                 continue;
             }
             if (outcomeListener)
@@ -1795,8 +1868,15 @@ const RackState& ProtocolRackSource::state() const
     return impl_->state;
 }
 
+void ProtocolRackSource::setFrozenLevels(std::optional<FrozenLevels> levels)
+{
+    impl_->frozen = std::move(levels);
+}
+
 std::optional<MeterLevels> ProtocolRackSource::pluginMeter(PluginId plugin) const
 {
+    if (impl_->frozen.has_value())
+        return impl_->frozen->plugin;
     const auto it = impl_->pluginMeters.find(plugin.value);
     if (it == impl_->pluginMeters.end())
         return std::nullopt;
@@ -1810,17 +1890,23 @@ std::optional<MeterLevels> ProtocolRackSource::listenMeter() const
 
 std::vector<MeterLevels> ProtocolRackSource::outputMeters() const
 {
+    if (impl_->frozen.has_value())
+        return impl_->frozen->outputs;
     return impl_->outputMeters;
 }
 
 ChannelMeters ProtocolRackSource::meters(ChannelId channel) const
 {
+    if (impl_->frozen.has_value())
+        return impl_->frozen->channel ? impl_->frozen->channel(channel) : ChannelMeters{};
     const auto it = impl_->meters.find(channel.value);
     return it == impl_->meters.end() ? ChannelMeters{} : it->second;
 }
 
 float ProtocolRackSource::cpuPercent() const
 {
+    if (impl_->frozen.has_value())
+        return impl_->frozen->cpuPercent;
     return impl_->cpu;
 }
 
@@ -3015,7 +3101,10 @@ PluginDetail ProtocolRackSource::pluginDetail(PluginId plugin) const
     const auto it = details.find(plugin.value);
     auto detail = it == details.end() ? PluginDetail{} : it->second;
     if (const auto e = impl_->editorErrors.find(plugin.value); e != impl_->editorErrors.end() && detail.known)
-        detail.editorError = e->second;
+    {
+        detail.editorError = e->second.text;
+        detail.editorErrorCode = e->second.code;
+    }
     if (const auto h = impl_->editorHandles.find(plugin.value); h != impl_->editorHandles.end() && detail.known)
         detail.editorWindow = h->second;
     return detail;
@@ -3176,7 +3265,7 @@ CommandResult ProtocolRackSource::learnPanic()
         return CommandResult::Locked;
     ControlLearnStart start;
     start.action.kind = ControlActionKind::Panic;
-    start.label = "Pánico";
+    start.label = i18n::tr("app.default.panic");
     Impl::ReplaceOnLearn replace;
     replace.panic = true;
     replace.oldBindings = panicBindingIds(i.state.control);
@@ -3349,7 +3438,8 @@ CommandResult ProtocolRackSource::newSession()
     // El motor también lo rechaza con SHOW (`show.locked`); aquí se evita el viaje.
     if (impl_->state.showMode)
         return CommandResult::Locked;
-    return impl_->submit(SessionNew{});
+    // WS-348: el nombre de la sesión sin guardar sale en el idioma de la interfaz (un motor antiguo ignora el campo).
+    return impl_->submit(SessionNew{i18n::tr("app.shell.session.untitled")});
 }
 
 CommandResult ProtocolRackSource::loadSession(const std::string& path)

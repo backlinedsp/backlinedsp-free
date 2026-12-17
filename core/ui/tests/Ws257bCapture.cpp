@@ -8,6 +8,8 @@
 // Uso: backlinedsp-ws257b-capture <directorio-de-salida>. No es un test: se lanza a mano.
 // Termina con código 1 si alguna comprobación de los propios estados falla.
 
+#include "CaptureLanguage.h" // WS-328
+#include "CaptureSession.h"  // WS-333
 #include "backlinedsp/ui/AppShell.h"
 #include "backlinedsp/ui/Density.h"
 #include "backlinedsp/ui/FontRegistry.h"
@@ -56,7 +58,8 @@ std::unique_ptr<MockEngine> makeEngine()
 {
     std::unique_ptr<MockEngine> engine;
     std::string error;
-    if (!MockEngine::loadFile(BACKLINEDSP_RACK_FIXTURE, MockScenario::Demo, EditionLimits::unlimited(), engine, error))
+    if (!backlinedsp::ui::capture_lang::loadMockEngine(BACKLINEDSP_RACK_FIXTURE, MockScenario::Demo,
+                                                       EditionLimits::unlimited(), engine, error))
     {
         std::cerr << "no se pudo cargar el fixture: " << error << "\n";
         std::exit(1);
@@ -103,7 +106,7 @@ struct Window
         return shell->createComponentSnapshot(shell->getLocalBounds(), true, 1.0f);
     }
     void notice(const std::string& code, const std::string& level, const std::string& message, PluginId plugin = {},
-                ChannelId channel = {}, const std::string& reason = {})
+                ChannelId channel = {}, const std::string& reason = {}, const std::string& args = {})
     {
         CommandOutcome o;
         o.type = "notice";
@@ -114,6 +117,7 @@ struct Window
         o.plugin = plugin;
         o.channel = channel;
         o.reason = reason;
+        o.args = args; // WS-334 (1b): como lo manda el motor; con `en` las filas salen en inglés
         shell->showOutcome(o);
         refresh();
     }
@@ -156,6 +160,33 @@ std::string latencyText(const std::string& name)
     return name + ": la latencia real es de 64 muestras y el catálogo anunciaba 32.";
 }
 
+// WS-334 (1b): los `args` que el motor manda con cada aviso (docs/protocol.md §7), con el nombre de la tarjeta del
+// rack.
+std::string jsonText(const std::string& text)
+{
+    std::string out = "\"";
+    for (const char c : text)
+    {
+        if (c == '"' || c == '\\')
+            out += '\\';
+        out += c;
+    }
+    return out + "\"";
+}
+std::string loadFailedArgs(const std::string& name)
+{
+    return "{\"plugin\":" + jsonText(name) +
+           ",\"cause\":{\"code\":\"plugin.rejected\",\"args\":{\"count\":2,\"rate\":48000}}}";
+}
+std::string exceptionArgs(const std::string& name)
+{
+    return "{\"plugin\":" + jsonText(name) + ",\"form\":\"valueToText.recallWhole\"}";
+}
+std::string latencyArgs(const std::string& name)
+{
+    return "{\"plugin\":" + jsonText(name) + ",\"count\":64,\"expected\":32}";
+}
+
 bool hasPlN(const std::string& text)
 {
     static const std::regex ids(R"((pl|ch|nd)[0-9]+)");
@@ -179,6 +210,7 @@ int main(int argc, char** argv)
         return 2;
     }
     juce::ScopedJuceInitialiser_GUI init;
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-328: BACKLINEDSP_TEST_LANG (sin ella, español)
     FontRegistry::instance().ensureLoaded();
     const juce::File out(juce::String::fromUTF8(argv[1]));
     const int desktopBefore = juce::Desktop::getInstance().getNumComponents();
@@ -201,9 +233,10 @@ int main(int argc, char** argv)
                 std::cout << "  escena: " << a.name << " | " << b.name << "\n";
                 engine->setSlotInstance(a.id, SlotInstance::LayoutUnsupported);
                 win.refresh();
-                win.notice("plugin.loadFailed", "error", loadFailedText(a.name), a.id);
-                win.notice("plugin.exception", "warning", exceptionText(b.name), b.id, {}, "setValue");
-                win.notice("plugin.latencyDiffers", "warning", latencyText(b.name), b.id);
+                win.notice("plugin.loadFailed", "error", loadFailedText(a.name), a.id, {}, {}, loadFailedArgs(a.name));
+                win.notice("plugin.exception", "warning", exceptionText(b.name), b.id, {}, "setValue",
+                           exceptionArgs(b.name));
+                win.notice("plugin.latencyDiffers", "warning", latencyText(b.name), b.id, {}, {}, latencyArgs(b.name));
                 win.openList();
                 check(win.shell->alertListOpen(), tag + ": (a) la lista está abierta");
                 check(win.shell->noticeCenter().size() == 3, tag + ": (a) tres filas");
@@ -222,8 +255,8 @@ int main(int argc, char** argv)
                 engine->setSlotInstance(a.id, SlotInstance::LoadFailed);
                 engine->setSlotInstance(b.id, SlotInstance::LoadFailed);
                 win.refresh();
-                win.notice("plugin.loadFailed", "error", loadFailedText(a.name), a.id);
-                win.notice("plugin.loadFailed", "error", loadFailedText(b.name), b.id);
+                win.notice("plugin.loadFailed", "error", loadFailedText(a.name), a.id, {}, {}, loadFailedArgs(a.name));
+                win.notice("plugin.loadFailed", "error", loadFailedText(b.name), b.id, {}, {}, loadFailedArgs(b.name));
                 engine->setSlotInstance(a.id, SlotInstance::Ready); // sólo uno se recupera
                 win.refresh();
                 const auto* ra = win.shell->noticeCenter().find(
@@ -247,7 +280,7 @@ int main(int argc, char** argv)
                 const auto& a = plugs.at(0);
                 engine->setSlotInstance(a.id, SlotInstance::LoadFailed);
                 win.refresh();
-                win.notice("plugin.loadFailed", "error", loadFailedText(a.name), a.id);
+                win.notice("plugin.loadFailed", "error", loadFailedText(a.name), a.id, {}, {}, loadFailedArgs(a.name));
                 check(win.shell->noticeCenter().state().look == AlertsLook::Red, tag + ": (c) antes de quitarlo, rojo");
                 check(engine->removePlugin(a.id) == CommandResult::Ok, tag + ": (c) se quita el plugin");
                 win.refresh();

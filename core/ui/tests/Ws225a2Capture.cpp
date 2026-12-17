@@ -5,8 +5,12 @@
 // Clásico oscuro; no se crea ninguna ventana de escritorio, no se abre ningún dispositivo y no se simula ninguna
 // entrada. Uso: backlinedsp-ws225a2-capture <directorio-de-salida>. No es un test: se lanza a mano.
 
+#include "CaptureLanguage.h"
+#include "CaptureSamples.h" // WS-328
+#include "CaptureSession.h" // WS-333
 #include "ChainTestSupport.h"
 #include "backlinedsp/ui/RackView.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/MockEngine.h"
 
 #include <iostream>
@@ -37,7 +41,7 @@ SessionModel session(int inputs, const char* longName)
                                   "Teclas", "A\xC3\xA9reos", "Sax",   "Tromp", "Perc", "Pad"};
     SessionModel s;
     s.id = "a2";
-    s.name = "Directo";
+    s.name = backlinedsp::ui::capture_lang::sample("Directo", "Live"); // WS-328
     s.audio.sampleRate = 48000.0;
     std::uint32_t pluginId = 1;
     const auto groupId = static_cast<std::uint32_t>(inputs + 1);
@@ -78,7 +82,7 @@ struct Rig
 {
     Rig(Density d, int width, int height, int inputs, const char* longName = nullptr, bool listen = false)
     {
-        engine = std::make_unique<MockEngine>(session(inputs, longName), EditionLimits::unlimited());
+        engine = backlinedsp::ui::capture_lang::makeMockEngine(session(inputs, longName), EditionLimits::unlimited());
         if (listen)
         {
             engine->setInputListenPublished(true);
@@ -148,6 +152,7 @@ void report(Rig& r, const std::string& tag)
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-326: BACKLINEDSP_TEST_LANG; sin ella, español
     if (argc < 2)
     {
         std::cerr << "uso: backlinedsp-ws225a2-capture <directorio>\n";
@@ -205,7 +210,7 @@ int main(int argc, char** argv)
         Rig r(Density::Normal, 1366, 768, 4, nullptr, true);
         expect(!r.rack->bankBarShown(), "cuatro canales a 1366: sin barra");
         expect(r.rack->column(1)->view().listenInput, "el canal 2 escucha su entrada");
-        expect(r.rack->column(1)->listenCaptionText() == "ESCUCHANDO ENTRADA",
+        expect(r.rack->column(1)->listenCaptionText() == ui::tr("app.rack.strip.listening"),
                "tira ancha (1366, sin barra): texto entero");
         report(r, "ESCUCHANDO ENTRADA Normal 1366 sin barra (tira ancha)");
         r.save(out, "07-escuchando-normal-1366-tira-ancha");
@@ -214,14 +219,25 @@ int main(int argc, char** argv)
         // La tira de 175 px de un banco a 1366: no cabe ni «ESCUCHANDO»; sólo se ve el borde de acento
         Rig r(Density::Normal, 1366, 768, 13, nullptr, true);
         expect(r.rack->column(1)->view().listenInput, "el canal 2 escucha su entrada");
-        expect(r.rack->column(1)->listenCaptionText().isEmpty(), "tira de 175 px: sin texto de escucha, solo el borde");
+        // WS-326/328: el texto depende del idioma. En español ni «ESCUCHANDO» cabe en 175 px (sólo el borde). En inglés
+        // la forma corta «LISTENING» sí cabe (la elige el propio producto según el ancho): se exige que salga y que sea
+        // esa, no vacío. En otros idiomas (p. ej. el pseudo-idioma) se admite cualquiera de las dos cosas.
+        const auto caption = r.rack->column(1)->listenCaptionText();
+        const auto language = backlinedsp::i18n::language();
+        const auto shortForm = ui::tr("app.rack.strip.listening.short");
+        const bool captionOk = language == "es"   ? caption.isEmpty()
+                               : language == "en" ? caption == shortForm
+                                                  : (caption.isEmpty() || caption == shortForm);
+        expect(captionOk, "tira de 175 px: en es sin texto (sólo el borde); en en, la forma corta «" +
+                              shortForm.toStdString() + "» cabe y es la que sale");
         report(r, "ESCUCHANDO ENTRADA Normal 1366 con bancos (tira de 175 px: solo el borde)");
         r.save(out, "07b-escuchando-normal-1366-tira-175-solo-borde");
     }
     {
         Rig r(Density::Normal, 1920, 1080, 4, nullptr, true);
         report(r, "ESCUCHANDO ENTRADA Normal 1920 (tira ancha)");
-        expect(r.rack->column(1)->listenCaptionText() == "ESCUCHANDO ENTRADA", "tira ancha: texto entero");
+        expect(r.rack->column(1)->listenCaptionText() == ui::tr("app.rack.strip.listening"),
+               "tira ancha: texto entero");
         r.save(out, "08-escuchando-normal-1920-ancha");
     }
     expect(juce::Desktop::getInstance().getNumComponents() == desktopBefore, "ninguna ventana de escritorio");

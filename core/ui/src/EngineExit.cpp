@@ -55,4 +55,14 @@ ExitReport closeEngineOnExit(ProtocolRackSource& source, EngineProcess& process,
     }
     return report;
 }
+
+ExitReport closeEngineForRestart(ProtocolRackSource& source, EngineProcess& process)
+{
+    ExitReport report;
+    report.plan = ExitPlan::Leave;
+    source.disconnect(); // `bye "ui-closed"`
+    if (process.launched())
+        process.abandon();
+    return report;
+}
 } // namespace backlinedsp::ui

@@ -9,6 +9,7 @@
 #include "AlertsProbe.h"
 #include "IoTestSupport.h"
 #include "Ws144PatchMenu.h"
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/Density.h"
 #include "backlinedsp/ui/RackView.h"
 #include "backlinedsp/ui/rack/MockEngine.h"
@@ -736,7 +737,7 @@ TEST_CASE_METHOD(
     const auto inBefore = r.channel(0).in;
     CHECK(ws144::readMenu(v, true).empty()); // con SHOW el menú no se abre
     CHECK(r.channel(0).in == inBefore);
-    CHECK(r.lastNotice().find("show") != std::string::npos);
+    CHECK(r.lastNotice().find("SHOW") != std::string::npos);
     CHECK(v.inputSelect().getAlpha() < 1.0f);
     CHECK(v.outputSelect().getAlpha() < 1.0f);
     v.setPatch(true, {4});
@@ -1157,4 +1158,26 @@ TEST_CASE_METHOD(JuceFixture,
     CHECK(portsText(r.engine->state().channels.at(0).in) == "1");
     (void)first;
     r.engine->setDeferPatch(false);
+}
+
+// WS-328: los datos de ejemplo del dispositivo simulado siguen el idioma de captura; en español, como siempre.
+TEST_CASE("ws328 mock device sample names follow the capture language", "[ws328][i18n]")
+{
+    {
+        MockEngine es(SessionModel{}, EditionLimits::unlimited());
+        CHECK(es.state().io.deviceName == "Dispositivo simulado");
+        CHECK(es.state().io.inputNames.at(0) == "Entrada 1");
+    }
+    struct LanguageGuard // vuelve a `es` al salir, también si un CHECK falla
+    {
+        ~LanguageGuard()
+        {
+            backlinedsp::i18n::resetForTests();
+        }
+    } const guard;
+    REQUIRE(backlinedsp::i18n::setLanguage("en"));
+    MockEngine en(SessionModel{}, EditionLimits::unlimited());
+    CHECK(en.state().io.deviceName == "Simulated device");
+    CHECK(en.state().io.inputNames.at(0) == "Input 1");
+    CHECK(en.state().io.outputNames.at(7) == "Output 8");
 }

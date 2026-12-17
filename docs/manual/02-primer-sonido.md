@@ -28,7 +28,7 @@ sesiones.
 | Audio | Dispositivo…, Activar/Desactivar pánico, Modo SHOW, Emparejar una tablet…, Reiniciar el motor… |
 | Ayuda | Ayuda en pantalla «?», Informe de diagnóstico…, Avisos de terceros, Versión y datos… |
 
-- Lo que hoy no se puede usar sale **atenuado con el motivo a la derecha** («bloqueado en SHOW», «sin enlace», «aún sin
+- Lo que hoy no se puede usar sale **atenuado con el motivo a la derecha** («bloqueado en SHOW», «sin conexión», «aún sin
   guardar»). No hay un aviso aparte.
 - Con el teclado: `Alt`+`A` abre Archivo, `Alt`+`V` Ver, `Alt`+`D` Audio y `Alt`+`Y` Ayuda; después, flechas, `Intro` y `Esc`.
   Los atajos de cada entrada (`Ctrl`+`N`, `Ctrl`+`O`…) salen a la derecha.
@@ -101,9 +101,9 @@ canal en la ficha de la subpestaña **Canales**, con un botón por cada canal f�
 
 **Diagnóstico**
 
-- **Cortes de audio** (antes «xruns»): contador de veces que el sonido no llegó a tiempo a la tarjeta. Si sube durante un show,
-  toque el indicador «N cortes» para ver la causa más frecuente y qué probar (capítulo 20). Si el consejo le pide subir el búfer, hágalo aquí;
-  con Windows Audio compartido el búfer lo fija Windows. El botón «Poner a cero» pone el contador a cero.
+- **Cortes de audio** (antes «xruns»): contador de veces que el sonido no llegó a tiempo a la interfaz de audio. Si sube durante un show,
+  toque el indicador «N cortes» para ver la causa más frecuente y qué probar (capítulo 20). Si el consejo le pide subir el buffer, hágalo aquí;
+  con Windows Audio compartido el buffer lo fija Windows. El botón «Poner a cero» pone el contador a cero.
 - **Medir latencia real** (prueba de loopback): mide la latencia de su interfaz con un cable.
   1. Con un cable (jack o XLR según la interfaz), conecte una **salida** de la interfaz a una **entrada**. Por defecto la
      prueba usa la primera salida y la primera entrada abiertas. **Baje el volumen de lo que escuche por esa salida**: la

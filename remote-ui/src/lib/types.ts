@@ -5,7 +5,10 @@ export type JsonValue = null | boolean | number | string | JsonValue[] | { [key:
 
 export interface ErrorInfo {
   code: string;
+  /** Texto en español del motor: el respaldo cuando el remoto no sabe componer el código en su idioma. */
   message: string;
+  /** WS-334: datos del error (`form`, `max`, `channel`…) para componerlo con `engine.error.<code>`; ausente en motores antiguos. */
+  args?: Record<string, JsonValue>;
   details?: unknown;
 }
 
@@ -48,6 +51,8 @@ export interface NoticeMessage {
   level: 'info' | 'warning' | 'error';
   code: string;
   message: string;
+  /** WS-334: datos del aviso para componerlo con `engine.notice.<code>`; ausente en motores antiguos. La identidad sigue en `message`. */
+  args?: Record<string, JsonValue>;
   /** WS-257: causa de `solo.cleared` (`listenOutputsChanged`, `deviceChanged`, `listenChanged`); ausente si el motor no la sabe. */
   reason?: string;
   /** WS-257: plugin del que habla el aviso (`pl3`). El remoto no lo usa. */
@@ -58,7 +63,10 @@ export interface NoticeMessage {
 
 /** Documento de estado (`state.full.data.state`). Sólo las claves que el remoto usa. */
 export interface StateDoc {
-  /** `panic` (WS-050): `since` en ms del reloj del motor (el de `pong.clockMs`), `null` = apagado. */
+  /**
+   * `panic` (WS-050): `since` en ms del reloj del motor (el de `pong.clockMs`), `null` = apagado. `audio` también trae `lastError` con
+   * su `lastErrorCode`/`lastErrorArgs` (WS-334 3b, opcionales); se leen tolerantes en `projectDevice`.
+   */
   engine?: { audio?: Record<string, unknown>; showLocked?: boolean; panic?: { on?: boolean; since?: number | null } };
   limits?: Record<string, EditionLimit>;
   session?: { id?: string; name?: string; path?: string | null; dirty?: boolean; readOnly?: boolean };
@@ -115,6 +123,9 @@ export interface RawControl {
   oscOpen?: boolean;
   oscPort?: number;
   lastError?: string | null;
+  /** WS-334 (3b): `lastError` con forma, para componerlo con `engine.status.<lastErrorCode>`; ausentes en motores antiguos y en textos del driver. */
+  lastErrorCode?: string;
+  lastErrorArgs?: Record<string, JsonValue>;
   lastMessage?: { kind?: string; channel?: number; number?: number; value?: number; ageMs?: number } | null;
 }
 

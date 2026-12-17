@@ -110,7 +110,7 @@ describe('WS-230 d: service worker, título y marca', () => {
   });
 
   it('la pantalla de conexión y la barra enseñan la marca con DSP atenuado y sin espacio', () => {
-    expect(read('src', 'components', 'ConnectScreen.svelte')).toContain('<h1>BacklineDSP remoto</h1>');
+    expect(read('src', 'components', 'ConnectScreen.svelte')).toContain("<h1>{t('remote.app.title')}</h1>");
     const bar = read('src', 'components', 'TopBar.svelte');
     expect(bar).toContain('BACKLINE<span class="dim" aria-hidden="true">DSP</span>');
     expect(bar).toMatch(/\.brand \.dim\s*\{\s*color: var\(--fg-3\);/);

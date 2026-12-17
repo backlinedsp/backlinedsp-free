@@ -1,4 +1,5 @@
 #include "backlinedsp/ui/OverviewView.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include "backlinedsp/ui/HelpTexts.h"
 
@@ -194,14 +195,14 @@ void OverviewTileView::paint(juce::Graphics& g)
 
 OverviewView::OverviewView()
 {
-    setTitle("Vista general de medidores");
+    setTitle(tr("app.overview.title"));
     list_.setViewedComponent(&holder_, false);
     list_.setScrollBarsShown(true, false);
     list_.setScrollBarThickness(kOverviewScrollBar);
     list_.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::nonHover);
     addAndMakeVisible(list_);
     addAndMakeVisible(clear_);
-    clear_.setTitle(juce::String::fromUTF8("Borrar picos"));
+    clear_.setTitle(tr("app.overview.clear"));
     help::set(clear_, "rack.overview-clear");
     help::set(*this, "rack.overview");
     clear_.onClick = [this]

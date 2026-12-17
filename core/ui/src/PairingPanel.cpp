@@ -2,6 +2,7 @@
 
 #include "backlinedsp/ui/ConsoleStyle.h"
 #include "backlinedsp/ui/HelpTexts.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include <algorithm>
 #include <cmath>
@@ -25,10 +26,10 @@ int linesFor(const std::string& text, const juce::Font& font, int width)
 }
 } // namespace
 
-PairingPanel::PairingPanel() : close_("Cerrar"), toggle_(""), token_("")
+PairingPanel::PairingPanel() : close_(tr("app.pairing.close")), toggle_(""), token_("")
 {
     setWantsKeyboardFocus(true);
-    setTitle(utf8("Tablets y remoto web"));
+    setTitle(tr("app.pairing.title"));
     for (auto* b : {&close_, &toggle_, &token_})
         addChildComponent(*b);
     close_.setVisible(true);
@@ -98,7 +99,7 @@ void PairingPanel::setView(const PairingView& view)
         qrFor_ = view_.qrPayload;
         qr_ = view_.qrPayload.empty() ? std::nullopt : encodeQr(view_.qrPayload);
     }
-    toggle_.setText(utf8(view_.toggleLabel + (view_.toggleOn ? "  \xC2\xB7  Activado" : "  \xC2\xB7  Desactivado")));
+    toggle_.setText(view_.toggleOn ? tr("app.pairing.toggleOn") : tr("app.pairing.toggleOff"));
     toggle_.setSelected(view_.toggleOn);
     toggle_.setEnabled(view_.toggleEnabled);
     toggle_.setAlpha(view_.toggleEnabled ? 1.0f : 0.5f);
@@ -288,7 +289,8 @@ void PairingPanel::paint(juce::Graphics& g)
     {
         g.setColour(th.textSecondary());
         g.setFont(th.monoFont(d));
-        g.drawFittedText(utf8("Token: " + view_.tokenText), tokenArea_, juce::Justification::centredLeft, 1);
+        g.drawFittedText(tr("app.pairing.token.line", {{"token", std::string_view(view_.tokenText)}}), tokenArea_,
+                         juce::Justification::centredLeft, 1);
     }
 
     if (qr_.has_value() && !qrArea_.isEmpty())

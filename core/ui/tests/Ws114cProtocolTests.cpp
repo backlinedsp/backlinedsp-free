@@ -4,6 +4,7 @@
 // color, trim, mute y solo siguen). El dispositivo (tasa y búfer) cambia con `audio.setDevice` y la latencia se ve en
 // el estado. Sin hardware, sin ventanas y sin entrada simulada. Nombres de TEST_CASE sólo ASCII (ctest/Windows).
 
+#include "OutcomeSupport.h"
 #include "Ws060aSupport.h"
 #include "backlinedsp/ui/rack/ChannelsLogic.h"
 #include "backlinedsp/ui/rack/IoLogic.h"
@@ -188,7 +189,7 @@ TEST_CASE("ws114c engine: with SHOW the engine locks patch and structure and kee
     CHECK(rig.source.addBus("X", 2) == CommandResult::Locked);
     CHECK(rig.source.removeChannel(rig.source.state().channels.back().id) == CommandResult::Locked);
     CHECK(rig.source.moveChannel(id, 1) != CommandResult::Ok);
-    CHECK(rig.outcomes.size() == sentBefore);
+    backlinedsp::testing::expectResponseCount(rig, sentBefore, 0);
 
     // La barrera es el motor: el mismo comando sin pasar por la UI responde show.locked
     ChannelSet patch;
@@ -358,7 +359,7 @@ TEST_CASE("ws148 engine: setChannelPatch validates before sending and the engine
     CHECK(rig.source.setChannelPatch(id, true, {9}) == CommandResult::Invalid); // el dispositivo no lo tiene
     CHECK(rig.source.setChannelPatch(ChannelId{999}, true, {1}) == CommandResult::NotFound);
     CHECK(rig.source.setChannelPatch(id, true, {1}) == CommandResult::NoChange);
-    CHECK(rig.outcomes.size() == sent); // nada de esto llegó al motor
+    backlinedsp::testing::expectResponseCount(rig, sent, 0); // nada de esto llegó al motor
     // Un cliente que se salta la fuente: el motor responde el error del protocolo y no cambia nada
     ChannelSet bad;
     bad.channelId = id;

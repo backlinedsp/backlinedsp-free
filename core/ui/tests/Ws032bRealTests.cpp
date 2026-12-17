@@ -5,6 +5,7 @@
 // motivo. El motor de prueba tiene pantallas virtuales (WS-068): fullscreen=true ocupa una de ellas, nunca una real.
 // Sin entrada simulada. Nombres de TEST_CASE sólo ASCII (ctest/Windows).
 
+#include "OutcomeSupport.h"
 #include "Ws032bSupport.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -91,7 +92,7 @@ TEST_CASE("ws032b real: un plugin sin editor no ofrece el boton y explica por qu
     const auto before = rig.outcomes.size();
     screen.openEditor(false); // no se envia nada: el catalogo ya dice que no hay editor
     rig.settle(100);
-    CHECK(rig.outcomes.size() == before);
+    backlinedsp::testing::expectResponseCount(rig, before, 0);
     CHECK(screen.statusText() == juce::String::fromUTF8(editorUnavailableText(false, {}).c_str()));
     CHECK(screen.statusText().containsIgnoreCase("no tiene editor propio"));
     CHECK(editorsEmpty(rig));

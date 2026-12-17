@@ -7,6 +7,7 @@
 // o una cadena vacía (el panel se cierra).
 
 #include "backlinedsp/ui/TextField.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/WsButton.h"
 #include "backlinedsp/ui/WsComponent.h"
 
@@ -21,12 +22,12 @@ public:
     {
         juce::String title;
         juce::String summary; ///< texto bajo el título (p. ej. «3 plugins · 4,1 ms a 48 kHz»); puede ir vacío
-        juce::String nameLabel = "Nombre";
+        juce::String nameLabel = tr("app.shell.entry.name");
         juce::String initialName;
         bool withDescription = false;
-        juce::String descriptionLabel = juce::String::fromUTF8("Descripción (opcional)");
+        juce::String descriptionLabel = tr("app.shell.entry.descriptionOptional");
         juce::String initialDescription;
-        juce::String confirmText = "Aceptar";
+        juce::String confirmText = tr("app.shell.entry.confirm");
     };
 
     TextEntryPanel();
@@ -97,8 +98,8 @@ private:
     Config config_;
     juce::String error_;
     TextField name_, description_;
-    WsButton confirm_{"Aceptar"};
-    WsButton cancel_{"Cancelar"};
+    WsButton confirm_{tr("app.shell.entry.confirm")};
+    WsButton cancel_{tr("app.shell.action.cancel")};
     juce::Rectangle<int> box_, titleArea_, summaryArea_, nameCaption_, descCaption_, errorArea_;
 };
 } // namespace backlinedsp::ui

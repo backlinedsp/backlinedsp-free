@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/NoticePanel.h"
 
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/NoticeLogic.h"
 
 #include <algorithm>
@@ -37,7 +38,7 @@ private:
 NoticePanel::NoticePanel()
 {
     setVisible(false);
-    setTitle(juce::String::fromUTF8("Avisos"));
+    setTitle(ui::tr("app.notice.title"));
     help::set(*this, "notice.panel");
     setWantsKeyboardFocus(true);
     content_ = std::make_unique<Content>(*this);
@@ -50,16 +51,16 @@ NoticePanel::NoticePanel()
     closeBtn_.setIcon(Icon::Close);
     closeBtn_.onClick = [this] { closePanel(); };
     copyBtn_.setNoIcon(true);
-    copyBtn_.setText(juce::String::fromUTF8("Copiar"));
-    copyBtn_.setAccessibleName(juce::String::fromUTF8("Copiar el listado"));
+    copyBtn_.setText(ui::tr("app.notice.copy"));
+    copyBtn_.setAccessibleName(ui::tr("app.notice.copy.a11y"));
     copyBtn_.onClick = [this]
     {
         if (onCopy)
             onCopy();
     };
     doneBtn_.setNoIcon(true);
-    doneBtn_.setText(juce::String::fromUTF8("Cerrar"));
-    doneBtn_.setAccessibleName(juce::String::fromUTF8("Cerrar los detalles"));
+    doneBtn_.setText(ui::tr("app.notice.close"));
+    doneBtn_.setAccessibleName(ui::tr("app.notice.close.details"));
     doneBtn_.onClick = [this] { closePanel(); };
     help::set(closeBtn_, "notice.close");
     help::set(copyBtn_, "notice.copy");
@@ -176,8 +177,7 @@ void NoticePanel::open(Kind kind, const std::string& title, std::vector<NoticePa
     open_ = true;
     rows_ = std::move(rows);
     setTitle(fromStd(title));
-    closeBtn_.setAccessibleName(
-        juce::String::fromUTF8(kind == Kind::List ? "Cerrar la lista de avisos" : "Cerrar los detalles"));
+    closeBtn_.setAccessibleName(ui::tr(kind == Kind::List ? "app.notice.close.list" : "app.notice.close.details"));
     copyBtn_.setVisible(kind == Kind::Details);
     doneBtn_.setVisible(kind == Kind::Details);
     rebuild();
@@ -262,7 +262,7 @@ void NoticePanel::rebuild()
         {
             close = std::make_unique<IconButton>();
             close->setIcon(Icon::Close);
-            close->setAccessibleName(juce::String::fromUTF8("Cerrar aviso"));
+            close->setAccessibleName(ui::tr("app.notice.close.row"));
             close->onClick = [this, key = row.key]
             {
                 if (onCloseRow)
@@ -417,8 +417,8 @@ void NoticePanel::layoutAll()
     if (footerH > 0)
     {
         const auto strong = font(TypeRole::BodyStrong);
-        const int doneW = std::max(m.ctl, 2 * pad + textWidth(strong, juce::String::fromUTF8("Cerrar")));
-        const int copyW = std::max(m.ctl, 2 * pad + textWidth(strong, juce::String::fromUTF8("Copiar")));
+        const int doneW = std::max(m.ctl, 2 * pad + textWidth(strong, ui::tr("app.notice.close")));
+        const int copyW = std::max(m.ctl, 2 * pad + textWidth(strong, ui::tr("app.notice.copy")));
         const int y = footer_.getY() + m.gap;
         doneBtn_.setBounds(card_.getRight() - pad / 2 - doneW, y, doneW, m.ctl);
         copyBtn_.setBounds(doneBtn_.getX() - m.gap - copyW, y, copyW, m.ctl);

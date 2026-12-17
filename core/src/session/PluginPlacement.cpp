@@ -3,6 +3,7 @@
 #include "backlinedsp/session/PluginPlacement.h"
 
 #include "backlinedsp/session/StripBridge.h"
+#include "protocol/EngineTexts.h"
 
 #include <algorithm>
 #include <string>
@@ -14,10 +15,12 @@ namespace
 {
 using Connections = std::vector<ConnectionModel>;
 
-PlacementResult failed(ErrorCode code, std::string message)
+/// WS-334: el error con el texto y los `args` de una forma de EngineTexts.
+PlacementResult failed(ErrorCode code, const engine_texts::EngineText& text)
 {
     PlacementResult result;
-    result.error = ErrorInfo{code, std::move(message), {}};
+    result.error = ErrorInfo{code, text.message, {}};
+    result.error->args = text.args;
     return result;
 }
 
@@ -90,29 +93,29 @@ std::optional<PlacementResult> checkAnchor(const SessionModel& session, const Ch
     {
     case EndpointKind::In:
         if (place.kind == PluginPlace::Kind::ParallelWith)
-            return failed(ErrorCode::RoutingBadEndpoint, "parallelWith necesita un plugin del canal, no la entrada");
+            return failed(ErrorCode::RoutingBadEndpoint, engine_texts::badEndpointParallelNoInput());
         return std::nullopt;
     case EndpointKind::Pre:
     case EndpointKind::Trim:
-        return failed(ErrorCode::RoutingBadEndpoint, "El ancla de place no puede ser «pre» ni «trim»");
+        return failed(ErrorCode::RoutingBadEndpoint, engine_texts::badEndpointAnchorPreTrim());
     case EndpointKind::OtherIn:
-        return failed(ErrorCode::RoutingBadEndpoint, "El ancla de place debe ser del propio canal");
+        return failed(ErrorCode::RoutingBadEndpoint, engine_texts::badEndpointAnchorOtherChannel());
     case EndpointKind::Plugin:
     {
         const PluginId id{anchor.number};
         if (!existsPlugin(session, id))
-            return failed(ErrorCode::NotFoundNode, "No existe el nodo " + toString(id));
+            return failed(ErrorCode::NotFoundNode, engine_texts::notFoundNode(toString(id)));
         if (id == plugin || !ownsPlugin(channel, id))
             return failed(ErrorCode::RoutingBadEndpoint,
-                          "El plugin " + toString(id) + " no está en la cadena de " + toString(channel.id));
+                          engine_texts::badEndpointNotInChain(toString(id), toString(channel.id)));
         return std::nullopt;
     }
     case EndpointKind::Node:
         if (place.kind == PluginPlace::Kind::ParallelWith)
-            return failed(ErrorCode::RoutingBadEndpoint, "parallelWith necesita un plugin del canal");
+            return failed(ErrorCode::RoutingBadEndpoint, engine_texts::badEndpointParallelNeedsPlugin());
         if (findNode(channel, anchor.number) == nullptr)
-            return failed(ErrorCode::NotFoundNode,
-                          "No existe el nodo nd" + std::to_string(anchor.number) + " en " + toString(channel.id));
+            return failed(ErrorCode::NotFoundNode, engine_texts::notFoundNodeInChannel(
+                                                       "nd" + std::to_string(anchor.number), toString(channel.id)));
         return std::nullopt;
     }
     return std::nullopt;
@@ -246,8 +249,7 @@ PlacementResult placePlugin(SessionModel& session, ChannelModel& channel, Plugin
         const auto outputs = mainOutputs(routing, anchor);
         if (inputs.empty() || outputs.empty())
             return failed(ErrorCode::RoutingBadEndpoint,
-                          "El plugin " + toString(PluginId{anchor.number}) +
-                              " no tiene fuente y destino principales: no se puede poner una rama en paralelo");
+                          engine_texts::badEndpointParallelNoPorts(toString(PluginId{anchor.number})));
         for (const auto& in : inputs)
             addUnique(routing, {in.from, self, InputPort::Main});
         if (outputs.size() == 1 && isJoin(work, outputs.front().to))

@@ -2,6 +2,8 @@
 
 #include "control/ControlJson.h"
 
+#include "protocol/EngineTexts.h" // WS-334 (fase 4ab, C3)
+
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -393,76 +395,85 @@ enum class BindingKind
 };
 
 /// WS-232: cómo llamar a una asignación en un aviso: «Asignación MIDI CC 20 omni» por su origen (lo que el usuario ve);
-/// si no se lee, «Asignación n.º 3» (su posición en la lista). Sin ids internos ni nombres de claves.
-std::string bindingLabel(const json& item, std::size_t index)
+/// si no se lee, «Asignación n.º 3» (su posición en la lista). Sin ids internos ni nombres de claves. WS-334 (fase 4ab,
+/// C3): es una pieza que el cliente traduce.
+engine_texts::Cause bindingLabel(const json& item, std::size_t index)
 {
     if (item.is_object())
         if (const auto* v = find(item, "source"); v != nullptr && v->is_string())
         {
             if (const auto source = parseMidiSource(v->get<std::string>()))
-                return "Asignaci\xC3\xB3n MIDI " + describe(*source);
+            {
+                const char* kind = source->kind == MidiSourceKind::ProgramChange ? "pc"
+                                   : source->kind == MidiSourceKind::Note        ? "note"
+                                                                                 : "cc";
+                return engine_texts::sessionBindingMidi(kind, source->number, source->channel,
+                                                        source->bank ? *source->bank : -1);
+            }
         }
-    return "Asignaci\xC3\xB3n n.\xC2\xBA " + std::to_string(index + 1);
+    return engine_texts::sessionBindingIndex(index + 1);
 }
 
 /// WS-232: el MOTIVO (sin «se descarta»; lo añade quien avisa) por el que una acción conocida no vale, con palabras.
-std::string actionProblemText(const std::string& kind)
+/// WS-334: la forma de `engine.cause.session.control.problem.*`.
+const char* actionProblemForm(const std::string& kind)
 {
     if (kind == "recallSnapshot")
-        return "su acci\xC3\xB3n no apunta a un cue v\xC3\xA1lido";
+        return "cue";
     if (kind == "stepSnapshot")
-        return "su acci\xC3\xB3n debe ir al cue siguiente o al anterior";
+        return "step";
     if (kind == "setParam")
-        return "el par\xC3\xA1metro que mueve o su rango no son v\xC3\xA1lidos";
+        return "param";
     if (kind == "setBypass")
-        return "su acci\xC3\xB3n no apunta a un plugin v\xC3\xA1lido";
+        return "plugin";
     if (kind == "setMute")
-        return "su acci\xC3\xB3n no apunta a un canal v\xC3\xA1lido";
-    return "su acci\xC3\xB3n no es v\xC3\xA1lida";
+        return "channel";
+    return "action";
 }
 
 /// `problem` sale con el motivo en lenguaje llano (WS-232): sin nombres de claves ni «binding».
-BindingKind classifyBinding(const json& object, Binding& binding, std::uint32_t& foreignId, std::string& problem)
+BindingKind classifyBinding(const json& object, Binding& binding, std::uint32_t& foreignId,
+                            engine_texts::Cause& problem)
 {
     std::string detail; // el texto técnico de readString/bindingFromJson no se enseña
     if (!object.is_object())
     {
-        problem = "no es una asignaci\xC3\xB3n v\xC3\xA1lida";
+        problem = engine_texts::sessionControlProblem("notBinding");
         return BindingKind::Invalid;
     }
     std::string text;
     if (!readString(object, "id", text, detail))
     {
-        problem = "no tiene identificador";
+        problem = engine_texts::sessionControlProblem("noId");
         return BindingKind::Invalid;
     }
     const auto id = parseBindingId(text);
     if (!id)
     {
-        problem = "su identificador (\xC2\xAB" + text + "\xC2\xBB) no es v\xC3\xA1lido";
+        problem = engine_texts::sessionControlProblem("badId", text);
         return BindingKind::Invalid;
     }
     std::string source;
     if (!readString(object, "source", source, detail))
     {
-        problem = "no dice qu\xC3\xA9 mensaje MIDI la dispara";
+        problem = engine_texts::sessionControlProblem("noSource");
         return BindingKind::Invalid;
     }
     const auto* action = find(object, "action");
     if (!action)
     {
-        problem = "no dice qu\xC3\xA9 hace";
+        problem = engine_texts::sessionControlProblem("noAction");
         return BindingKind::Invalid;
     }
     if (!action->is_object())
     {
-        problem = "lo que hace no est\xC3\xA1 bien escrito";
+        problem = engine_texts::sessionControlProblem("badAction");
         return BindingKind::Invalid;
     }
     std::string kind;
     if (!readString(*action, "kind", kind, detail))
     {
-        problem = "no dice qu\xC3\xA9 tipo de acci\xC3\xB3n es";
+        problem = engine_texts::sessionControlProblem("noKind");
         return BindingKind::Invalid;
     }
     const auto type = source.substr(0, source.find(':'));
@@ -477,9 +488,7 @@ BindingKind classifyBinding(const json& object, Binding& binding, std::uint32_t&
     auto parsed = bindingFromJson(object, detail);
     if (!parsed)
     {
-        problem = parseMidiSource(source) ? actionProblemText(kind)
-                                          : "su origen MIDI no es v\xC3\xA1lido (canal de 1 a 16 o "
-                                            "todos, n\xC3\xBAmero de 0 a 127)";
+        problem = engine_texts::sessionControlProblem(parseMidiSource(source) ? actionProblemForm(kind) : "source");
         return BindingKind::Invalid;
     }
     binding = std::move(*parsed);
@@ -490,12 +499,20 @@ BindingKind classifyBinding(const json& object, Binding& binding, std::uint32_t&
 } // namespace
 
 ControlMap controlFromJson(const json& object, std::vector<std::string>& problems,
-                           std::vector<std::pair<std::size_t, std::string>>* kept)
+                           std::vector<std::pair<std::size_t, std::string>>* kept,
+                           std::vector<std::string>* problemArgs)
 {
     ControlMap map;
+    // WS-334 (fase 4ab, C3): cada problema lleva el español de siempre y, paralelos, los `args` que lo recomponen.
+    const auto report = [&](const engine_texts::EngineText& text)
+    {
+        problems.push_back(text.message);
+        if (problemArgs != nullptr)
+            problemArgs->push_back(text.args);
+    };
     if (!object.is_object())
     {
-        problems.push_back("Control externo: los ajustes guardados no tienen el formato esperado; se ignoran.");
+        report(engine_texts::sessionInvalidControl(engine_texts::ControlIssue::NotObject));
         return map;
     }
     if (const auto* v = find(object, "midiDevice"))
@@ -503,23 +520,24 @@ ControlMap controlFromJson(const json& object, std::vector<std::string>& problem
         if (v->is_string())
             map.midiDevice = v->get<std::string>();
         else
-            problems.push_back("Control externo: el nombre guardado del controlador MIDI no es un texto; se ignora.");
+            report(engine_texts::sessionInvalidControl(engine_texts::ControlIssue::MidiDevice));
     }
     std::vector<std::uint32_t> foreignIds; // WS-195: ids reservados por las asignaciones desconocidas
     if (const auto* list = find(object, "bindings"))
     {
         if (!list->is_array())
-            problems.push_back("Control externo: la lista guardada de asignaciones no es v\xC3\xA1lida; se ignora.");
+            report(engine_texts::sessionInvalidControl(engine_texts::ControlIssue::Bindings));
         else
             for (std::size_t i = 0; i < list->size(); ++i)
             {
-                std::string problem;
+                engine_texts::Cause problem;
                 Binding binding;
                 std::uint32_t foreignId = 0;
                 const auto kind = classifyBinding((*list)[i], binding, foreignId, problem);
                 if (kind == BindingKind::Invalid)
                 {
-                    problems.push_back(bindingLabel((*list)[i], i) + ": " + problem + "; se descarta.");
+                    report(engine_texts::sessionInvalidControl(engine_texts::ControlIssue::Binding,
+                                                               bindingLabel((*list)[i], i), problem));
                     continue;
                 }
                 const std::uint32_t id = kind == BindingKind::Foreign ? foreignId : binding.id;
@@ -529,9 +547,8 @@ ControlMap controlFromJson(const json& object, std::vector<std::string>& problem
                     std::any_of(foreignIds.begin(), foreignIds.end(), [&](std::uint32_t other) { return other == id; });
                 if (duplicate)
                 {
-                    problems.push_back(bindingLabel((*list)[i], i) +
-                                       ": repite el identificador de otra asignaci\xC3\xB3n; se descarta (" +
-                                       bindingIdToString(id) + ").");
+                    report(engine_texts::sessionInvalidControl(engine_texts::ControlIssue::Duplicate,
+                                                               bindingLabel((*list)[i], i), {}, bindingIdToString(id)));
                     continue;
                 }
                 if (kind == BindingKind::Foreign)
@@ -551,8 +568,7 @@ ControlMap controlFromJson(const json& object, std::vector<std::string>& problem
     {
         std::string problem;
         if (!osc->is_object())
-            problems.push_back(
-                "Control externo (OSC): los ajustes guardados no tienen el formato esperado; se ignoran.");
+            report(engine_texts::sessionInvalidControl(engine_texts::ControlIssue::OscNotObject));
         else
         {
             if (const auto* v = find(*osc, "enabled"); v && v->is_boolean())
@@ -561,11 +577,9 @@ ControlMap controlFromJson(const json& object, std::vector<std::string>& problem
                 map.osc.outHost = v->get<std::string>();
             if (!readPort(*osc, "inPort", 0, map.osc.inPort, problem) ||
                 !readPort(*osc, "outPort", 1, map.osc.outPort, problem))
-                problems.push_back(std::string("Control externo (OSC): el puerto de ") +
-                                   (problem.find("inPort") != std::string::npos ? "entrada" : "salida") +
-                                   " guardado no es v\xC3\xA1lido (debe estar entre " +
-                                   (problem.find("inPort") != std::string::npos ? "0" : "1") +
-                                   " y 65535); se usa el puerto por defecto.");
+                report(engine_texts::sessionInvalidControl(problem.find("inPort") != std::string::npos
+                                                               ? engine_texts::ControlIssue::OscInPort
+                                                               : engine_texts::ControlIssue::OscOutPort));
             map.oscUnknown = collectUnknownKeys(*osc, {"enabled", "inPort", "outHost", "outPort"}); // WS-195
         }
     }

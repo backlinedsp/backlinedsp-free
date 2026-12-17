@@ -144,7 +144,7 @@ TEST_CASE("ChainState: un nodo Sum propio pone el canal en HostNodes", "[chain][
     s.nextId.nd = 2;
     const auto st = buildChainState(s, ch(2));
     CHECK(st.shape == ChannelShape::HostNodes);
-    CHECK(st.shapeReason == "bloques propios (uni\xC3\xB3n o env\xC3\xADo)");
+    CHECK(st.shapeReason == "bloques propios (suma o env\xC3\xADo)");
     const auto* n = node(st, sum);
     REQUIRE(n != nullptr);
     CHECK(n->kind == ChainNodeKind::Sum);

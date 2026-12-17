@@ -20,7 +20,7 @@ La aplicación de escritorio y la herramienta de línea de comandos, en la misma
 - Instalación silenciosa del `.exe` de Windows: no se pudo comprobar en esta beta. Use el zip si el instalador falla (capítulo 1).
 - Recuperación del autoguardado: la aplicación ya avisa y ofrece «Volver a la versión guardada» (capítulo 2). **Pendiente de
   verificar con plugins reales**: que abrir la carátula de un plugin no ensucie una sesión limpia.
-- Reemplazar un plugin sin poder deshacerlo: el motor no devuelve el plugin sustituido, así que **Reemplazar** no se puede deshacer.
+- Reemplazar un plugin sin poder deshacerlo: el motor no devuelve el plugin reemplazado, así que **Reemplazar** no se puede deshacer.
   Se aborda en la 1.1.
 - Remoto que funcione sin red: **pendiente en esta beta**.
 - Mediciones con la interfaz de audio real (la prueba de loopback con cable y la latencia de la cadena medida con la

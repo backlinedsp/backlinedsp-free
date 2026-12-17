@@ -126,7 +126,7 @@ TEST_CASE("ws203 help: las entradas nuevas y la union tienen ayuda corta", "[ws2
 {
     // Las ayudas de las entradas del menú viven en HelpTexts; la unión, en la ayuda de nodos (WS-124/WS-194).
     const auto& sum = helpFor(HelpTopic::Sum);
-    CHECK(sum.title.find("Uni") == 0);
+    CHECK(sum.title.find("Suma") == 0);
     CHECK(sum.shortText.find("sola") != std::string::npos);
     CHECK(sum.longText.find("paralelo") != std::string::npos);
 }

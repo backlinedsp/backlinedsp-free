@@ -113,7 +113,7 @@ TEST_CASE_METHOD(JuceFixture,
         REQUIRE(panel.isOpen());
         CHECK(panel.hasTabBar());
         CHECK(panel.tabIds() == std::vector<std::string>{"avisos", "cortes"});
-        CHECK(panel.tabButtonFor("pro.processes") == nullptr);
+        CHECK(panel.tabButtonFor("test.processes") == nullptr);
         CHECK(panel.tabButtonFor("core.processes") == nullptr);
         const auto ctl = layoutFor(d, TextScale::Normal).ctl;
         for (const auto id : {"avisos", "cortes"})
@@ -125,7 +125,7 @@ TEST_CASE_METHOD(JuceFixture,
             CHECK(b->getWidth() >= ctl);
         }
         // Una pestaña que no existe se ignora (lo que hacía la entrada de paleta de antes).
-        panel.setTab("pro.processes");
+        panel.setTab("test.processes");
         CHECK(panel.tabId().empty());
         // Con el panel abierto y pasando los segundos, la Free no consulta la lista de procesos: sin peticiones el
         // muestreador del motor no arranca.

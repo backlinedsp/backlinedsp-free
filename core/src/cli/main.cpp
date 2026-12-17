@@ -152,15 +152,14 @@ int usage()
            "  shutdown [--no-save]                engine.shutdown\n"
            "  scan [--rescan] [--wait]            scanner.start; --wait imprime el progreso hasta que termina\n"
            "  plugins                             plugins.catalog\n"
-           "  cmd <type> [<json data>]            cualquier comando del protocolo (WS-025)\n"
+           "  cmd <type> [<json data>]            cualquier comando del protocolo\n"
            "  add-bus | send-add | connect | disconnect | to-linear | shapes | show | learn | bindings | devices |\n"
            "  set-device | blacklist | unblacklist   routing, control y lista negra (ver la cabecera de main.cpp)\n"
-           "  solo | reset-xruns | snapshot-colour | snapshot-key | plugin-copy   WS-025 (b), ver la cabecera\n"
-           "  panic <on|off>                      panic.set: botón de pánico (WS-050)\n"
-           "  listen [status] | listen set [<salidas>] [--point=pfl|afl] [--gain=<dB>] | listen clear   escucha "
-           "(WS-252)\n"
-           "  diagnostics [--json] [--save|<ruta>] informe de diagnóstico: imprime o guarda (WS-051)\n"
-           "  loopback [<salida> <entrada>] [--level=<dBFS>] | loopback cancel   medida de latencia real (WS-054)\n"
+           "  solo | reset-xruns | snapshot-colour | snapshot-key | plugin-copy   ver la cabecera\n"
+           "  panic <on|off>                      panic.set: botón de pánico\n"
+           "  listen [status] | listen set [<salidas>] [--point=pfl|afl] [--gain=<dB>] | listen clear   escucha\n"
+           "  diagnostics [--json] [--save|<ruta>] informe de diagnóstico: imprime o guarda\n"
+           "  loopback [<salida> <entrada>] [--level=<dBFS>] | loopback cancel   medida de latencia real\n"
            "  export-rfx <ch1> <archivo> [--state] chain.exportRfx: cadena del canal a .RfxChain de Reaper\n"
            "  import-rfx <ch1> <archivo>          chain.importRfx: añade los plugins de un .RfxChain al canal\n";
     return 2;
@@ -514,7 +513,7 @@ int runListenStatus(std::uint16_t port, const std::string& token)
         return 2;
     if (!state->contains("listen") || !state->contains("solo"))
     {
-        std::cerr << "listen: este motor no publica la escucha (es anterior a WS-252)\n";
+        std::cerr << "listen: este motor no publica la escucha (es de una versión anterior)\n";
         return 2;
     }
     std::cout << json{{"listen", state->at("listen")}, {"solo", state->at("solo")}}.dump(2) << "\n";

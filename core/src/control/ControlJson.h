@@ -38,7 +38,10 @@ nlohmann::ordered_json controlToStateJson(const ControlMap& map);
 /// debe impedir abrir la sesión). WS-195: lo que es DESCONOCIDO (no inválido) se conserva: claves de `control`, `osc`,
 /// de cada binding y de su acción, y las asignaciones enteras de una versión posterior (origen de otro tipo o
 /// `action.kind` desconocida, en `foreignBindings`); de estas últimas `kept` (si no es nulo) recibe (índice en
-/// `bindings`, texto) para avisar. @thread any @owner devuelve una copia @blocking no
+/// `bindings`, texto) para avisar. WS-334 (fase 4ab, C3): `problemArgs` (si no es nulo) recibe, paralelo a `problems`,
+/// los `args` (JSON) con los que el cliente recompone cada problema en `engine.notice.session.invalidControl.<forma>`;
+/// quien no lo pasa no cambia. @thread any @owner devuelve una copia @blocking no
 ControlMap controlFromJson(const nlohmann::ordered_json& object, std::vector<std::string>& problems,
-                           std::vector<std::pair<std::size_t, std::string>>* kept = nullptr);
+                           std::vector<std::pair<std::size_t, std::string>>* kept = nullptr,
+                           std::vector<std::string>* problemArgs = nullptr);
 } // namespace backlinedsp

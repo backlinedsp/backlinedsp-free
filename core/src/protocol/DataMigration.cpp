@@ -2,6 +2,7 @@
 
 #include "backlinedsp/protocol/DataMigration.h"
 
+#include "protocol/EngineTexts.h"
 #include "protocol/Env.h"
 #include "session/AtomicFile.h"
 
@@ -363,6 +364,17 @@ bool writeAnnounced(const fs::path& dataDir, const DataMigrationRecord& record)
 }
 } // namespace
 
+namespace
+{
+/// WS-334 (fase 4): un aviso cuyo texto y `args` salen de EngineTexts.
+Notice noticeOf(NoticeLevel level, std::string code, const engine_texts::EngineText& text)
+{
+    Notice notice{level, std::move(code), text.message};
+    notice.args = text.args;
+    return notice;
+}
+} // namespace
+
 std::vector<Notice> takeDataMigrationNotices(const fs::path& dataDir)
 {
     std::vector<Notice> notices;
@@ -376,9 +388,7 @@ std::vector<Notice> takeDataMigrationNotices(const fs::path& dataDir)
         {
             // WS-230 (d): texto de la revisión de diseño v2 (maqueta 2). Es de los dos avisos que nombran a Workstage a
             // propósito: el usuario tiene que saber de dónde vienen sus datos.
-            notices.push_back({NoticeLevel::Info, "data.migrated",
-                               "Tus ajustes, plugins y plantillas de Workstage se han movido a BacklineDSP. "
-                               "Workstage ya no los encontrará."});
+            notices.push_back(noticeOf(NoticeLevel::Info, "data.migrated", engine_texts::dataMigrated()));
             writeAnnounced(dataDir, *record);
         }
         break;
@@ -388,18 +398,15 @@ std::vector<Notice> takeDataMigrationNotices(const fs::path& dataDir)
             std::string names;
             for (std::size_t i = 0; i < record->pending.size() && i < 3; ++i)
                 names += (i == 0 ? "" : ", ") + fs::path(record->pending[i]).filename().string();
-            if (record->pending.size() > 3)
-                names += " y " + std::to_string(record->pending.size() - 3) + " más";
-            notices.push_back({NoticeLevel::Warning, "data.migrationPartial",
-                               "Tus ajustes, plugins y plantillas de Workstage se han movido a BacklineDSP, menos: " +
-                                   names + ". Siguen en Workstage; se reintentará al abrir BacklineDSP."});
+            const std::size_t more = record->pending.size() > 3 ? record->pending.size() - 3 : 0;
+            notices.push_back(noticeOf(NoticeLevel::Warning, "data.migrationPartial",
+                                       engine_texts::dataMigrationPartial(names, more)));
             writeAnnounced(dataDir, *record);
         }
         break;
     case DataMigrationStatus::Postponed:
-        notices.push_back({NoticeLevel::Warning, "data.migrationPostponed",
-                           "Workstage sigue abierto: ciérralo y vuelve a abrir BacklineDSP para traer tus "
-                           "ajustes."});
+        notices.push_back(
+            noticeOf(NoticeLevel::Warning, "data.migrationPostponed", engine_texts::dataMigrationPostponed()));
         break;
     default:
         break;

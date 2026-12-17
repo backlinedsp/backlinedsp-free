@@ -5,6 +5,7 @@
 #include "backlinedsp/ui/CardZone.h"
 #include "backlinedsp/ui/ChainStrip.h"
 #include "backlinedsp/ui/IconButton.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/MeterHold.h"
 #include "backlinedsp/ui/rack/NoticeRouting.h"
 #include "backlinedsp/ui/rack/RackGrid.h"
@@ -418,9 +419,9 @@ private:
     StripNameButton name_;
     BigMeter inMeter_, outMeter_;
     BigFader fader_;
-    StripToggle mute_{StripToggle::Kind::Mute, "M", "Mute"};
-    StripToggle solo_{StripToggle::Kind::Solo, "S", "Solo"};
-    StripToggle bypass_{StripToggle::Kind::Bypass, "B", "Bypass del canal"};
+    StripToggle mute_{StripToggle::Kind::Mute, tr("app.rack.mark.mute"), tr("app.rack.strip.mute")};
+    StripToggle solo_{StripToggle::Kind::Solo, tr("app.rack.mark.solo"), tr("app.rack.strip.solo")};
+    StripToggle bypass_{StripToggle::Kind::Bypass, tr("app.rack.mark.bypass"), tr("app.rack.strip.bypass")};
     StripFooterCell route_, sends_; ///< WS-205
     AddZone add_;
     MeterHold inHold_, outHold_;

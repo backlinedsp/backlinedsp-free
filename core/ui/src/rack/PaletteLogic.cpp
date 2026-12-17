@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/rack/PaletteLogic.h"
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/rack/SessionLogic.h"
 #include "backlinedsp/ui/rack/ShowModePolicy.h"
 
@@ -88,19 +89,23 @@ std::vector<PaletteCommand> buildPaletteCommands(const RackState& state, bool co
 
     // Modos (WS-114 b, ADR-0012 decisión 5): con SHOW todos son accesibles y sus teclas valen; lo bloqueado es el
     // contenido de cada uno. Sólo el cajón de la biblioteca (Plugins) sigue fuera con SHOW: no se abre (invariante 5).
-    addCommand(out, PaletteAction::ShowRack, "Rack", defaultHint(keys, KeyAction::ShowRack, mac));
-    addCommand(out, PaletteAction::ShowChain, "Cadena", defaultHint(keys, KeyAction::ShowChain, mac));
-    addCommand(out, PaletteAction::ShowCues, "Cues", defaultHint(keys, KeyAction::ShowCues, mac));
+    addCommand(out, PaletteAction::ShowRack, i18n::tr("app.shell.mode.rack"),
+               defaultHint(keys, KeyAction::ShowRack, mac));
+    addCommand(out, PaletteAction::ShowChain, i18n::tr("app.shell.mode.chain"),
+               defaultHint(keys, KeyAction::ShowChain, mac));
+    addCommand(out, PaletteAction::ShowCues, i18n::tr("app.shell.mode.cues"),
+               defaultHint(keys, KeyAction::ShowCues, mac));
     if (policy.isAllowed(RackCommand::AddPlugin))
-        addCommand(out, PaletteAction::ShowPlugins, "Plugins");
+        addCommand(out, PaletteAction::ShowPlugins, i18n::tr("app.palette.plugins"));
     // WS-114 (c): Canales (lista y ficha) y su subpestaña Dispositivo, que absorbe la antigua pantalla I/O. Se ven
     // también con SHOW, con patch, dispositivo y estructura atenuados.
-    addCommand(out, PaletteAction::ShowChannels, "Canales", defaultHint(keys, KeyAction::ShowChannels, mac));
-    addCommand(out, PaletteAction::ShowIo, "Canales \xe2\x80\xba Dispositivo (I/O)",
-               defaultHint(keys, KeyAction::ShowIo, mac));
+    addCommand(out, PaletteAction::ShowChannels, i18n::tr("app.shell.mode.channels"),
+               defaultHint(keys, KeyAction::ShowChannels, mac));
+    addCommand(out, PaletteAction::ShowIo, i18n::tr("app.palette.io"), defaultHint(keys, KeyAction::ShowIo, mac));
     // WS-114 (d): Mapping, la tabla de lo que dispara cosas (también con SHOW, en sólo lectura).
-    addCommand(out, PaletteAction::ShowMapping, "Mapping", defaultHint(keys, KeyAction::ShowMapping, mac));
-    addCommand(out, PaletteAction::OpenSettings, "Ajustes (MIDI, apariencia y datos)"); // WS-061
+    addCommand(out, PaletteAction::ShowMapping, i18n::tr("app.shell.mode.mapping"),
+               defaultHint(keys, KeyAction::ShowMapping, mac));
+    addCommand(out, PaletteAction::OpenSettings, i18n::tr("app.palette.settings")); // WS-061
     // WS-190 (b): lo que aportan las extensiones (en la Pro, «Procesos del equipo», WS-261) va aquí. Cada una dice si
     // necesita enlace y si vale con SHOW (el registro ya filtró); el orden de la lista no cambia respecto a antes.
     out.insert(out.end(), extensionCommands.begin(), extensionCommands.end());
@@ -108,16 +113,14 @@ std::vector<PaletteCommand> buildPaletteCommands(const RackState& state, bool co
     // lee).
     if (loadNotices)
     {
-        addCommand(out, PaletteAction::OpenLoadNotices, "Avisos de carga…");
-        out.back().alias = "detalles sesion abrir corregido falta plugins version";
+        addCommand(out, PaletteAction::OpenLoadNotices, i18n::tr("app.palette.loadNotices"));
+        out.back().alias = i18n::tr("app.palette.loadNotices.alias");
     }
     // WS-113: las ventanas flotantes persisten al cambiar de modo; con alguna abierta se ofrece cerrarlas (también en
     // SHOW: es una preferencia de pantalla, no toca el audio ni la sesión).
     if (floatingWindows > 0)
         addCommand(out, PaletteAction::CloseFloating,
-                   floatingWindows == 1
-                       ? "Cerrar la ventana de plugin abierta"
-                       : "Cerrar todas las ventanas de plugins (" + std::to_string(floatingWindows) + ")");
+                   i18n::tr("app.palette.closeFloating", {{"count", floatingWindows}}));
 
     if (connected)
     {
@@ -125,57 +128,60 @@ std::vector<PaletteCommand> buildPaletteCommands(const RackState& state, bool co
         // apagarlo.
         if (policy.isAllowed(RackCommand::SetPanic))
             addCommand(out, state.panic.on ? PaletteAction::PanicOff : PaletteAction::PanicOn,
-                       state.panic.on ? "Pánico: desactivar" : "Pánico: activar (bypass global)",
+                       state.panic.on ? i18n::tr("app.palette.panicOff") : i18n::tr("app.palette.panicOn"),
                        defaultHint(keys, KeyAction::Panic, mac));
         if (!state.showMode && policy.isAllowed(RackCommand::SetShowMode))
-            addCommand(out, PaletteAction::EnableShowMode, "Activar modo show");
+            addCommand(out, PaletteAction::EnableShowMode, i18n::tr("app.palette.enableShow"));
         // WS-249 (b), ronda 3: con un diálogo del sistema abierto, un guardado en curso o la pregunta de cambios en
         // pantalla el flujo de sesiones ignora las órdenes: no se ofrecen (mismo tratamiento que SHOW).
         if (!sessionBusy)
-            addCommand(out, PaletteAction::SaveSession, "Guardar sesión",
+            addCommand(out, PaletteAction::SaveSession, i18n::tr("app.palette.saveSession"),
                        defaultHint(keys, KeyAction::SaveSession, mac));
         // WS-249 (b): el resto del ciclo de sesiones. Nueva, Abrir, reciente y Volver están bloqueadas con SHOW (el
         // motor responde `show.locked`): no se ofrecen, como los Plugins. Guardar como… vale con SHOW.
         if (!sessionBusy)
-            addCommand(out, PaletteAction::SaveSessionAs, "Guardar sesión como…",
+            addCommand(out, PaletteAction::SaveSessionAs, i18n::tr("app.palette.saveSessionAs"),
                        menuLikeHint(keys, KeyAction::SaveSessionAs, mac));
         if (!sessionBusy && policy.isAllowed(RackCommand::NewSession))
         {
-            addCommand(out, PaletteAction::NewSession, "Nueva sesión", menuLikeHint(keys, KeyAction::NewSession, mac));
-            addCommand(out, PaletteAction::OpenSession, "Abrir sesión…",
+            addCommand(out, PaletteAction::NewSession, i18n::tr("app.palette.newSession"),
+                       menuLikeHint(keys, KeyAction::NewSession, mac));
+            addCommand(out, PaletteAction::OpenSession, i18n::tr("app.palette.openSession"),
                        menuLikeHint(keys, KeyAction::OpenSession, mac));
             for (const auto& recent : state.recentSessions)
             {
                 if (!recent.exists)
                     continue;
+                const auto& shownName = recent.name.empty() ? recent.path : recent.name;
                 addCommand(out, PaletteAction::OpenRecentSession,
-                           "Abrir reciente: " + (recent.name.empty() ? recent.path : recent.name));
+                           i18n::tr("app.palette.openRecent", {{"name", std::string_view(shownName)}}));
                 out.back().path = recent.path;
-                out.back().alias = "sesion reciente abrir";
+                out.back().alias = i18n::tr("app.palette.openRecent.alias");
             }
         }
         if (!sessionBusy && state.sessionRecovered && policy.isAllowed(RackCommand::RevertSession))
         {
-            addCommand(out, PaletteAction::RevertSession, "Volver a la versión guardada");
-            out.back().alias = "sesion recuperada autoguardado descartar";
+            addCommand(out, PaletteAction::RevertSession, i18n::tr("app.palette.revert"));
+            out.back().alias = i18n::tr("app.palette.revert.alias");
         }
-        addCommand(out, PaletteAction::PairTablet, "Emparejar una tablet (red local y código QR)"); // WS-037 (b)
+        addCommand(out, PaletteAction::PairTablet, i18n::tr("app.palette.pairTablet")); // WS-037 (b)
         if (policy.isAllowed(RackCommand::RecallSnapshot) && !state.snapshots.empty())
         {
-            addCommand(out, PaletteAction::SnapshotPrevious, "Cue anterior",
+            addCommand(out, PaletteAction::SnapshotPrevious, i18n::tr("app.palette.cuePrevious"),
                        defaultHint(keys, KeyAction::SnapshotPrevious, mac));
-            out.back().alias = "paso de snapshot"; // WS-145: alias de búsqueda, no se muestra
-            addCommand(out, PaletteAction::SnapshotNext, "Cue siguiente",
+            out.back().alias = i18n::tr("app.palette.cueStep.alias"); // WS-145: alias de búsqueda, no se muestra
+            addCommand(out, PaletteAction::SnapshotNext, i18n::tr("app.palette.cueNext"),
                        defaultHint(keys, KeyAction::SnapshotNext, mac));
-            out.back().alias = "paso de snapshot"; // WS-145: alias de búsqueda, no se muestra
+            out.back().alias = i18n::tr("app.palette.cueStep.alias"); // WS-145: alias de búsqueda, no se muestra
             for (const auto& snapshot : state.snapshots)
             {
                 std::string hint;
                 if (const auto chord = keys.chordOf(snapshot.id))
                     hint = keyChordLabel(*chord, mac);
-                addCommand(out, PaletteAction::RecallSnapshot, "Recall cue " + snapshot.name, std::move(hint),
-                           snapshot.id);
-                out.back().alias = "snapshot";
+                addCommand(out, PaletteAction::RecallSnapshot,
+                           i18n::tr("app.palette.recallCue", {{"name", std::string_view(snapshot.name)}}),
+                           std::move(hint), snapshot.id);
+                out.back().alias = i18n::tr("app.palette.recallCue.alias");
             }
         }
     }
@@ -184,9 +190,13 @@ std::vector<PaletteCommand> buildPaletteCommands(const RackState& state, bool co
     for (const auto& channel : state.channels)
     {
         ++number;
+        const auto numberText = std::to_string(number);
         addCommand(out, PaletteAction::GoToChannel,
-                   "Ir a canal " + std::to_string(number) + (channel.name.empty() ? "" : " · " + channel.name), {}, {},
-                   channel.id);
+                   channel.name.empty()
+                       ? i18n::tr("app.palette.goToChannel", {{"number", std::string_view(numberText)}})
+                       : i18n::tr("app.palette.goToChannel.named",
+                                  {{"number", std::string_view(numberText)}, {"name", std::string_view(channel.name)}}),
+                   {}, {}, channel.id);
     }
     return out;
 }

@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/CloseFlow.h"
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/rack/AppShellLogic.h"
 #include "backlinedsp/ui/rack/RackLogic.h"
 
@@ -27,7 +28,15 @@ const char* commandTypeOf(SessionRequestKind kind)
 
 std::string reasonOf(const CommandOutcome& outcome)
 {
-    return outcome.message.empty() ? describeResult(outcome.result) : outcome.message;
+    // WS-334 (2b): el texto del error compuesto con `error.args`; la decisión de si hay texto sigue con `message`.
+    return outcome.message.empty() ? describeResult(outcome.result) : errorTextOf(outcome);
+}
+
+/// WS-308 (X5): lo mismo con su procedencia: el mensaje del motor es un dato; `describeResult` es del catálogo.
+SessionReason sessionReasonOf(const CommandOutcome& outcome)
+{
+    return outcome.message.empty() ? SessionReason::catalog(describeResult(outcome.result))
+                                   : SessionReason(errorTextOf(outcome));
 }
 } // namespace
 
@@ -88,6 +97,15 @@ void CloseFlow::problem(const std::string& text)
 bool CloseFlow::busy() const noexcept
 {
     return dialogOpen_ || gate_->open() || saving_ || pending_.has_value();
+}
+
+bool CloseFlow::commandInFlight() const
+{
+    if (saveKind_ == SaveKind::None && awaiting_.empty())
+        return false;
+    if (source_.state().connection != ConnectionStatus::Connected)
+        return false; // la respuesta ya no va a llegar
+    return std::chrono::steady_clock::now() - inFlightSince_ < inFlightLimit_;
 }
 
 void CloseFlow::settle()
@@ -156,7 +174,8 @@ std::string CloseFlow::suggestedSavePath() const
     const auto& state = source_.state();
     if (!state.sessionPath.empty())
         return state.sessionPath;
-    return defaultSessionFilePath(documentsDir_, state.showName);
+    // WS-347: el literal del motor de una sesión sin ruta sale como «Sin título» / «Untitled» del idioma.
+    return defaultSessionFilePath(documentsDir_, displaySessionName(state.showName, state.sessionPath));
 }
 
 void CloseFlow::beginPanelSave()
@@ -171,11 +190,12 @@ void CloseFlow::beginPanelSave()
         return;
     }
     saveKind_ = SaveKind::InPlace;
+    inFlightSince_ = std::chrono::steady_clock::now();
     const auto sent = source_.saveSession();
     if (sent != CommandResult::Ok)
     {
         saveKind_ = SaveKind::None;
-        fail(sent == CommandResult::Invalid ? "No hay conexión con el motor para guardar." : describeResult(sent));
+        fail(sent == CommandResult::Invalid ? i18n::tr("app.shell.close.noLinkSave") : describeResult(sent));
     }
 }
 
@@ -190,12 +210,15 @@ void CloseFlow::save()
         return;
     }
     saveKind_ = SaveKind::InPlace;
+    inFlightSince_ = std::chrono::steady_clock::now();
     const auto sent = source_.saveSession();
     if (sent != CommandResult::Ok)
     {
         saveKind_ = SaveKind::None;
-        problem(textSaveFailed(state.showName,
-                               sent == CommandResult::Invalid ? "no hay conexión con el motor" : describeResult(sent)));
+        problem(textSaveFailed(displaySessionName(state.showName, state.sessionPath),
+                               SessionReason::catalog(sent == CommandResult::Invalid
+                                                          ? i18n::tr("app.shell.session.reasonNoLink")
+                                                          : describeResult(sent))));
     }
 }
 
@@ -215,9 +238,9 @@ void CloseFlow::startSaveAsDialog()
     if (!dialogs_.chooseSave)
     {
         if (saving_)
-            fail("Guardar como… no está disponible en esta versión.");
+            fail(i18n::tr("app.shell.close.saveAsUnavailable"));
         else
-            problem("Guardar como… no está disponible en esta versión.");
+            problem(i18n::tr("app.shell.close.saveAsUnavailable"));
         return;
     }
     dialogOpen_ = true;
@@ -253,15 +276,17 @@ void CloseFlow::onSavePathChosen(const std::string& chosen)
         return;
     }
     saveKind_ = SaveKind::As;
+    inFlightSince_ = std::chrono::steady_clock::now();
     const auto sent = source_.saveSessionAs(path);
     if (sent != CommandResult::Ok)
     {
         saveKind_ = SaveKind::None;
-        const auto text = sent == CommandResult::Invalid ? "no hay conexión con el motor" : describeResult(sent);
+        const auto text =
+            sent == CommandResult::Invalid ? i18n::tr("app.shell.session.reasonNoLink") : describeResult(sent);
         if (saving_)
             fail(text);
         else
-            problem(textSaveFailed(sessionFileStem(path), text));
+            problem(textSaveFailed(sessionFileStem(path), SessionReason::catalog(text)));
     }
 }
 
@@ -358,7 +383,7 @@ void CloseFlow::execute(const SessionRequest& req)
     {
         if (!dialogs_.chooseOpen)
         {
-            problem("Abrir… no está disponible en esta versión.");
+            problem(i18n::tr("app.shell.session.openUnavailable"));
             break;
         }
         if (dialogOpen_ || !gate_->acquire())
@@ -398,15 +423,17 @@ void CloseFlow::sendSessionCommand(const SessionRequest& req, CommandResult resu
     if (result == CommandResult::Ok)
     {
         awaiting_ = commandTypeOf(req.kind);
+        inFlightSince_ = std::chrono::steady_clock::now();
         awaitingRequest_ = req;
         return; // sin aviso: el nombre, el punto y el título de la ventana son la confirmación
     }
     if (result == CommandResult::NoChange)
         return;
     const auto reason =
-        result == CommandResult::Invalid ? std::string("no hay conexión con el motor") : describeResult(result);
-    problem(req.kind == SessionRequestKind::OpenPath ? textOpenFailed(req.path, reason)
-                                                     : textSessionActionFailed(req.kind, reason));
+        result == CommandResult::Invalid ? i18n::tr("app.shell.session.reasonNoLink") : describeResult(result);
+    problem(req.kind == SessionRequestKind::OpenPath
+                ? textOpenFailed(req.path, SessionReason::catalog(reason))
+                : textSessionActionFailed(req.kind, SessionReason::catalog(reason)));
 }
 
 // ---- Respuestas del motor
@@ -441,7 +468,8 @@ bool CloseFlow::consumeOutcome(const CommandOutcome& outcome)
         if (saving_)
             fail(reasonOf(outcome));
         else
-            problem(textSaveFailed(source_.state().showName, reasonOf(outcome)));
+            problem(textSaveFailed(displaySessionName(source_.state().showName, source_.state().sessionPath),
+                                   sessionReasonOf(outcome)));
         return true;
     }
     if (!awaiting_.empty() && outcome.type == awaiting_)
@@ -451,8 +479,8 @@ bool CloseFlow::consumeOutcome(const CommandOutcome& outcome)
         if (outcome.result == CommandResult::Ok || outcome.result == CommandResult::NoChange)
             return true;
         problem(request.kind == SessionRequestKind::OpenPath
-                    ? textOpenFailed(request.path, reasonOf(outcome))
-                    : textSessionActionFailed(request.kind, reasonOf(outcome)));
+                    ? textOpenFailed(request.path, sessionReasonOf(outcome))
+                    : textSessionActionFailed(request.kind, sessionReasonOf(outcome)));
         return true;
     }
     return false;
@@ -461,6 +489,7 @@ bool CloseFlow::consumeOutcome(const CommandOutcome& outcome)
 void CloseFlow::fail(const std::string& message)
 {
     saving_ = false;
-    shell_.showSaveFailure(message, pending_ ? "No guardar" : "Salir sin guardar");
+    shell_.showSaveFailure(message,
+                           pending_ ? i18n::tr("app.shell.session.ask.discard") : i18n::tr("app.shell.close.discard"));
 }
 } // namespace backlinedsp::ui

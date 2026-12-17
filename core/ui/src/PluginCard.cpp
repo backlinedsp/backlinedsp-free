@@ -2,6 +2,7 @@
 
 #include "backlinedsp/ui/ChainView.h"
 #include "backlinedsp/ui/HelpTexts.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include "backlinedsp/ui/rack/ChainLogic.h"
 #include "backlinedsp/ui/rack/PluginLibraryLogic.h"
@@ -133,15 +134,15 @@ std::string cardStatusText(const PluginCardModel& model)
     case CardState::Active:
         return {};
     case CardState::Bypass:
-        return "En bypass";
+        return i18n::tr("app.plugin.card.status.bypass");
     case CardState::Loading:
-        return "Cargando\xe2\x80\xa6 (en seco)";
+        return i18n::tr("app.plugin.card.status.loading");
     case CardState::Failed:
-        return model.reason.empty() ? "No se pudo cargar" : model.reason;
+        return model.reason.empty() ? i18n::tr("app.plugin.card.status.loadFailed") : model.reason;
     case CardState::Sanitized:
-        return "Salida silenciada (NaN)";
+        return i18n::tr("app.plugin.card.status.sanitized");
     case CardState::Inactive:
-        return model.reason.empty() ? "L\xc3\xadmite de Free" : model.reason;
+        return model.reason.empty() ? i18n::tr("app.plugin.card.status.limit") : model.reason;
     }
     return {};
 }
@@ -153,7 +154,10 @@ CardMetaParts cardMetaParts(const PluginCardModel& model)
         p.position = std::to_string(model.position);
     p.format = model.format;
     if (model.latencyMs >= 0.0)
+    {
         p.latency = formatMs(model.latencyMs);
+        p.latencyBare = formatNumberText(model.latencyMs, 1); // la misma cifra sin « ms» (WS-308)
+    }
     p.vendor = model.vendor;
     return p;
 }
@@ -165,9 +169,7 @@ std::string joinMeta(const CardMetaParts& parts, bool dropVendor, bool dropForma
     {
         if (s.empty())
             return;
-        if (!out.empty())
-            out += " \xc2\xb7 ";
-        out += s;
+        out = out.empty() ? s : i18n::tr("app.plugin.join", {{"a", out}, {"b", s}});
     };
     add(parts.position);
     if (!dropFormat)
@@ -302,9 +304,17 @@ void ModuleKeyCell::paint(juce::Graphics& g)
 
 void ModulePatchCell::setPort(const juce::String& port)
 {
-    if (port_ == port)
+    setPortForms({port});
+}
+
+void ModulePatchCell::setPortForms(std::vector<juce::String> forms)
+{
+    if (forms.empty())
+        forms.emplace_back();
+    if (forms == forms_)
         return;
-    port_ = port;
+    forms_ = std::move(forms);
+    port_ = forms_.front();
     repaint();
 }
 
@@ -328,19 +338,17 @@ juce::String ModulePatchCell::displayText() const
 {
     const auto font = consoleFont(ConsoleRole::Stat);
     const int maxW = std::max(1, getWidth() - 2 * 8 - 14); // relleno a los lados y el triángulo del selector
-    if (textWidth(font, port_) <= maxW)
-        return port_;
-    // Sin sitio: se corta en la última palabra entera que cabe, con «…» («Ent 3 · no disponible» -> «Ent 3…»).
-    juce::String text = port_;
-    while (text.isNotEmpty() && textWidth(font, text + juce::String::fromUTF8("\xe2\x80\xa6")) > maxW)
-    {
-        const int space = text.lastIndexOfChar(' ');
-        text = space > 0 ? text.substring(0, space) : juce::String();
-        while (text.endsWithChar(' ') || text.endsWith(juce::String::fromUTF8("\xc2\xb7")))
-            text = text.dropLastCharacters(1); // sin «·» ni espacios colgando antes de la elipsis
-    }
-    return text.isEmpty() ? port_.substring(0, 1) + juce::String::fromUTF8("\xe2\x80\xa6")
-                          : text + juce::String::fromUTF8("\xe2\x80\xa6");
+    // WS-308 (X5): la primera forma que cabe, tal cual: cada forma sale de su clave y no se recorta.
+    for (const auto& form : forms_)
+        if (textWidth(font, form) <= maxW)
+            return form;
+    // Ninguna cabe: recorte de AJUSTE de la última (la más corta) por caracteres, con «…»; no depende de la frase ni
+    // del idioma y nunca queda vacío.
+    const auto ellipsis = juce::String::fromUTF8("\xe2\x80\xa6");
+    juce::String text = forms_.back();
+    while (text.isNotEmpty() && textWidth(font, text + ellipsis) > maxW)
+        text = text.dropLastCharacters(1).trimEnd();
+    return text.isEmpty() ? forms_.back().substring(0, 1) + ellipsis : text + ellipsis;
 }
 
 void ModulePatchCell::paint(juce::Graphics& g)
@@ -452,7 +460,7 @@ void ModuleEyeCell::paint(juce::Graphics& g)
 PluginCard::PluginCard()
 {
     setWantsKeyboardFocus(true);
-    bypassButton_.setAccessibleName("Bypass");
+    bypassButton_.setAccessibleName(tr("app.plugin.card.bypass"));
     help::set(*this, "rack.card");
     help::set(bypassButton_, "rack.card-bypass");
     bypassButton_.onClick = [this]
@@ -461,7 +469,7 @@ PluginCard::PluginCard()
             onBypass(cardBypassTarget(model_));
     };
     eyeButton_.setIcon(Icon::Eye); // WS-155
-    eyeButton_.setAccessibleName(ws("Ver en una ventana flotante"));
+    eyeButton_.setAccessibleName(tr("app.plugin.card.eye.default"));
     help::set(eyeButton_, eyeHelpId(EyeStatus::Closed));
     eyeButton_.onClick = [this]
     {
@@ -537,13 +545,13 @@ void PluginCard::refreshChildren()
 
 juce::String PluginCard::accessibleDescription() const
 {
-    auto text = ws(model_.name);
+    auto text = model_.name;
     const auto status = cardStatusText(model_);
     if (!status.empty())
-        text += ", " + ws(status);
+        text = i18n::tr("app.plugin.card.a11y.withStatus", {{"text", text}, {"status", status}});
     if (model_.floating)
-        text += ws(", ventana flotante abierta");
-    return text;
+        text = i18n::tr("app.plugin.card.a11y.withFloating", {{"text", text}});
+    return ws(text);
 }
 
 PluginCard::Layout PluginCard::computeLayout() const
@@ -597,7 +605,7 @@ PluginCard::Layout PluginCard::computeLayout() const
         // motivo propio (distinto del texto predeterminado) no tiene forma corta: se corta en la última palabra entera.
         const auto status = cardStatusText(model_);
         const auto withPos = [&](const std::string& s)
-        { return parts.position.empty() ? s : parts.position + " · " + s; };
+        { return parts.position.empty() ? s : i18n::tr("app.plugin.join", {{"a", parts.position}, {"b", s}}); };
         std::vector<std::string> candidates;
         if (!parts.position.empty())
             candidates.push_back(withPos(status));
@@ -618,8 +626,9 @@ PluginCard::Layout PluginCard::computeLayout() const
         const auto choice = chooseModuleMeta(candidates, 0, l.text.getWidth(), 0, 0, 0, widthOf);
         l.meta = candidates[choice.index];
         // Sin forma corta y sin sitio para el estado (un motivo largo): última palabra entera + «…», nunca una letra
-        // cortada. Con formas cortas se queda la más corta aunque no quepa (el pintado la recorta; sólo a anchos
-        // mínimos).
+        // cortada (WS-271 c; fijado por `Ws257bWidgetTests`). WS-308: es un recorte de AJUSTE al ancho, no una búsqueda
+        // de una pieza de la frase; es la regla de ADR-0019 §7 (c) y del anexo C (decisión del proyecto). Con formas
+        // cortas se queda la más corta aunque no quepa (el pintado la recorta; sólo a anchos mínimos).
         if (!hasShortForm && widthOf(l.meta) > l.text.getWidth())
         {
             const std::string ellipsis = "\xe2\x80\xa6";
@@ -637,8 +646,8 @@ PluginCard::Layout PluginCard::computeLayout() const
         return l;
     }
     auto shortParts = parts;
-    if (shortParts.latency.size() > 3 && shortParts.latency.compare(shortParts.latency.size() - 3, 3, " ms") == 0)
-        shortParts.latency.resize(shortParts.latency.size() - 3);
+    if (!shortParts.latencyBare.empty()) // WS-308 (X5): la cifra sin unidad viene hecha, no se le quita nada a un texto
+        shortParts.latency = shortParts.latencyBare;
     auto formatOnly = parts;
     formatOnly.latency.clear();
     auto latencyOnly = shortParts;

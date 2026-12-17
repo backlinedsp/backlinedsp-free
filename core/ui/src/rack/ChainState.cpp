@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/rack/ChainState.h"
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/session/StripBridge.h"
 #include "backlinedsp/ui/PluginFamily.h"
 #include "backlinedsp/ui/rack/RackLogic.h"
@@ -48,7 +49,6 @@ const ChannelModel* channelOfPlugin(const SessionModel& session, PluginId id)
 }
 
 constexpr const char* kArrowRight = "\xE2\x86\x92";
-constexpr const char* kArrowLeft = "\xE2\x86\x90";
 
 /// "#RRGGBB" -> 0xFFRRGGBB; 0 si no es un color válido (WS-080: acento de los envíos y las fuentes externas).
 std::uint32_t colourOf(const ChannelModel* channel)
@@ -86,13 +86,13 @@ std::string shapeReasonText(ChannelShape shape)
     case ChannelShape::Linear:
         return {};
     case ChannelShape::HostNodes:
-        return "bloques propios (unión o envío)";
+        return i18n::tr("app.chain.shape.hostNodes");
     case ChannelShape::SidechainRouting:
-        return "una key de otro canal";
+        return i18n::tr("app.chain.shape.sidechain");
     case ChannelShape::Parallel:
-        return "ramas en paralelo";
+        return i18n::tr("app.chain.shape.parallel");
     case ChannelShape::NotAChain:
-        return "conexiones libres";
+        return i18n::tr("app.chain.shape.notAChain");
     }
     return {};
 }
@@ -109,10 +109,10 @@ std::string sidechainTargetName(const SessionModel& session, PluginId plugin)
 {
     const auto* pm = lookupPlugin(session, plugin);
     const auto* owner = channelOfPlugin(session, plugin);
-    std::string text = "Key de " + (pm != nullptr ? pluginName(*pm) : std::string("?"));
-    if (owner != nullptr)
-        text += " · " + chName(session, owner->id);
-    return text;
+    const std::string pluginLabel = pm != nullptr ? pluginName(*pm) : std::string("?");
+    if (owner == nullptr)
+        return i18n::tr("app.chain.key.target", {{"plugin", pluginLabel}});
+    return i18n::tr("app.chain.key.targetIn", {{"plugin", pluginLabel}, {"channel", chName(session, owner->id)}});
 }
 
 std::vector<std::string> sidechainOrigins(const SessionModel& session, PluginId plugin)
@@ -125,10 +125,11 @@ std::vector<std::string> sidechainOrigins(const SessionModel& session, PluginId 
     };
     for (const auto& ch : session.channels)
     {
-        const std::string self = chName(session, ch.id);
+        // WS-317: el nombre del canal (dos búsquedas lineales y una cadena) sólo se compone si de verdad es una fuente.
+        const auto self = [&] { return chName(session, ch.id); };
         for (const auto& send : ch.sends)
             if (send.toSidechain == plugin)
-                addSource(self);
+                addSource(self());
         for (const auto& c : ch.routing)
         {
             if (c.port != InputPort::Sidechain || c.to.kind != EndpointKind::Plugin || c.to.number != plugin.value)
@@ -138,7 +139,7 @@ std::vector<std::string> sidechainOrigins(const SessionModel& session, PluginId 
             case EndpointKind::In:
             case EndpointKind::Pre:
             case EndpointKind::Trim:
-                addSource(self);
+                addSource(self());
                 break;
             case EndpointKind::OtherIn:
                 addSource(chName(session, ChannelId{c.from.number}));
@@ -148,7 +149,7 @@ std::vector<std::string> sidechainOrigins(const SessionModel& session, PluginId 
                     addSource(pluginName(*pm));
                 break;
             case EndpointKind::Node:
-                addSource("unión");
+                addSource(i18n::tr("app.chain.key.sourceSum"));
                 break;
             }
         }
@@ -161,14 +162,17 @@ std::string sidechainBadge(const SessionModel& session, PluginId plugin)
     const auto sources = sidechainOrigins(session, plugin);
     if (sources.empty())
         return {};
-    std::string text = std::string("KEY ") + kArrowLeft + " ";
+    std::string list;
     for (std::size_t i = 0; i < sources.size(); ++i)
-        text += (i > 0 ? ", " : "") + sources[i];
-    return text;
+        list += (i > 0 ? ", " : "") + sources[i];
+    return i18n::tr("app.chain.key.badge", {{"sources", list}});
 }
 
-ChainState buildChainState(const SessionModel& session, ChannelId channelId)
+ChainState buildChainState(const SessionModel& session, ChannelId channelId, ChainText text)
 {
+    // WS-317: con `Skip` no se llama a la biblioteca de textos (ni a `sidechain*`, ni a `shapeReasonText`): los textos
+    // traducidos quedan vacíos y esta función se puede ejecutar fuera del hilo de la interfaz.
+    const bool compose = text == ChainText::Compose;
     ChainState st;
     const ChannelModel* chp = findChannel(session, channelId);
     if (chp == nullptr)
@@ -182,7 +186,8 @@ ChainState buildChainState(const SessionModel& session, ChannelId channelId)
 
     const ChannelStrip original = toStripDescription(ch, session);
     st.shape = classifyChannel(original);
-    st.shapeReason = shapeReasonText(st.shape);
+    if (compose)
+        st.shapeReason = shapeReasonText(st.shape);
     st.freeForm = !original.routing.empty();
     st.canReturnToLinear = st.freeForm && st.shape == ChannelShape::Linear;
     const ChannelStrip strip = toFreeForm(original);
@@ -207,7 +212,8 @@ ChainState buildChainState(const SessionModel& session, ChannelId channelId)
         ChainNodeView n;
         n.id = inId;
         n.kind = ChainNodeKind::Input;
-        n.label = st.isBus ? "Entrada del bus" : "Entrada";
+        if (compose)
+            n.label = i18n::tr(st.isBus ? "app.chain.node.busInput" : "app.chain.node.input");
         n.owner = ch.id;
         add(std::move(n));
     }
@@ -221,7 +227,8 @@ ChainState buildChainState(const SessionModel& session, ChannelId channelId)
             n.id = c.from;
             n.kind = ChainNodeKind::External;
             n.owner = ChannelId{nodeNumber(c.from)};
-            n.label = "Entrada de " + chName(session, n.owner);
+            if (compose)
+                n.label = i18n::tr("app.chain.node.inputOf", {{"name", chName(session, n.owner)}});
             n.accentArgb = colourOf(findChannel(session, n.owner));
             add(std::move(n));
         }
@@ -236,7 +243,9 @@ ChainState buildChainState(const SessionModel& session, ChannelId channelId)
                     n.id = send.id;
                     n.kind = ChainNodeKind::External;
                     n.owner = other.id;
-                    n.label = "Env\xC3\xADo de " + chName(session, other.id) + (send.pre ? " (pre)" : " (post)");
+                    if (compose)
+                        n.label = i18n::tr(send.pre ? "app.chain.node.sendOfPre" : "app.chain.node.sendOfPost",
+                                           {{"name", chName(session, other.id)}});
                     n.accentArgb = colourOf(&other);
                     add(std::move(n));
                     incomingSends.push_back(send.id);
@@ -269,8 +278,12 @@ ChainState buildChainState(const SessionModel& session, ChannelId channelId)
             n.label = "?";
             n.missing = true;
         }
-        n.badge = sidechainBadge(session, pid);
-        n.keyOrigins = sidechainOrigins(session, pid); // WS-204: la celda «KEY» ajusta el rótulo sin partir el número
+        if (compose)
+        {
+            n.badge = sidechainBadge(session, pid);
+            n.keyOrigins =
+                sidechainOrigins(session, pid); // WS-204: la celda «KEY» ajusta el rótulo sin partir el número
+        }
         add(std::move(n));
     }
 
@@ -283,7 +296,9 @@ ChainState buildChainState(const SessionModel& session, ChannelId channelId)
         if (hn.kind == NodeKind::Send)
         {
             n.kind = ChainNodeKind::Send;
-            n.label = "Env\xC3\xADo " + std::to_string(++sendCount);
+            ++sendCount;
+            if (compose)
+                n.label = i18n::tr("app.chain.node.send", {{"n", sendCount}});
         }
         else
         {
@@ -293,14 +308,15 @@ ChainState buildChainState(const SessionModel& session, ChannelId channelId)
         add(std::move(n));
     }
 
-    for (const auto& [id, kind, label] :
-         {std::tuple{preId, ChainNodeKind::Pre, "Pre"}, std::tuple{trimId, ChainNodeKind::Trim, "Fader"},
-          std::tuple{outId, ChainNodeKind::Output, "Salida"}})
+    for (const auto& [id, kind, key] : {std::tuple{preId, ChainNodeKind::Pre, "app.chain.node.pre"},
+                                        std::tuple{trimId, ChainNodeKind::Trim, "app.rack.fader"},
+                                        std::tuple{outId, ChainNodeKind::Output, "app.rack.output.title"}})
     {
         ChainNodeView n;
         n.id = id;
         n.kind = kind;
-        n.label = label;
+        if (compose)
+            n.label = i18n::tr(key);
         n.owner = ch.id;
         add(std::move(n));
     }
@@ -316,7 +332,10 @@ ChainState buildChainState(const SessionModel& session, ChannelId channelId)
         sv.gainDb = s.gainDb;
         sv.mute = s.mute;
         if (s.toSidechain.isValid())
-            sv.destination = sidechainTargetName(session, s.toSidechain);
+        {
+            if (compose)
+                sv.destination = sidechainTargetName(session, s.toSidechain);
+        }
         else if (const auto* bus = findChannel(session, s.toBus))
             sv.destination = bus->name;
         else
@@ -325,7 +344,8 @@ ChainState buildChainState(const SessionModel& session, ChannelId channelId)
         n.id = s.id;
         n.kind = ChainNodeKind::Send;
         n.owner = ch.id;
-        n.label = std::string(kArrowRight) + " " + sv.destination;
+        if (compose)
+            n.label = std::string(kArrowRight) + " " + sv.destination;
         if (s.toSidechain.isValid())
             n.accentArgb = colourOf(channelOfPlugin(session, s.toSidechain));
         else
@@ -358,7 +378,8 @@ ChainState buildChainState(const SessionModel& session, ChannelId channelId)
         {
             nd.inputs = static_cast<int>(std::count_if(st.edges.begin(), st.edges.end(), [&](const ChainEdgeView& e)
                                                        { return e.to == nd.id && e.port == InputPort::Main; }));
-            nd.label = std::string("\xE2\x8A\x95 ") + std::to_string(nd.inputs) + (nd.inputs == 1 ? " rama" : " ramas");
+            if (compose)
+                nd.label = i18n::tr("app.chain.node.sum", {{"count", nd.inputs}});
         }
 
     // Columnas por orden topológico estable (se elige siempre el primer nodo cuyos orígenes ya están colocados).

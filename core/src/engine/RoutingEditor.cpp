@@ -29,6 +29,14 @@ EditOutcome fail(ErrorCode code, std::string message)
     return outcome;
 }
 
+/// WS-334: el error con el texto y los `args` de una forma de EngineTexts.
+EditOutcome fail(ErrorCode code, const engine_texts::EngineText& text)
+{
+    EditOutcome outcome;
+    outcome.error = makeError(code, text);
+    return outcome;
+}
+
 EditOutcome failWith(ErrorInfo error)
 {
     EditOutcome outcome;
@@ -58,7 +66,7 @@ const PluginModel* findPlugin(const SessionModel& s, PluginId id)
 
 EditOutcome noChannel(ChannelId id)
 {
-    return fail(ErrorCode::NotFoundChannel, "No existe el canal " + toString(id));
+    return fail(ErrorCode::NotFoundChannel, engine_texts::notFoundChannel(toString(id)));
 }
 
 bool isActive(const ActiveSet& active, ChannelId id)
@@ -71,8 +79,7 @@ std::optional<EditOutcome> requireActive(const SessionModel& s, const EditionLim
 {
     if (isActive(resolveActiveSet(s, limits), id))
         return std::nullopt;
-    return fail(ErrorCode::LimitChannels,
-                "El canal " + toString(id) + " está fuera de la edición y no se puede editar");
+    return fail(ErrorCode::LimitChannels, engine_texts::limitChannelInactive(toString(id)));
 }
 
 bool ownsPlugin(const ChannelModel& channel, std::uint32_t plugin)
@@ -106,19 +113,23 @@ std::optional<ErrorInfo> checkExists(const SessionModel& s, const ChannelModel& 
     case EndpointKind::OtherIn:
         if (!std::any_of(s.channels.begin(), s.channels.end(),
                          [&](const ChannelModel& c) { return c.id.value == endpoint.number; }))
-            return makeError(ErrorCode::NotFoundEndpoint, "No existe el canal ch" + std::to_string(endpoint.number));
+            return makeError(ErrorCode::NotFoundEndpoint,
+                             engine_texts::notFoundEndpointChannel("ch" + std::to_string(endpoint.number)));
         return std::nullopt;
     case EndpointKind::Plugin:
         if (!findPlugin(s, PluginId{endpoint.number}))
-            return makeError(ErrorCode::NotFoundEndpoint, "No existe el plugin pl" + std::to_string(endpoint.number));
+            return makeError(ErrorCode::NotFoundEndpoint,
+                             engine_texts::notFoundEndpointPlugin("pl" + std::to_string(endpoint.number)));
         if (!ownsPlugin(channel, endpoint.number))
-            return makeError(ErrorCode::RoutingBadEndpoint, "El plugin pl" + std::to_string(endpoint.number) +
-                                                                " no está en la cadena de " + toString(channel.id));
+            return makeError(
+                ErrorCode::RoutingBadEndpoint,
+                engine_texts::badEndpointNotInChain("pl" + std::to_string(endpoint.number), toString(channel.id)));
         return std::nullopt;
     case EndpointKind::Node:
         if (!ownsNode(channel, endpoint.number))
             return makeError(ErrorCode::NotFoundEndpoint,
-                             "No existe el nodo nd" + std::to_string(endpoint.number) + " en " + toString(channel.id));
+                             engine_texts::notFoundEndpointNodeInChannel("nd" + std::to_string(endpoint.number),
+                                                                         toString(channel.id)));
         return std::nullopt;
     }
     return std::nullopt;
@@ -133,19 +144,17 @@ std::optional<ErrorInfo> checkConnection(const SessionModel& s, const ChannelMod
     if (const auto error = checkExists(s, channel, to))
         return error;
     if (from.kind == EndpointKind::Pre || from.kind == EndpointKind::Trim)
-        return makeError(ErrorCode::RoutingBadEndpoint,
-                         "«pre» y «trim» no son orígenes: su salida va fija hacia el trim y la salida del canal");
+        return makeError(ErrorCode::RoutingBadEndpoint, engine_texts::badEndpointSourcePreTrim());
     if (to.kind == EndpointKind::In || to.kind == EndpointKind::Trim || to.kind == EndpointKind::OtherIn)
-        return makeError(ErrorCode::RoutingBadEndpoint,
-                         "El destino de una conexión debe ser un plugin, un nodo propio o el pre del canal");
+        return makeError(ErrorCode::RoutingBadEndpoint, engine_texts::badEndpointTargetNotAllowed());
     if (port == InputPort::Sidechain)
     {
         if (to.kind != EndpointKind::Plugin)
-            return makeError(ErrorCode::RoutingBadEndpoint, "Sólo un plugin tiene puerto de sidechain");
+            return makeError(ErrorCode::RoutingBadEndpoint, engine_texts::badEndpointSidechainNotPlugin());
         const auto* plugin = findPlugin(s, PluginId{to.number});
         if (plugin && plugin->sidechainChannels && *plugin->sidechainChannels == 0)
             return makeError(ErrorCode::RoutingNoSidechain,
-                             "El plugin pl" + std::to_string(to.number) + " se preparó sin bus de sidechain");
+                             engine_texts::routingNoSidechain("pl" + std::to_string(to.number)));
     }
     return std::nullopt;
 }
@@ -182,7 +191,7 @@ bool createsCycle(const SessionModel& s, const EditionLimits& limits, const Chan
 
 EditOutcome cycleError()
 {
-    return fail(ErrorCode::RoutingCycle, "La conexión crearía un ciclo en el grafo del canal");
+    return fail(ErrorCode::RoutingCycle, engine_texts::routingCycle());
 }
 
 SendModel* findSend(ChannelModel& channel, NodeId id)
@@ -194,7 +203,7 @@ SendModel* findSend(ChannelModel& channel, NodeId id)
 
 EditOutcome noNode(NodeId id)
 {
-    return fail(ErrorCode::NotFoundNode, "No existe el nodo " + hostNodeToString(id));
+    return fail(ErrorCode::NotFoundNode, engine_texts::notFoundNode(hostNodeToString(id)));
 }
 
 NodeId nextHostNode(SessionModel& s)
@@ -230,8 +239,7 @@ std::optional<ErrorInfo> resolveTap(const SessionModel& s, const ChannelModel& c
         return std::nullopt;
     case EndpointKind::OtherIn:
         return makeError(ErrorCode::RoutingBadEndpoint,
-                         "La toma de un envío es del propio canal (in, plN, ndN, pre o trim), no la entrada de ch" +
-                             std::to_string(requested.number));
+                         engine_texts::badEndpointTapOtherInput("ch" + std::to_string(requested.number)));
     case EndpointKind::Plugin:
         if (auto error = checkExists(s, channel, requested))
             return error;
@@ -245,7 +253,7 @@ std::optional<ErrorInfo> resolveTap(const SessionModel& s, const ChannelModel& c
         {
             if (own->kind != HostNodeKind::Sum)
                 return makeError(ErrorCode::RoutingBadEndpoint,
-                                 "El nodo nd" + std::to_string(requested.number) + " no es una suma");
+                                 engine_texts::badEndpointNodeNotSum("nd" + std::to_string(requested.number)));
             tap.from = requested;
             return std::nullopt;
         }
@@ -259,9 +267,11 @@ std::optional<ErrorInfo> resolveTap(const SessionModel& s, const ChannelModel& c
                                                { return nodeNumber(send.id) == requested.number; });
                         });
         if (elsewhere)
-            return makeError(ErrorCode::RoutingBadEndpoint, "El nodo nd" + std::to_string(requested.number) +
-                                                                " no es una suma de " + toString(channel.id));
-        return makeError(ErrorCode::NotFoundEndpoint, "No existe el nodo nd" + std::to_string(requested.number));
+            return makeError(ErrorCode::RoutingBadEndpoint,
+                             engine_texts::badEndpointNodeNotSumOfChannel("nd" + std::to_string(requested.number),
+                                                                          toString(channel.id)));
+        return makeError(ErrorCode::NotFoundEndpoint,
+                         engine_texts::notFoundEndpointNode("nd" + std::to_string(requested.number)));
     }
     }
     return std::nullopt;
@@ -361,13 +371,11 @@ EditOutcome RoutingEditor::disconnect(const RoutingDisconnect& c)
     makeFree(candidate, s_);
     const auto it = std::find(candidate.routing.begin(), candidate.routing.end(), connection);
     if (it == candidate.routing.end())
-        return fail(ErrorCode::NotFoundConnection, "No existe la conexión " + endpointToString(connection.from) +
-                                                       " -> " + endpointToString(connection.to) + " en " +
-                                                       toString(c.channelId));
+        return fail(ErrorCode::NotFoundConnection,
+                    engine_texts::notFoundConnection(endpointToString(connection.from), endpointToString(connection.to),
+                                                     toString(c.channelId)));
     if (candidate.routing.size() == 1)
-        return fail(ErrorCode::RoutingBadEndpoint,
-                    "No se puede quitar la última conexión de un canal libre (un routing vacío significa forma "
-                    "lineal); usa routing.toLinear");
+        return fail(ErrorCode::RoutingBadEndpoint, engine_texts::badEndpointLastConnection());
     candidate.routing.erase(it);
     *channel = std::move(candidate);
     return okWith();
@@ -406,7 +414,7 @@ EditOutcome RoutingEditor::removeNode(const RoutingRemoveNode& c)
         return noNode(c.nodeId);
     case NodeRemoval::HasBranches:
         return fail(ErrorCode::RoutingBadEndpoint,
-                    "El nodo " + hostNodeToString(c.nodeId) + " recibe varias ramas: quita antes las ramas sobrantes");
+                    engine_texts::badEndpointNodeHasBranches(hostNodeToString(c.nodeId)));
     case NodeRemoval::Removed:
         break;
     }
@@ -425,20 +433,18 @@ std::optional<EditOutcome> RoutingEditor::checkSendTarget(ChannelId toBus, Plugi
         if (found == s_.channels.end())
             return noChannel(toBus);
         if (found->kind != ChannelKind::Bus)
-            return fail(ErrorCode::RoutingBadEndpoint, "El canal " + toString(toBus) + " no es un bus");
+            return fail(ErrorCode::RoutingBadEndpoint, engine_texts::badEndpointNotBus(toString(toBus)));
         return std::nullopt;
     }
     const auto* plugin = findPlugin(s_, toSidechain);
     if (!plugin)
-        return fail(ErrorCode::NotFoundNode, "No existe el nodo " + toString(toSidechain));
+        return fail(ErrorCode::NotFoundNode, engine_texts::notFoundNode(toString(toSidechain)));
     if (plugin->sidechainChannels && *plugin->sidechainChannels == 0)
-        return fail(ErrorCode::RoutingNoSidechain,
-                    "El plugin " + toString(toSidechain) + " se preparó sin bus de sidechain");
+        return fail(ErrorCode::RoutingNoSidechain, engine_texts::routingNoSidechain(toString(toSidechain)));
     const bool inChain = std::any_of(s_.channels.begin(), s_.channels.end(),
                                      [&](const ChannelModel& other) { return ownsPlugin(other, toSidechain.value); });
     if (!inChain)
-        return fail(ErrorCode::NotFoundEndpoint,
-                    "El plugin " + toString(toSidechain) + " no está en la cadena de ningún canal");
+        return fail(ErrorCode::NotFoundEndpoint, engine_texts::notFoundEndpointNotInAnyChain(toString(toSidechain)));
     return std::nullopt;
 }
 
@@ -549,7 +555,7 @@ EditOutcome RoutingEditor::setSend(const SendSet& c)
 EditOutcome RoutingEditor::addBus(const ChannelAddBus& c)
 {
     if (const auto limit = checkCanAddChannel(s_, limits_))
-        return failWith(makeLimitError(limit->code, limit->used, limit->max, limit->message));
+        return failWith(makeLimitError(*limit));
     if (c.width != 1 && c.width != 2)
         return fail(ErrorCode::ProtocolBadMessage, "width debe ser 1 o 2");
     if (std::any_of(c.out.begin(), c.out.end(), [](int physical) { return physical < 1; }))
@@ -610,15 +616,15 @@ std::optional<EditOutcome> RoutingEditor::validateOutBus(ChannelId channelId, Ch
     if (bus == s_.channels.end())
         return noChannel(target);
     if (bus->kind != ChannelKind::Bus)
-        return fail(ErrorCode::RoutingBadEndpoint, "El canal " + toString(target) + " no es un bus");
+        return fail(ErrorCode::RoutingBadEndpoint, engine_texts::badEndpointNotBus(toString(target)));
     if (const auto locked = requireActive(s_, limits_, target))
         return *locked;
     if (target == channelId)
-        return fail(ErrorCode::RoutingCycle, "Un bus no puede salir por sí mismo");
+        return fail(ErrorCode::RoutingCycle, engine_texts::routingCycleBusSelf());
     ChannelModel candidate = *channel;
     candidate.outBus = target;
     if (createsCycle(s_, limits_, candidate))
-        return fail(ErrorCode::RoutingCycle, "La salida a " + toString(target) + " crearía un ciclo en el grafo");
+        return fail(ErrorCode::RoutingCycle, engine_texts::routingCycleOutput(toString(target)));
     return std::nullopt;
 }
 
@@ -633,8 +639,7 @@ EditOutcome RoutingEditor::toLinear(const RoutingToLinear& c)
         return okWith(); // ya es lineal
     const auto strip = toStripDescription(*channel, s_);
     if (classifyChannel(strip) != ChannelShape::Linear)
-        return fail(ErrorCode::RoutingNotLinear,
-                    "El routing de " + toString(c.channelId) + " no es una cadena y no se puede volver a forma lineal");
+        return fail(ErrorCode::RoutingNotLinear, engine_texts::routingNotLinear(toString(c.channelId)));
     *channel = applyStrip(*channel, toLinearForm(strip));
     return okWith();
 }

@@ -126,7 +126,7 @@ describe('tiempo y resumen', () => {
     const at = (reason: 'open' | 'user' | 'deviceRestored') => ({ wallTimeMs: 0, wallTime: '2026-11-12T21:04:00.000+01:00', reason });
     expect(sinceText(at('open'))).toBe('desde que se abrió el audio, a las 21:04');
     expect(sinceText(at('user'))).toBe('desde que lo pusiste a cero, a las 21:04');
-    expect(sinceText(at('deviceRestored'))).toBe('desde que volvió la tarjeta de sonido, a las 21:04');
+    expect(sinceText(at('deviceRestored'))).toBe('desde que volvió la interfaz de audio, a las 21:04');
     expect(emptyText(at('open'))).toBe('Sin cortes de audio desde las 21:04. Todo bien.');
     expect(emptyText(null)).toBe('Sin cortes de audio. Todo bien.');
     expect(resetDoneText('21:30')).toBe('Contador a cero · 21:30');
@@ -153,17 +153,17 @@ describe('causas y último corte', () => {
   it('el último corte con tiempo, causa y ms; sin ms en driver; (no cuenta) en arranque', () => {
     expect(lastText(lastCut, 12_000, false)).toBe('Último: hace 12 s · Windows llamó tarde · 23 ms');
     expect(lastText(lastCut, 12_000, true)).toBe('Último: hace 12 s · El sistema llamó tarde · 23 ms');
-    expect(lastText({ ...lastCut, kind: 'driver', valueMs: 0 }, 4 * 60_000, false)).toBe('Último: hace 4 min · La tarjeta avisó de un corte');
+    expect(lastText({ ...lastCut, kind: 'driver', valueMs: 0 }, 4 * 60_000, false)).toBe('Último: hace 4 min · La interfaz avisó de un corte');
     expect(lastText({ ...lastCut, kind: 'startup' }, 1000, false)).toBe('Último: hace 1 s · Al arrancar el audio · 23 ms (no cuenta)');
     // El búfer del momento del corte, en muestras y ms del mismo origen (la tasa del motor).
-    expect(lastDetailText(lastCut, 48000)).toBe('Con un búfer de 256 muestras (5,3 ms); llevaba 3 min 40 s con el audio en marcha.');
-    expect(lastDetailText(lastCut)).toBe('Con un búfer de 5,3 ms; llevaba 3 min 40 s con el audio en marcha.');
+    expect(lastDetailText(lastCut, 48000)).toBe('Con un buffer de 256 muestras (5,3 ms); llevaba 3 min 40 s con el audio en marcha.');
+    expect(lastDetailText(lastCut)).toBe('Con un buffer de 5,3 ms; llevaba 3 min 40 s con el audio en marcha.');
     expect(lastDetailText({ ...lastCut, periodMs: 0 })).toBe('');
   });
 
   it('el desglose resumido de Dispositivo lleva las tres causas y el «desde»', () => {
     const cuts = view({ overload: 1, late: 2, driver: 0, since: { wallTimeMs: 0, wallTime: WALL, reason: 'open' } });
-    expect(cutsSummaryLine(cuts)).toBe('Sobrecarga 1 · Llamada tardía 2 · Tarjeta 0');
+    expect(cutsSummaryLine(cuts)).toBe('Sobrecarga 1 · Llamada tardía 2 · Interfaz 0');
     expect(cutsSinceSuffix(cuts)).toBe(' · desde las 21:07'); // M6: el «desde» va junto al número de la ficha
     expect(cutsSinceSuffix(EMPTY_CUTS)).toBe('');
     expect(cutsSummaryLine(EMPTY_CUTS)).toBe('');
@@ -206,8 +206,8 @@ describe('consejo según la causa y el dispositivo', () => {
         expect(advice.items[0].main.length).toBeGreaterThan(10);
         if (backend === 'windowsShared') {
           const all = [advice.items[0].main, ...advice.items[0].then].join(' ').toLowerCase();
-          expect(all).not.toContain('sube el búfer');
-          expect(all).not.toContain('subir el búfer');
+          expect(all).not.toContain('sube el buffer');
+          expect(all).not.toContain('subir el buffer');
           expect(advice.pointsToDevice).toBe(false);
         }
       }
@@ -216,10 +216,10 @@ describe('consejo según la causa y el dispositivo', () => {
   it('subir el búfer lleva su consecuencia en latencia y, con SHOW, avisa de que no se puede ahora', () => {
     const advice = adviceFor(view({ overload: 5 }), 'asio', { ...ctx, showMode: true });
     expect(advice.items[0].main).toBe(
-      'Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia). Con SHOW activo no puedes cambiarlo; hazlo en el descanso.'
+      'Sube el buffer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia). Con SHOW activo no puedes cambiarlo; hazlo en el descanso.'
     );
     expect(advice.pointsToDevice).toBe(true);
-    expect(adviceFor(view({ overload: 5 }), 'asio', { ...ctx, bufferSizes: [] }).items[0].main).toBe('Sube el búfer un escalón en Canales › Dispositivo.');
+    expect(adviceFor(view({ overload: 5 }), 'asio', { ...ctx, bufferSizes: [] }).items[0].main).toBe('Sube el buffer un escalón en Canales › Dispositivo.');
   });
 
   it('con una causa dominante de menos del 60 % añade la siguiente', () => {
@@ -233,7 +233,7 @@ describe('consejo según la causa y el dispositivo', () => {
 
   it('con un dispositivo desconocido no aconseja subir el búfer: manda a revisar Dispositivo', () => {
     const advice = adviceFor(view({ overload: 5 }), 'unknown', ctx);
-    expect(joinedSteps(advice.items[0])).not.toContain('búfer');
+    expect(joinedSteps(advice.items[0])).not.toContain('buffer');
     expect(advice.items[0].then).toEqual(['Revisa el dispositivo en Canales › Dispositivo.']);
     expect(advice.pointsToDevice).toBe(true);
   });
@@ -277,7 +277,7 @@ describe('la hoja de cortes no tapa la barra superior (B2, rehecho en WS-179)', 
     expect(sheet).not.toContain('scrim');
     expect(sheet).toMatch(/position:\s*absolute/);
     // El botón de la barra y los controles de PÁNICO, SHOW y cues están en la barra, no en la hoja.
-    for (const label of ['class="panic"', 'class="show"', 'aria-label="Cue anterior"', 'aria-label="Cue siguiente"']) {
+    for (const label of ['class="panic"', 'class="show"', "aria-label={t('remote.cue.prev')}", "aria-label={t('remote.cue.next')}"]) {
       expect(bar).toContain(label);
       expect(sheet).not.toContain(label);
     }
@@ -332,7 +332,7 @@ describe('proyección de engine.audio.xruns', () => {
     const none = projectRack(bare).audio!;
     expect(none.bufferSizes).toEqual([]);
     expect(adviceFor(view({ overload: 5 }), 'asio', { showMode: false, bufferSize: none.bufferSize, bufferSizes: none.bufferSizes, sampleRate: none.sampleRate }).items[0].main).toBe(
-      'Sube el búfer un escalón en Canales › Dispositivo.'
+      'Sube el buffer un escalón en Canales › Dispositivo.'
     );
   });
 

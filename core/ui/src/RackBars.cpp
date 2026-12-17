@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/RackBars.h"
 #include "backlinedsp/ui/DesignText.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/SessionLogic.h"
 
 #include "backlinedsp/ui/rack/RackLogic.h"
@@ -21,8 +22,29 @@ juce::String fromStd(const std::string& s)
     return juce::String::fromUTF8(s.c_str());
 }
 
-constexpr const char* kBadgeFull = "MODO SHOW \xc2\xb7 bloqueado";
-constexpr const char* kBadgeMedium = "MODO SHOW";
+/// WS-299: textos de la insignia de SHOW (catálogo). Se miden y se pintan con la misma cadena.
+juce::String badgeFullText()
+{
+    return tr("app.topbar.badge.full");
+}
+
+juce::String badgeMediumText()
+{
+    return tr("app.topbar.badge.medium");
+}
+
+/// «{nombre}: {motivo}»: nombre accesible o aviso de un botón de la franja atenuado.
+juce::String blockedText(std::string_view name, const juce::String& reason)
+{
+    return tr("app.shell.modebar.blocked", {{"name", name}, {"reason", reason.toStdString()}});
+}
+
+/// «CPU 23 %»: el valor ya sale con el estilo numérico del idioma.
+juce::String cpuLabel(double fraction)
+{
+    const auto value = formatPercentText(fraction);
+    return tr("app.topbar.cpu", {{"value", std::string_view(value)}});
+}
 
 /// Pastilla del chip de cambios: ancho del texto más 8 px a cada lado.
 int chipPillWidth(int textWidth)
@@ -65,13 +87,19 @@ void SnapshotBlock::setVisibleParts(bool showNext, bool showChip, bool numberOnl
 void SnapshotBlock::updateTitle()
 {
     // El nombre accesible lleva siempre el nombre completo aunque la barra estrecha sólo enseñe el número.
-    auto title = utf8("Cue ") + content_.name;
-    if (content_.next.isNotEmpty())
-        title += ". " + content_.next;
-    if (content_.chip.isNotEmpty())
-        title += ", " + content_.chip;
-    title += utf8(". Abrir Cues");
-    setTitle(title);
+    const auto name = content_.name.toStdString();
+    const auto next = content_.next.toStdString();
+    const auto chip = content_.chip.toStdString();
+    const bool hasNext = content_.next.isNotEmpty();
+    const bool hasChip = content_.chip.isNotEmpty();
+    if (hasNext && hasChip)
+        setTitle(tr("app.topbar.cue.a11yNextChip", {{"name", name}, {"next", next}, {"chip", chip}}));
+    else if (hasNext)
+        setTitle(tr("app.topbar.cue.a11yNext", {{"name", name}, {"next", next}}));
+    else if (hasChip)
+        setTitle(tr("app.topbar.cue.a11yChip", {{"name", name}, {"chip", chip}}));
+    else
+        setTitle(tr("app.topbar.cue.a11y", {{"name", name}}));
 }
 
 void SnapshotBlock::paint(juce::Graphics& g)
@@ -179,11 +207,13 @@ std::unique_ptr<juce::AccessibilityHandler> SnapshotBlock::createAccessibilityHa
 // RackTopBar
 // ---------------------------------------------------------------------------------------------------------------------
 RackTopBar::RackTopBar()
+    : show_(tr("app.topbar.show.button"), true, tr("app.topbar.show.a11y")),
+      panic_(tr("app.topbar.panic.button"), false, tr("app.topbar.panic.a11yOff"))
 {
     prev_.setIcon(Icon::ChevronLeft);
-    prev_.setAccessibleName(utf8("Cue anterior"));
+    prev_.setAccessibleName(tr("app.topbar.cue.previous"));
     next_.setIcon(Icon::ChevronRight);
-    next_.setAccessibleName(utf8("Cue siguiente"));
+    next_.setAccessibleName(tr("app.topbar.cue.next"));
     addAndMakeVisible(prev_);
     addAndMakeVisible(next_);
     addAndMakeVisible(block_);
@@ -228,7 +258,7 @@ RackTopBar::RackTopBar()
     };
     show_.setActivateOnTap(true);
     show_.setIcon(Icon::Lock);
-    show_.setArmedText(utf8("Otra vez"));
+    show_.setArmedText(tr("app.topbar.show.armed"));
     show_.onActivate = [this]
     {
         if (onShowMode)
@@ -262,7 +292,8 @@ RackTopBar::RackTopBar()
         if (onPanicHoldHint)
             onPanicHoldHint();
     };
-    setTitle("Barra superior");
+    setTitle(tr("app.topbar.a11y"));
+    cpuText_ = cpuLabel(0.0);
 }
 
 // WS-081: la vista previa dura mientras se mantiene pulsado (la pulsación larga no da el paso) o el ratón está encima.
@@ -299,7 +330,7 @@ void RackTopBar::setPanic(const PanicInfo& panic, std::int64_t nowLocalMs)
     panic_.setLatched(panic.on);
     panic_.setText(fromStd(panicButtonText(panic, nowLocalMs)));
     // El nombre accesible no lleva los segundos (cambiaría cada segundo): el lector anuncia sólo el estado.
-    const auto title = utf8(panic.on ? "Botón de pánico, activo" : "Botón de pánico, desactivado");
+    const auto title = panic.on ? tr("app.topbar.panic.a11yOn") : tr("app.topbar.panic.a11yOff");
     if (panic_.getTitle() != title)
         panic_.setTitle(title);
 }
@@ -328,7 +359,8 @@ void RackTopBar::styleChanged()
 
 void RackTopBar::setState(const RackState& s)
 {
-    showName_ = fromStd(sessionLabel(s.showName, s.sessionDirty)); // WS-249 (b): con el punto «●» si hay cambios
+    showName_ = fromStd(sessionLabel(shownSessionName(s.showName, s.sessionPath),
+                                     s.sessionDirty)); // WS-249 (b): con el punto «●» si hay cambios
     rateText_ = fromStd(rateText(s));
     xruns_ = static_cast<int>(std::min<std::uint64_t>(s.io.xruns, 999999));
     // WS-153 (c): con el audio cerrado y sin cortes no hay medida y el contador no se pinta («sin dato de audio»).
@@ -357,18 +389,19 @@ void RackTopBar::setState(const RackState& s)
     else
     {
         c.number = utf8("\xe2\x80\x93");
-        c.name = utf8("Sin cue");
+        c.name = tr("app.topbar.cue.none");
         c.hasCue = false;
     }
     if (canNext_)
-        c.next = utf8("sig.: ") + fromStd(s.snapshots[static_cast<std::size_t>(s.activeSnapshotIndex + 1)].name);
+        c.next = tr("app.topbar.cue.upNext",
+                    {{"name", s.snapshots[static_cast<std::size_t>(s.activeSnapshotIndex + 1)].name}});
     c.chip = nextChanges_ > 0 ? fromStd(changesText(nextChanges_)) : juce::String();
     block_.setContent(c);
 
     solo_.setChip(listen::soloChipOf(s)); // WS-252 (c)
     showMode_ = s.showMode;
     show_.setLatched(s.showMode);
-    show_.setTitle(s.showMode ? utf8("Modo SHOW activado") : utf8("Modo SHOW desactivado"));
+    show_.setTitle(s.showMode ? tr("app.topbar.show.on") : tr("app.topbar.show.off"));
     relayout();
     repaint();
 }
@@ -409,7 +442,7 @@ void RackTopBar::tickCuts()
 
 void RackTopBar::setCpuPercent(float cpu)
 {
-    const auto text = "CPU " + juce::String::fromUTF8(formatPercentText(cpu / 100.0).c_str());
+    const auto text = cpuLabel(static_cast<double>(cpu) / 100.0);
     if (text == cpuText_)
         return;
     cpuText_ = text;
@@ -467,8 +500,8 @@ void RackTopBar::relayout()
     m.brandW = measureBrand().total(); // WS-180 (a); WS-230 (d): el mismo origen que el dibujo
     m.nameW = textWidth(body, showName_) + 2;
     m.minNameW = 7 * metricsFor(density(), textScale()).fontHeight;
-    m.badgeFull = side + 6 + textWidth(strong, utf8(kBadgeFull)) + 2;
-    m.badgeMedium = side + 6 + textWidth(strong, utf8(kBadgeMedium)) + 2;
+    m.badgeFull = side + 6 + textWidth(strong, badgeFullText()) + 2;
+    m.badgeMedium = side + 6 + textWidth(strong, badgeMediumText()) + 2;
     // WS-258 (D3): el escalón más estrecho de la insignia es sólo el candado: el botón SHOW de la derecha ya dice la
     // palabra.
     m.badgeShort = side;
@@ -479,7 +512,7 @@ void RackTopBar::relayout()
     m.nextW = content.next.isEmpty() ? 0 : std::min(maxText, textWidth(caption, content.next) + 2);
     m.chipW = content.chip.isEmpty() ? 0 : chipPillWidth(textWidth(caption, content.chip));
     // El CPU reserva el ancho de «CPU 100 %» para que no baile con cada cifra.
-    const int cpuW = textWidth(consoleFont(ConsoleRole::Stat), rateText_ + utf8(" \xc2\xb7 CPU 100 %")) + 2;
+    const int cpuW = textWidth(consoleFont(ConsoleRole::Stat), rateText_ + utf8(" \xc2\xb7 ") + cpuLabel(1.0)) + 2;
     // WS-153 (c), WS-253 (a) ronda 4 (N7 = Q): el indicador de cortes y avisos es un botón del alto de la barra (44 /
     // 56 px) y SIEMPRE está (es la entrada a la lista de avisos): sobrevive solo cuando el estado ya no cabe y se
     // acorta por niveles (`IndicatorLevel`) antes de que se recorte nada.
@@ -590,13 +623,13 @@ int RackTopBar::requiredWindowWidth(Density density, TextScale scale)
         c.count = count == 0 ? 1 : count; // un solo canal (con nombre) o varios (sólo el recuento)
         if (count == 0)
             c.channel = tail;
-        c.text = std::string(onListen ? "ESCUCHA" : "SOLO EN LA PA") + " \xc2\xb7 " + tail;
+        c.text = listen::chipText(onListen, c.count, c.channel); // el rótulo real, no una copia (WS-305)
         c.accessibleName = c.text;
         return c;
     };
     const std::string widestName(static_cast<std::size_t>(listen::kChipChannelChars), 'W');
     const std::vector<listen::SoloChip> chips = {listen::SoloChip{}, chip(true, widestName), chip(false, widestName),
-                                                 chip(true, "99+ canales", 120), chip(false, "99+ canales", 120)};
+                                                 chip(true, "", 120), chip(false, "", 120)};
 
     // Lo que NO entra en la sonda, a propósito: `rateText_` («48 kHz · 64 · CPU 23 %») y `showName_` (el nombre del
     // show) sólo cuentan en los escalones anchos de `planTopBar` (el estado cae en `NoStatus`, el nombre en
@@ -694,8 +727,8 @@ void RackTopBar::paint(juce::Graphics& g)
         {
             g.setColour(colour(t.lockText));
             g.setFont(font(TypeRole::BodyStrong));
-            const char* text = title_.badgeText == BadgeText::Full ? kBadgeFull : kBadgeMedium;
-            g.drawText(utf8(text), badge.withTrimmedLeft(side + 6), juce::Justification::centredLeft, true);
+            const auto text = title_.badgeText == BadgeText::Full ? badgeFullText() : badgeMediumText();
+            g.drawText(text, badge.withTrimmedLeft(side + 6), juce::Justification::centredLeft, true);
         }
     }
 
@@ -748,7 +781,7 @@ RackModeBar::RackModeBar()
             if (!reason.isEmpty())
             {
                 if (onModeBlocked)
-                    onModeBlocked(utf8(modeLabel(mode)) + ": " + reason);
+                    onModeBlocked(blockedText(modeLabel(mode), reason));
                 return;
             }
             if (onMode)
@@ -763,7 +796,7 @@ RackModeBar::RackModeBar()
         if (!isModeAvailable(mode))
             setModeBlocked(mode, true, utf8(modeUnavailableReason(mode).c_str()));
     settings_.setIcon(Icon::Settings);
-    settings_.setAccessibleName(utf8("Ajustes"));
+    settings_.setAccessibleName(tr("app.shell.modebar.settings"));
     settings_.onClick = [this]
     {
         if (onSettings)
@@ -771,13 +804,13 @@ RackModeBar::RackModeBar()
     };
     addAndMakeVisible(settings_);
     library_.setIcon(Icon::Plugins);
-    library_.setAccessibleName(utf8("Biblioteca de plugins"));
+    library_.setAccessibleName(tr("app.shell.modebar.library"));
     library_.onClick = [this]
     {
         if (!libraryBlockedReason_.isEmpty())
         {
             if (onModeBlocked)
-                onModeBlocked(utf8("Biblioteca de plugins: ") + libraryBlockedReason_);
+                onModeBlocked(blockedText(tr("app.shell.modebar.library").toStdString(), libraryBlockedReason_));
             return;
         }
         if (onLibrary)
@@ -785,14 +818,14 @@ RackModeBar::RackModeBar()
     };
     addAndMakeVisible(library_);
     palette_.setIcon(Icon::Palette);
-    palette_.setAccessibleName(utf8("Paleta de comandos"));
+    palette_.setAccessibleName(tr("app.shell.modebar.palette"));
     palette_.onClick = [this]
     {
         if (onPalette)
             onPalette();
     };
     addAndMakeVisible(palette_);
-    help_.setAccessibleName(utf8("Ayuda"));
+    help_.setAccessibleName(tr("app.shell.modebar.help"));
     addAndMakeVisible(help_);
     addChildComponent(counterZone_);
     addChildComponent(latencyZone_);
@@ -801,7 +834,7 @@ RackModeBar::RackModeBar()
     help::set(library_, "mode.library");
     help::set(palette_, "mode.palette");
     help::set(help_, "mode.help");
-    setTitle(utf8("Franja de modos"));
+    setTitle(tr("app.shell.modebar.a11y"));
 }
 
 void RackModeBar::styleChanged()
@@ -821,13 +854,14 @@ void RackModeBar::setState(const RackState& s)
 {
     auto counter = fromStd(freeIndicatorText(s));
     counter = counter.replace(" (Free)", "");
-    juce::String latency = utf8("Latencia ") + oneDecimal(static_cast<double>(s.latencyMs)) + " ms";
+    const auto latencyValue = oneDecimal(static_cast<double>(s.latencyMs)).toStdString();
+    const juce::String latency = tr("app.shell.modebar.latency", {{"value", std::string_view(latencyValue)}});
     const bool changed = counter != counterText_ || latency != latencyText_;
     counterText_ = counter;
     latencyText_ = latency;
     // CA-b6: la biblioteca no se abre con SHOW (invariante 5): el icono sale atenuado con su motivo
     if (s.showMode != libraryBlocked())
-        setLibraryBlocked(s.showMode, utf8("el modo SHOW no deja abrirla"));
+        setLibraryBlocked(s.showMode, tr("app.shell.modebar.libraryShow"));
     if (changed)
         relayout();
     repaint();
@@ -858,17 +892,18 @@ void RackModeBar::setModeBlocked(Mode mode, bool blocked, const juce::String& re
 {
     const auto i = static_cast<std::size_t>(modeIndex(mode));
     const auto name = utf8(modeLabel(mode));
-    blockedReason_[i] = blocked ? (reason.isEmpty() ? utf8("No disponible") : reason) : juce::String();
+    blockedReason_[i] = blocked ? (reason.isEmpty() ? tr("app.shell.modebar.unavailable") : reason) : juce::String();
     modes_[i]->setAlpha(blocked ? 0.45f : 1.0f);
-    modes_[i]->setAccessibleName(blocked ? name + ": " + blockedReason_[i] : name);
+    modes_[i]->setAccessibleName(blocked ? blockedText(modeLabel(mode), blockedReason_[i]) : name);
 }
 
 void RackModeBar::setLibraryBlocked(bool blocked, const juce::String& reason)
 {
-    libraryBlockedReason_ = blocked ? (reason.isEmpty() ? utf8("Bloqueado por el modo SHOW") : reason) : juce::String();
+    libraryBlockedReason_ =
+        blocked ? (reason.isEmpty() ? tr("app.shell.modebar.libraryLocked") : reason) : juce::String();
     library_.setAlpha(blocked ? 0.45f : 1.0f);
-    const auto name = utf8("Biblioteca de plugins");
-    library_.setAccessibleName(blocked ? name + ": " + libraryBlockedReason_ : name);
+    const auto name = tr("app.shell.modebar.library");
+    library_.setAccessibleName(blocked ? blockedText(name.toStdString(), libraryBlockedReason_) : name);
 }
 
 void RackModeBar::setLibraryActive(bool active)
@@ -885,7 +920,8 @@ void RackModeBar::setReason(const juce::String& text, ReasonKind kind)
     // El motivo ocupa el sitio del contador y la latencia: se callan mientras dura (y sus zonas de ayuda con ellos).
     counterZone_.setVisible((reason_.isEmpty() || reasonArea_.isEmpty()) && !counterArea_.isEmpty());
     latencyZone_.setVisible((reason_.isEmpty() || reasonArea_.isEmpty()) && !latencyArea_.isEmpty());
-    setTitle(reason_.isEmpty() ? utf8("Franja de modos") : utf8("Franja de modos. ") + reason_);
+    setTitle(reason_.isEmpty() ? tr("app.shell.modebar.a11y")
+                               : tr("app.shell.modebar.a11yReason", {{"reason", reason_.toStdString()}}));
     reasonZone_.setVisible(!reason_.isEmpty() && !reasonArea_.isEmpty());
     repaint();
 }

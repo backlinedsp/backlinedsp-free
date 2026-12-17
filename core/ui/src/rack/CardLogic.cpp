@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/rack/CardLogic.h"
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/PluginFamily.h"
 
 #include <algorithm>
@@ -39,17 +40,17 @@ CardState cardStateOf(const SlotView& slot, bool sanitizedNow)
 std::string cardReasonOf(const SlotView& slot)
 {
     if (slot.missing)
-        return "Falta el plugin";
+        return i18n::tr("app.plugin.card.reason.missing");
     switch (slot.instance)
     {
     case SlotInstance::NotInCatalog:
-        return "No est\xc3\xa1 en el cat\xc3\xa1logo";
+        return i18n::tr("app.plugin.card.reason.notInCatalog");
     case SlotInstance::LoadFailed:
-        return "No se pudo cargar";
+        return i18n::tr("app.plugin.card.reason.loadFailed");
     case SlotInstance::LayoutUnsupported:
-        return "No admite este ancho de canal";
+        return i18n::tr("app.plugin.card.reason.layoutUnsupported");
     case SlotInstance::FormatUnavailable:
-        return "Formato no disponible aqu\xc3\xad";
+        return i18n::tr("app.plugin.card.reason.formatUnavailable");
     default:
         return {};
     }

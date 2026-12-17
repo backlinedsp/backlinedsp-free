@@ -432,7 +432,7 @@ public:
     void simulateEditorClosedByUser(PluginId plugin, bool close);
     /// Sólo para pruebas (WS-092): el motor rechaza los `editor.open` de ese plugin con ese texto ("" = deja de
     /// rechazar). El rechazo queda como `editorError` del detalle, igual que con el motor real.
-    void setRejectEditorOpen(PluginId plugin, const std::string& text);
+    void setRejectEditorOpen(PluginId plugin, const std::string& text, const std::string& code = {});
     /// Sólo para pruebas (WS-155): el motor rechaza `editor.close` de ese plugin (responde Invalid y la ventana sigue
     /// como estaba). `false` deja de rechazar.
     void setRejectEditorClose(PluginId plugin, bool reject);
@@ -451,10 +451,24 @@ public:
     }
     void completeDeferredEditorHides();
     /// Sólo para pruebas (WS-032 b): el motor "rechazó" el último editor.* de ese plugin con ese texto ("" = lo quita).
-    void setEditorError(PluginId plugin, const std::string& text);
+    void setEditorError(PluginId plugin, const std::string& text, const std::string& code = {});
     /// Sólo para pruebas (WS-032 b): `engine.audio.lastError` con el motor en marcha (un audio.setDevice fallido que
     /// restauró el dispositivo anterior). "" lo quita.
-    void setIoLastError(const std::string& text);
+    /// `cause` (WS-334 3b) = JSON de la causa `{"code","args"}` que el motor real publica junto al texto; vacío = sin
+    /// forma.
+    void setIoLastError(const std::string& text, const std::string& cause = {});
+    /// Sólo para pruebas y capturas (WS-334 3b): `control.lastError` (+ su causa, como en `setIoLastError`). "" lo
+    /// quita.
+    void setControlLastError(const std::string& text, const std::string& cause = {});
+    /// Sólo para capturas (WS-347): OSC activo y escuchando en `port` (`control.map.osc.enabled`), para ver las filas
+    /// OSC de Mapping. El mock no lo abre de verdad.
+    void simulateOscEnabled(bool enabled, int port = 9000);
+    /// Sólo para pruebas y capturas (WS-334 4c): con `false` el motor simulado no publica `warningCauses` en los
+    /// resultados de `chain.exportRfx`/`chain.importRfx` (un motor anterior a la fase 4: sólo los textos).
+    void setChainWarningCausesPublished(bool published)
+    {
+        chainWarningCausesPublished_ = published;
+    }
     /// Sólo para pruebas y capturas (WS-196): el dispositivo pasa a ofrecer `inputs` entradas y `outputs` salidas
     /// («Entrada n», «Salida n») SIN recortar el patch de la sesión, como hace el motor real al abrir una sesión hecha
     /// con otra interfaz o al desenchufar un ampliador (`selectAudioDevices` del simulado, en cambio, sí lo recorta).
@@ -751,17 +765,19 @@ private:
     bool ownerSupport_ = false;
     bool deferEditorShow_ = false;        ///< WS-128
     std::vector<PluginId> deferredShows_; ///< WS-128                                     ///< WS-123
-    std::unordered_map<std::uint32_t, std::uint64_t> editorOwners_; ///< WS-123: `owner` publicado
-    std::function<void(const LinkEvent&)> linkObserver_;            ///< WS-123
-    std::int64_t handleOnOpen_ = 0;                                 ///< WS-092
-    std::unordered_map<std::uint32_t, std::string> editorRejects_;  ///< WS-092
-    std::set<std::uint32_t> closeRejects_;                          ///< WS-155
-    bool deferEditorHide_ = false;                                  ///< WS-179 (b)
-    std::vector<PluginId> deferredHides_;                           ///< WS-179 (b)
-    std::set<std::uint32_t> rejectHide_;                            ///< WS-179 (b)
-    std::set<std::uint32_t> ignoreHide_;                            ///< WS-179 (b)
-    std::set<std::uint32_t> ignorePlacement_;                       ///< WS-179 (b)
-    std::unordered_map<std::uint32_t, std::string> editorErrors_;   ///< WS-032 (b)
+    std::unordered_map<std::uint32_t, std::uint64_t> editorOwners_;    ///< WS-123: `owner` publicado
+    std::function<void(const LinkEvent&)> linkObserver_;               ///< WS-123
+    std::int64_t handleOnOpen_ = 0;                                    ///< WS-092
+    std::unordered_map<std::uint32_t, std::string> editorRejects_;     ///< WS-092
+    std::set<std::uint32_t> closeRejects_;                             ///< WS-155
+    bool deferEditorHide_ = false;                                     ///< WS-179 (b)
+    std::vector<PluginId> deferredHides_;                              ///< WS-179 (b)
+    std::set<std::uint32_t> rejectHide_;                               ///< WS-179 (b)
+    std::set<std::uint32_t> ignoreHide_;                               ///< WS-179 (b)
+    std::set<std::uint32_t> ignorePlacement_;                          ///< WS-179 (b)
+    std::unordered_map<std::uint32_t, std::string> editorErrors_;      ///< WS-032 (b)
+    std::unordered_map<std::uint32_t, std::string> editorErrorCodes_;  ///< WS-347: código del rechazo (puede faltar)
+    std::unordered_map<std::uint32_t, std::string> editorRejectCodes_; ///< WS-347
     std::vector<EditorCall> editorCalls_;
     std::vector<ParamAddress> gestures_;
     std::unordered_map<std::uint32_t, std::uint64_t> thumbRevisions_; // WS-073: id -> revisión publicada (0 = ninguna)
@@ -813,6 +829,7 @@ private:
     IoState io_;                       ///< dispositivo simulado; se conserva entre reconstrucciones del RackState
     std::vector<CutEntry> cutsServer_; ///< WS-153: historial «del motor»
     CutsLog cutsLog_;                  ///< WS-153: lo acumulado en la interfaz
+    bool chainWarningCausesPublished_ = true; ///< WS-334 (4c): ver `setChainWarningCausesPublished`
     std::int64_t cutsNowMs_ = 0;
     std::string cutsNowText_;
     bool failXrunLog_ = false;

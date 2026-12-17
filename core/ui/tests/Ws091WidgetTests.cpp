@@ -429,11 +429,11 @@ TEST_CASE_METHOD(JuceFixture, "ws091 widget: a rejected command shows its reason
     view.setSize(1366, 690);
     REQUIRE(engine->setShowMode(true) == CommandResult::Ok);
     // En SHOW el routing está bloqueado: mover un plugin se rechaza y el motivo sale en la línea de motivo (WS-253 a).
-    CHECK(view.runAction("move:pl1:ch2:0") == "Bloqueado por modo show");
+    CHECK(view.runAction("move:pl1:ch2:0") == "Bloqueado por el modo SHOW");
     REQUIRE(alertsprobe::rackNotices(view).count() >= 1);
     const auto last = alertsprobe::rackNotices(view).queue().items().back();
     CHECK(last.kind == FloatNoticeKind::Error);
-    CHECK(last.text.find("modo show") != std::string::npos);
+    CHECK(last.text.find("modo SHOW") != std::string::npos);
     CHECK(view.reasonLine().active());
     CHECK(view.reasonLine().kind() == ReasonKind::Error);
     CHECK(view.modeBar().reasonText().containsIgnoreCase("show"));

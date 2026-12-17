@@ -4,6 +4,7 @@
 
 #include "TestTmp.h" // WS-250
 #include "Ws056Support.h"
+#include "backlinedsp/i18n/I18n.h"
 
 #include "engine/RfxCommands.h"
 
@@ -160,4 +161,30 @@ TEST_CASE("ws101 dirty: includeState false never modifies the session", "[ws101]
                                            ChainExportRfx{ChannelId{1}, exportPath(), false});
     REQUIRE(out.ok());
     CHECK_FALSE(out.modifiesSession);
+}
+
+TEST_CASE("ws101 export: the live warning keeps warningCauses parallel to warnings (WS-334 L3)",
+          "[ws101][host][rfx][ws334]")
+{
+    backlinedsp::i18n::resetForTests();
+    StateFailureGuard guard;
+    HostRig rig(vst3Options());
+    loadOne(rig);
+    const ChainExportRfx command{ChannelId{1}, exportPath(), true};
+    REQUIRE(runChainExportRfxLive(rig.session, rig.host.get(), &rig.catalog, command).ok()); // deja un estado anterior
+    test::TestPlugin::setStateFailure(true);
+    const auto out = runChainExportRfxLive(rig.session, rig.host.get(), &rig.catalog, command);
+    REQUIRE(out.ok());
+    const auto json = nlohmann::json::parse(out.data);
+    const auto& warnings = json.at("warnings");
+    REQUIRE(warnings.size() == 1);
+    REQUIRE(json.contains("warningCauses"));
+    const auto& causes = json.at("warningCauses");
+    REQUIRE(causes.size() == warnings.size());
+    REQUIRE(causes[0].is_object());
+    CHECK(causes[0].at("code") == "chain.exportLiveState");
+    const auto rebuilt =
+        backlinedsp::i18n::trJson("engine.status.chain.warning", nlohmann::json{{"cause", causes[0]}}.dump());
+    REQUIRE(rebuilt.has_value());
+    CHECK(*rebuilt == warnings[0].get<std::string>());
 }

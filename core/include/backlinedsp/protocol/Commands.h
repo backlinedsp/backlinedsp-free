@@ -262,10 +262,13 @@ struct ChannelSet
     bool retiredChainOutGainDb = false;
 };
 
-/// `session.new`. @thread any @owner valor @blocking no
+/// `session.new`. `name` (WS-348, opcional): el nombre de la sesión sin guardar (el cliente manda «Sin título» en su
+/// idioma). Vacío o sólo espacios = «Sin título» como siempre; el motor recorta los espacios, cambia los
+/// caracteres de control por espacios y limita la longitud a 200 bytes. @thread any @owner valor @blocking no
 struct SessionNew
 {
     static constexpr std::string_view type = "session.new";
+    std::string name;
 };
 
 /// `session.load`: ruta absoluta UTF-8 en la máquina del motor. @thread any @owner valor @blocking no

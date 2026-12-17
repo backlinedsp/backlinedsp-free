@@ -4,6 +4,8 @@
 
 #include "audio/AsioProbe.h"
 
+#include "audio/DeviceFault.h" // WS-334 (3a)
+
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -109,6 +111,17 @@ bool asioProbeAvailable()
 {
     return WS_ASIO_PROBE != 0;
 }
+
+namespace
+{
+/// WS-334 (3a): el fallo de la descripción con su texto en español y su causa (`engine.cause.asio.*`).
+void setFault(AudioDeviceDescription& d, const engine_texts::Cause& cause)
+{
+    const auto fault = DeviceFault::of(cause);
+    d.error = fault.text;
+    d.errorCause = fault.cause;
+}
+} // namespace
 
 #if WS_ASIO_PROBE
 namespace
@@ -303,7 +316,7 @@ AudioDeviceDescription describeOnSta(const std::string& name)
     if (!findAsioClsid(name, q->clsid))
     {
         d.method = DescribeMethod::None;
-        d.error = "no existe el driver ASIO '" + name + "' en el registro";
+        setFault(d, engine_texts::causeAsioNoDriver(name));
         return d;
     }
     // Ventana para init(): la de mensajes de JUCE sólo si es de este hilo. Desde el hilo de sondas se usa una ventana
@@ -328,23 +341,17 @@ AudioDeviceDescription describeOnSta(const std::string& name)
         DestroyWindow(ownWindow);
 
     if (q->exception != 0)
-        d.error = "el driver falló en la fase " + std::to_string(q->stage) + " (excepción " + hexCode(q->exception) +
-                  "); se aisló sin cerrar el proceso";
+        setFault(d, engine_texts::causeAsioFaulted(static_cast<int>(q->stage), hexCode(q->exception)));
     else if (q->createResult != S_OK)
-        d.error = "no se pudo cargar el driver (CoCreateInstance " +
-                  hexCode(static_cast<unsigned long>(q->createResult)) + ")";
+        setFault(d, engine_texts::causeAsioLoadFailed(hexCode(static_cast<unsigned long>(q->createResult))));
     else if (q->initOk == 0)
-    {
-        const auto message = decodeDriverText(q->driverError, sizeof(q->driverError));
-        d.error = "el driver no se inicializa" + (message.empty() ? std::string() : ": " + message) +
-                  " (¿interfaz desconectada?)";
-    }
+        setFault(d, engine_texts::causeAsioInitFailed(decodeDriverText(q->driverError, sizeof(q->driverError))));
     else if (q->channelsError != ASE_OK)
-        d.error = "el driver no informa de sus canales (error ASIO " + std::to_string(q->channelsError) + ")";
+        setFault(d, engine_texts::causeAsioNoChannels(static_cast<int>(q->channelsError)));
     else if (q->bufferError != ASE_OK)
-        d.error = "el driver no informa de los tamaños de buffer (error ASIO " + std::to_string(q->bufferError) + ")";
+        setFault(d, engine_texts::causeAsioNoBuffers(static_cast<int>(q->bufferError)));
     if (q->releaseException != 0 && d.error.empty())
-        d.error = "el driver falló al liberarse (excepción " + hexCode(q->releaseException) + ")";
+        setFault(d, engine_texts::causeAsioReleaseFaulted(hexCode(q->releaseException)));
     if (!d.error.empty())
     {
         d.method = DescribeMethod::None;
@@ -393,7 +400,7 @@ AudioDeviceDescription describeAsioDriver(const std::string& name)
 AudioDeviceDescription describeAsioDriver(const std::string& name)
 {
     AudioDeviceDescription d;
-    d.error = "ASIO no está compilado en este build (JUCE_ASIO=0): '" + name + "'";
+    setFault(d, engine_texts::causeAsioNotCompiled(name));
     return d;
 }
 #endif

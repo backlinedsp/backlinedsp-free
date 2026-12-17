@@ -1,10 +1,15 @@
 // Informe de diagnóstico (WS-051 b): lógica pura del botón "Exportar informe de diagnóstico" del remoto. El navegador no
 // tiene sistema de archivos del motor: pide `diagnostics.report` y descarga el texto como un `.md` (o `.json`).
 
-export const DIAGNOSTICS_EXPORT_LABEL = 'Exportar informe de diagnóstico';
+import { t } from './i18n';
+
+// Las constantes se calculan al importar (en `es`; las leen los tests); la interfaz usa las funciones, que leen el idioma vigente.
+export const DIAGNOSTICS_EXPORT_LABEL = t('remote.settings.diagnostics.export');
+export const diagnosticsExportLabel = (): string => t('remote.settings.diagnostics.export');
 
 /** Aviso que acompaña al botón: lo que el informe lleva y no es del instrumento. */
-export const DIAGNOSTICS_PRIVACY_NOTICE = 'El informe incluye el nombre del equipo y rutas de archivos. Revísalo antes de compartirlo.';
+export const DIAGNOSTICS_PRIVACY_NOTICE = t('remote.settings.diagnostics.privacy');
+export const diagnosticsPrivacyNotice = (): string => t('remote.settings.diagnostics.privacy');
 
 export type DiagnosticsFormat = 'markdown' | 'json';
 

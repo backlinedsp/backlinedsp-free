@@ -62,7 +62,7 @@ struct OutputOption
 [[nodiscard]] std::string outputLockedText();         ///< explicación de «Sale por» bloqueado con SHOW
 [[nodiscard]] std::string pointText(bool afl);        ///< «PFL» / «AFL»
 [[nodiscard]] std::string pointExplanation(bool afl); ///< qué significa cada punto, una frase
-/// «−10,0 dB» (menos tipográfico y coma decimal).
+/// «−10,0 dB» en es, «−10.0 dB» en en (WS-327: separador del idioma activo; sólo desde el hilo de la interfaz).
 [[nodiscard]] std::string levelText(float levelDb);
 /// Etiqueta que lleva en la lista de salidas una salida de la escucha: «Escucha».
 [[nodiscard]] std::string outputRowTag();
@@ -87,6 +87,10 @@ struct SoloChip
 };
 /// Canales más largos que esto se acortan con «…» en el rótulo (el nombre entero va en el nombre accesible).
 inline constexpr int kChipChannelChars = 14;
+/// El rótulo del indicador de una forma concreta: `count == 1` lleva el nombre del canal (se acorta con «…» a
+/// `kChipChannelChars`); con más, el recuento («99+» a partir de 100). Lo usa `soloChipOf` y la sonda de medida de la
+/// barra superior (`RackTopBar::requiredWindowWidth`), así miden el texto real.
+[[nodiscard]] std::string chipText(bool onListen, int count, const std::string& channel);
 [[nodiscard]] SoloChip soloChipOf(const RackState& state);
 
 // ---- Avisos ---------------------------------------------------------------------------------------------------------
@@ -97,7 +101,11 @@ inline constexpr int kChipChannelChars = 14;
 /// «listenChanged» (legado) u otro valor dan el genérico de `soloClearedText()`.
 [[nodiscard]] std::string soloClearedText(const std::string& reason);
 inline constexpr const char* kSoloClearedKey = "solo.cleared";
-inline constexpr const char* kActionOpenDevice = "Canales \xE2\x80\xBA Dispositivo"; ///< «Canales › Dispositivo»
+/// Texto español de la acción del aviso. Ya no lo muestra ninguna pantalla (usan `actionOpenDeviceText()`, del
+/// catálogo); queda porque un test de WS-252 lo fija y los tests existentes no se editan (WS-305, X2).
+inline constexpr const char* kActionOpenDevice = "Canales \xE2\x80\xBA Dispositivo";
+/// «Canales › Dispositivo»: el botón del aviso «solo.cleared» (en el idioma de la interfaz).
+[[nodiscard]] std::string actionOpenDeviceText();
 
 /// Códigos de aviso del motor que la interfaz reenvía (`Notice::code`).
 [[nodiscard]] bool isListenNoticeCode(const std::string& code) noexcept;

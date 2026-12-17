@@ -4,6 +4,7 @@
 #include "backlinedsp/ui/ConsoleStyle.h"
 #include "backlinedsp/ui/DesignText.h"
 #include "backlinedsp/ui/HelpTexts.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/RackLogic.h"
 #include "backlinedsp/ui/rack/StripLogic.h" // WS-196: devicePortCount
 
@@ -138,7 +139,7 @@ void ChannelsRowView::paint(juce::Graphics& g)
     // color.
     const int badge = m.fontHeight + 8;
     int right = getWidth() - 8;
-    const auto drawBadge = [&](const char* letter, std::uint32_t fill, std::uint32_t ink)
+    const auto drawBadge = [&](const juce::String& letter, std::uint32_t fill, std::uint32_t ink)
     {
         const juce::Rectangle<int> r(right - badge, (getHeight() - badge) / 2 - 2, badge, badge);
         g.setColour(Theme::colour(fill));
@@ -149,9 +150,9 @@ void ChannelsRowView::paint(juce::Graphics& g)
         right = r.getX() - m.gap / 2;
     };
     if (row_.solo)
-        drawBadge("S", tk.accent, tk.onAccent);
+        drawBadge(tr("app.channels.row.badge.solo"), tk.accent, tk.onAccent);
     if (row_.mute)
-        drawBadge("M", tk.dangerFill, tk.onDanger);
+        drawBadge(tr("app.channels.row.badge.mute"), tk.dangerFill, tk.onDanger);
 
     const int textLeft = blockW + m.gap;
     const int textRight = std::max(right, textLeft + 40);
@@ -300,12 +301,12 @@ void PatchMenuPreview::paint(juce::Graphics& g)
 ChannelsView::ChannelsView(IRackSource& source, std::shared_ptr<DeviceScanner> scanner)
     : source_(source), scanner_(std::move(scanner))
 {
-    setTitle("Canales");
+    setTitle(tr("app.channels.title"));
 
-    tabChannels_.setText(utf8("Canales"));
-    tabDevice_.setText(utf8("Dispositivo"));
-    tabChannels_.setTitle(utf8("Subpestaña Canales"));
-    tabDevice_.setTitle(utf8("Subpestaña Dispositivo"));
+    tabChannels_.setText(tr("app.channels.tab.channels"));
+    tabDevice_.setText(tr("app.channels.tab.device"));
+    tabChannels_.setTitle(tr("app.channels.tab.channels.a11y"));
+    tabDevice_.setTitle(tr("app.channels.tab.device.a11y"));
     tabChannels_.onClick = [this] { setTab(ChannelsTab::Channels); };
     tabDevice_.onClick = [this] { setTab(ChannelsTab::Device); };
     help::set(tabChannels_, "channels.tab-channels");
@@ -332,10 +333,10 @@ ChannelsView::ChannelsView(IRackSource& source, std::shared_ptr<DeviceScanner> s
     listViewport_.setViewedComponent(&listContent_, false);
     listViewport_.setScrollBarsShown(true, false);
     addAndMakeVisible(listViewport_);
-    addChannel_.setText(utf8("+ Canal"));
-    addChannel_.setTitle(utf8("Añadir canal"));
-    addBus_.setText(utf8("+ Bus"));
-    addBus_.setTitle(utf8("Añadir bus"));
+    addChannel_.setText(tr("app.channels.add.channel"));
+    addChannel_.setTitle(tr("app.channels.add.channel.a11y"));
+    addBus_.setText(tr("app.channels.add.bus"));
+    addBus_.setTitle(tr("app.channels.add.bus.a11y"));
     addChannel_.onClick = [this] { addChannel(false); };
     addBus_.onClick = [this] { addChannel(true); };
     addAndMakeVisible(addChannel_);
@@ -345,7 +346,7 @@ ChannelsView::ChannelsView(IRackSource& source, std::shared_ptr<DeviceScanner> s
     cardViewport_.setScrollBarsShown(true, false);
     addAndMakeVisible(cardViewport_);
 
-    rename_.setText(utf8("Renombrar"));
+    rename_.setText(tr("app.channels.card.rename"));
     rename_.onClick = [this] { openRename(); };
     const auto palette = channelPalette(theme().mode());
     for (std::size_t i = 0; i < palette.size(); ++i)
@@ -353,48 +354,48 @@ ChannelsView::ChannelsView(IRackSource& source, std::shared_ptr<DeviceScanner> s
         auto sw = std::make_unique<ColourSwatch>();
         sw->setColour(palette[i]);
         help::set(*sw, "channels.colour");
-        sw->setTitle(utf8("Color ") + juce::String(static_cast<int>(i) + 1));
+        sw->setTitle(tr("app.channels.colour.swatch.a11y", {{"number", static_cast<int>(i) + 1}}));
         sw->onChoose = [this](std::uint32_t argb) { setColour(argb); };
         card_.addAndMakeVisible(*sw);
         swatches_.push_back(std::move(sw));
     }
-    customSwatch_.setTitle(utf8("Color personalizado guardado"));
+    customSwatch_.setTitle(tr("app.channels.colour.custom.saved.a11y"));
     customSwatch_.onChoose = [this](std::uint32_t) { openCustomColour(); };
-    customColour_.setText(utf8("Otro color…"));
-    customColour_.setTitle(utf8("Elegir otro color (#RRGGBB)"));
+    customColour_.setText(tr("app.channels.colour.other"));
+    customColour_.setTitle(tr("app.channels.colour.other.a11y"));
     customColour_.onClick = [this] { openCustomColour(); };
     trimDown_.setText(utf8("\xe2\x88\x92"));
-    trimDown_.setTitle(utf8("Bajar el fader 0,5 dB"));
+    trimDown_.setTitle(tr("app.channels.trim.down.a11y"));
     trimUp_.setText("+");
-    trimUp_.setTitle(utf8("Subir el fader 0,5 dB"));
+    trimUp_.setTitle(tr("app.channels.trim.up.a11y"));
     trimReset_.setText(fromStd(formatDbUnitText(0.0))); // WS-140: el mismo texto que el valor del fader («+0,0 dB»)
-    trimReset_.setTitle(utf8("Fader a ") + fromStd(formatDbUnitText(0.0)));
+    trimReset_.setTitle(tr("app.channels.trim.reset.a11y", {{"value", formatDbUnitText(0.0)}}));
     trimDown_.onClick = [this] { stepTrim(-1); };
     trimUp_.onClick = [this] { stepTrim(+1); };
     trimReset_.onClick = [this] { resetTrim(); };
-    mute_.setText("Mute");
-    solo_.setText("Solo");
-    mute_.setTitle(utf8("Mute del canal"));
-    solo_.setTitle(utf8("Solo del canal"));
+    mute_.setText(tr("app.channels.card.mute"));
+    solo_.setText(tr("app.channels.card.solo"));
+    mute_.setTitle(tr("app.channels.card.mute.a11y"));
+    solo_.setTitle(tr("app.channels.card.solo.a11y"));
     mute_.onClick = [this] { toggleMute(); };
     solo_.onClick = [this] { toggleSolo(); };
-    inputSelect_.setTitle(utf8("Entrada del canal"));
-    outputSelect_.setTitle(utf8("Salida del canal"));
+    inputSelect_.setTitle(tr("app.channels.patch.input.title"));
+    outputSelect_.setTitle(tr("app.channels.patch.output.title"));
     inputSelect_.onClick = [this] { openPatchMenu(true); };
     outputSelect_.onClick = [this] { openPatchMenu(false); };
     inputSelect_.onChoose = [this](int id) { choosePatchOption(true, id - 1); };
     outputSelect_.onChoose = [this](int id) { choosePatchOption(false, id - 1); };
-    openChain_.setText(utf8("Editar envíos en la Cadena"));
+    openChain_.setText(tr("app.channels.card.openChain"));
     openChain_.onClick = [this]
     {
         if (selected_.isValid() && onOpenChain)
             onOpenChain(selected_);
     };
-    moveUp_.setText("Subir");
-    moveDown_.setText("Bajar");
+    moveUp_.setText(tr("app.channels.card.moveUp"));
+    moveDown_.setText(tr("app.channels.card.moveDown"));
     moveUp_.onClick = [this] { move(-1); };
     moveDown_.onClick = [this] { move(+1); };
-    remove_.setText("Quitar");
+    remove_.setText(tr("app.channels.card.remove"));
     remove_.onClick = [this] { requestRemove(); };
     for (auto* w : std::initializer_list<juce::Component*>{&rename_, &customSwatch_, &customColour_, &trimDown_,
                                                            &trimUp_, &trimReset_, &mute_, &solo_, &inputSelect_,
@@ -626,9 +627,10 @@ void ChannelsView::rebuildCard()
     const int index = selectedIndex();
     const auto rows = channelsRows(st);
     cardRow_ = rows[static_cast<std::size_t>(index)];
-    cardTitle_ = utf8(ch->bus ? "Bus " : "Canal ") + juce::String(index + 1) + utf8(" · ") + fromStd(ch->name);
+    cardTitle_ = ch->bus ? tr("app.channels.card.title.bus", {{"number", index + 1}, {"name", ch->name}})
+                         : tr("app.channels.card.title.channel", {{"number", index + 1}, {"name", ch->name}});
 
-    rename_.setTitle(utf8("Renombrar ") + fromStd(ch->name));
+    rename_.setTitle(tr("app.channels.card.rename.a11y", {{"name", ch->name}}));
 
     // Color: los 12 del tema y, si el guardado no está entre ellos, «personalizado» (se conserva tal cual).
     const auto choice = classifyColour(ch->colourArgb, theme().mode());
@@ -642,7 +644,7 @@ void ChannelsView::rebuildCard()
     customSwatch_.setVisible(choice.custom);
     customSwatch_.setColour(ch->colourArgb);
     customSwatch_.setChosen(choice.custom);
-    customSwatch_.setTitle(utf8("Color personalizado ") + fromStd(colourHex(ch->colourArgb)) + utf8(", guardado"));
+    customSwatch_.setTitle(tr("app.channels.colour.custom.a11y", {{"hex", colourHex(ch->colourArgb)}}));
 
     // Trim
     setClippedAlpha(trimDown_, rights_.trim && ch->gainDb > kMinDb ? 1.0f : kDimmed);
@@ -665,10 +667,10 @@ void ChannelsView::rebuildCard()
     inputSelect_.setText(fromStd(patchSelectText(*ch, true, devicePortCount(st, true))));
     outputSelect_.setText(fromStd(patchSelectText(*ch, false, devicePortCount(st, false))));
     if (ch->outBus.isValid()) // WS-166 (a): «→ 6 Batería» o «Sal 1-2 + 6 Batería»
-        outputSelect_.setText(
-            fromStd(ch->out.empty() ? "\xE2\x86\x92 " + groupRouteCaption(st, *ch) : groupRouteCaption(st, *ch)));
-    inputSelect_.setTitle(utf8("Entrada del canal, ") + inputSelect_.text() + utf8(", abre el menú de entradas"));
-    outputSelect_.setTitle(utf8("Salida del canal, ") + outputSelect_.text() + utf8(", abre el menú de salidas"));
+        outputSelect_.setText(ch->out.empty() ? tr("app.channels.viaGroup", {{"group", groupRouteCaption(st, *ch)}})
+                                              : fromStd(groupRouteCaption(st, *ch)));
+    inputSelect_.setTitle(tr("app.channels.patch.input.a11y", {{"value", inputSelect_.text().toStdString()}}));
+    outputSelect_.setTitle(tr("app.channels.patch.output.a11y", {{"value", outputSelect_.text().toStdString()}}));
     const auto toSelect = [](const std::vector<PatchOption>& options)
     {
         std::vector<SelectOption> out;
@@ -695,9 +697,12 @@ void ChannelsView::rebuildCard()
         o.text = e.text;
         if (e.dimmed &&
             !st.showMode) // sin SHOW sólo se atenúa lo que cerraría un bucle o no tiene cupo: se dice por qué
-            o.text += e.kind == RouteEntry::Kind::Group ? " \xC2\xB7 cerrar\xC3\xAD"
-                                                          "a un bucle"
-                                                        : " \xC2\xB7 " + e.reason;
+        {
+            if (e.kind == RouteEntry::Kind::Group)
+                o.text = i18n::tr("app.channels.patch.loop", {{"text", o.text}});
+            else
+                o.text = i18n::tr("app.channels.patch.reason", {{"text", o.text}, {"reason", e.reason}});
+        }
         o.ticked = e.current;
         o.disabled = e.dimmed;
         o.separatorBefore = e.separatorBefore;
@@ -716,7 +721,7 @@ void ChannelsView::rebuildCard()
     setClippedAlpha(moveDown_, movePlan_.enabled() && movePlan_.canDown ? 1.0f : kDimmed);
 
     removePlan_ = planChannelRemoval(st, selected_);
-    remove_.setText(fromStd(removePlan_.actionText.empty() ? std::string("Quitar") : removePlan_.actionText));
+    remove_.setText(removePlan_.actionText.empty() ? tr("app.channels.card.remove") : fromStd(removePlan_.actionText));
     setClippedAlpha(remove_, removePlan_.allowed() ? 1.0f : kDimmed);
     layoutCard();
 }
@@ -814,8 +819,7 @@ void ChannelsView::layoutCard()
 
     if (!hasCard_)
     {
-        labels_.push_back(
-            {{x0, y, avail, 2 * lineH}, utf8("No hay canales. Añade uno con «+ Canal»."), LabelKind::Info});
+        labels_.push_back({{x0, y, avail, 2 * lineH}, tr("app.channels.card.empty"), LabelKind::Info});
         card_.setSize(w, std::max(y + 2 * lineH + m.gap, cardViewport_.getHeight()));
         card_.repaint();
         return;
@@ -866,10 +870,10 @@ void ChannelsView::layoutCard()
     const auto* ch = selectedView();
     title(cardTitle_);
     if (ch != nullptr && !ch->active)
-        info(utf8("Fuera del límite de la edición: este canal no procesa audio."), LabelKind::Warning);
+        info(tr("app.channels.card.inactive"), LabelKind::Warning);
 
     // Nombre
-    caption(utf8("Nombre"));
+    caption(tr("app.channels.card.name"));
     {
         const int btnW = std::max(rename_.idealWidth(), 3 * h);
         labels_.push_back(
@@ -881,11 +885,11 @@ void ChannelsView::layoutCard()
     // Color
     {
         const auto choice = ch != nullptr ? classifyColour(ch->colourArgb, theme().mode()) : ColourChoice{};
-        juce::String text = utf8("Color");
+        juce::String text = tr("app.channels.colour.caption");
         if (choice.none)
-            text += utf8(" · sin color");
+            text = tr("app.channels.colour.caption.none");
         else if (choice.custom)
-            text += utf8(" · personalizado ") + fromStd(colourHex(ch->colourArgb)) + utf8(" (se conserva tal cual)");
+            text = tr("app.channels.colour.caption.custom", {{"hex", colourHex(ch->colourArgb)}});
         caption(text);
         std::vector<std::pair<juce::Component*, int>> items;
         for (auto& s : swatches_)
@@ -896,7 +900,7 @@ void ChannelsView::layoutCard()
     }
 
     // Trim
-    caption(utf8("Fader"));
+    caption(tr("app.channels.trim.caption"));
     {
         const int sq = std::max(h, trimDown_.idealWidth());
         const auto valueText = fromStd(trimText(ch != nullptr ? ch->gainDb : 0.0f));
@@ -930,9 +934,9 @@ void ChannelsView::layoutCard()
     }
 
     // Patch (WS-144): un selector de Entrada y otro de Salida; el menú ofrece los canales del dispositivo.
-    heading(utf8("Patch"));
+    heading(tr("app.channels.patch.heading"));
     if (!rights_.patch)
-        info(utf8("Bloqueado por el modo SHOW: el patch no se cambia durante el show."), LabelKind::Warning, 1);
+        info(tr("app.channels.patch.locked"), LabelKind::Warning, 1);
     {
         const bool bus = ch != nullptr && ch->bus;
         const auto font = theme().uiFont(density());
@@ -946,8 +950,8 @@ void ChannelsView::layoutCard()
         if (bus)
             info(fromStd(noPortsText(source_.state(), true, true)), LabelKind::Info, 1);
         else
-            sides.push_back({true, &inputSelect_, utf8("Entrada")});
-        sides.push_back({false, &outputSelect_, utf8("Salida")});
+            sides.push_back({true, &inputSelect_, tr("app.channels.patch.caption.in")});
+        sides.push_back({false, &outputSelect_, tr("app.channels.patch.caption.out")});
         const int minSel = 5 * h;
         int need = 0;
         for (const auto& side : sides)
@@ -978,22 +982,23 @@ void ChannelsView::layoutCard()
         if (oneRow && placed)
             y += h + m.gap;
         if (placed)
-            info(utf8("Otras combinaciones: subpestaña Dispositivo."), LabelKind::Info, 1);
+            info(tr("app.channels.patch.others"), LabelKind::Info, 1);
     }
 
     // Envíos
-    heading(utf8("Envíos"));
+    heading(tr("app.channels.sends.heading"));
     if (ch != nullptr)
     {
         for (const auto& s : ch->sends)
         {
             labels_.push_back({{x0, y, avail, lineH},
-                               fromStd(s.text) + utf8(s.pre ? "  ·  pre-fader" : "  ·  post-fader"),
+                               s.pre ? tr("app.channels.sends.pre", {{"text", s.text}})
+                                     : tr("app.channels.sends.post", {{"text", s.text}}),
                                LabelKind::Value});
             y += lineH;
         }
         if (ch->sends.empty() && !ch->bus)
-            info(utf8("Este canal no envía a ningún bus."), LabelKind::Info, 1);
+            info(tr("app.channels.sends.none"), LabelKind::Info, 1);
         if (ch->bus)
         {
             std::vector<std::string> names;
@@ -1001,15 +1006,15 @@ void ChannelsView::layoutCard()
                 for (const auto& other : source_.state().channels)
                     if (other.id == src)
                         names.push_back(other.name);
-            info(names.empty() ? utf8("Ningún canal envía a este bus.")
-                               : utf8("Recibe envíos de: ") + fromStd(joinNames(names)) + ".",
+            info(names.empty() ? tr("app.channels.sends.busNone")
+                               : tr("app.channels.sends.busFrom", {{"names", joinNames(names)}}),
                  LabelKind::Info, 2);
             // WS-166 (a): un grupo lista también a quién sale por él.
             if (const auto members = groupMembersText(source_.state(), ch->id); !members.empty())
-                info(fromStd(members) + ".", LabelKind::Info, 2);
+                info(tr("app.channels.sends.members", {{"members", members}}), LabelKind::Info, 2);
         }
         else if (ch->outBus.isValid()) // WS-166 (a): el canal sale por un grupo
-            info(utf8("Sale por el grupo ") + fromStd(rackChannelLabel(source_.state(), ch->outBus)) + ".",
+            info(tr("app.channels.sends.viaGroup", {{"group", rackChannelLabel(source_.state(), ch->outBus)}}),
                  LabelKind::Info, 1);
     }
     {
@@ -1019,7 +1024,7 @@ void ChannelsView::layoutCard()
     }
 
     // Orden
-    heading(utf8("Orden"));
+    heading(tr("app.channels.order.heading"));
     {
         const int bw = std::max({moveUp_.idealWidth(), moveDown_.idealWidth(), 3 * h});
         moveUp_.setBounds(x0, y, bw, h);
@@ -1206,10 +1211,10 @@ void ChannelsView::openRename()
     if (ch == nullptr)
         return;
     TextEntryPanel::Config config;
-    config.title = utf8(ch->bus ? "Renombrar bus" : "Renombrar canal");
-    config.nameLabel = "Nombre";
+    config.title = ch->bus ? tr("app.channels.rename.title.bus") : tr("app.channels.rename.title.channel");
+    config.nameLabel = tr("app.channels.card.name");
     config.initialName = fromStd(ch->name);
-    config.confirmText = "Renombrar";
+    config.confirmText = tr("app.channels.card.rename");
     openEntry(config,
               [this](const juce::String& text) -> juce::String
               {
@@ -1237,17 +1242,17 @@ void ChannelsView::openCustomColour()
     if (ch == nullptr)
         return;
     TextEntryPanel::Config config;
-    config.title = utf8("Color personalizado");
-    config.summary = utf8("Escribe un color como #E0A030. Los colores guardados en la sesión no se cambian solos.");
-    config.nameLabel = "Color (#RRGGBB)";
+    config.title = tr("app.channels.colour.dialog.title");
+    config.summary = tr("app.channels.colour.dialog.summary");
+    config.nameLabel = tr("app.channels.colour.dialog.label");
     config.initialName = ch->colourArgb != 0 ? fromStd(colourHex(ch->colourArgb)) : juce::String("#");
-    config.confirmText = "Aplicar";
+    config.confirmText = tr("app.channels.colour.dialog.apply");
     openEntry(config,
               [this](const juce::String& text) -> juce::String
               {
                   const auto parsed = parseColourText(text.toStdString());
                   if (!parsed)
-                      return utf8("Escribe un color como #E0A030 (seis cifras hexadecimales).");
+                      return tr("app.channels.colour.dialog.error");
                   setColour(*parsed);
                   return {};
               });
@@ -1366,8 +1371,7 @@ bool ChannelsView::choosePatchOption(bool input, int optionIndex)
         return false;
     if (!input && options[static_cast<std::size_t>(optionIndex)].listen) // WS-252 (c)
     {
-        say(utf8("Esas salidas son de la escucha (auriculares): ning\xC3\xBAn canal sale por ellas."),
-            NoticeClass::CommandError);
+        say(tr("app.channels.patch.listenOutputs"), NoticeClass::CommandError);
         return true;
     }
     // WS-166 (a): de un grupo a una salida física es UNA orden (`channel.set {out, outBus: null}`).
@@ -1430,12 +1434,11 @@ void ChannelsView::openNewGroup()
     if (ch == nullptr)
         return;
     TextEntryPanel::Config config;
-    config.title = utf8("Nuevo grupo");
-    config.summary = utf8("«") + fromStd(ch->name) +
-                     utf8("» sale por el grupo en vez de por su salida; otros canales pueden salir por el mismo.");
-    config.nameLabel = "Nombre";
+    config.title = tr("app.channels.group.title");
+    config.summary = tr("app.channels.group.summary", {{"name", ch->name}});
+    config.nameLabel = tr("app.channels.card.name");
     config.initialName = fromStd(proposedGroupName(source_.state()));
-    config.confirmText = "Crear";
+    config.confirmText = tr("app.channels.group.create");
     const auto channel = selected_;
     openEntry(config,
               [this, channel](const juce::String& text) -> juce::String
@@ -1469,14 +1472,7 @@ void ChannelsView::patchRejected(const PatchRejection& rejection)
     // WS-148: el motor aceptó la orden y la rechazó después. Se avisa con el canal (aunque ya no sea el seleccionado) y
     // el motivo (el texto del motor o el estándar de `describeResult`, como los demás avisos) y se redibuja el
     // desplegable con lo que de verdad está publicado.
-    std::string name = toString(rejection.channel);
-    for (const auto& c : source_.state().channels)
-        if (c.id == rejection.channel)
-            name = c.name;
-    const auto reason = rejection.message.empty() ? describeResult(rejection.result) : rejection.message;
-    say(fromStd("No se pudo cambiar " + std::string(rejection.input ? "la entrada" : "la salida") + " de «" + name +
-                "»: " + reason),
-        NoticeClass::CommandError);
+    say(fromStd(patchRejectedText(source_.state(), rejection)), NoticeClass::CommandError);
     refresh();
 }
 
@@ -1511,9 +1507,10 @@ void ChannelsView::requestRemove()
     confirmFor_ = selected_;
     confirm_.setStyle(theme(), density());
     confirm_.setBounds(getLocalBounds());
-    auto message = plan.confirmDetail.empty() ? std::string(plan.bus ? "Se quita el bus con sus envíos."
-                                                                     : "Se quita el canal con su cadena de plugins.")
-                                              : plan.confirmDetail;
+    auto message = plan.confirmDetail;
+    if (message.empty())
+        message =
+            plan.bus ? i18n::tr("app.channels.remove.detail.bus") : i18n::tr("app.channels.remove.detail.channel");
     confirm_.setContent(fromStd(removeConfirmText(plan)), removeConfirmEntries(plan),
                         {metricsFor(density()).margin, headerArea_.getBottom()}, fromStd(message));
     confirmOpen_ = true;

@@ -1,4 +1,5 @@
 #include "backlinedsp/ui/BankBar.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include "backlinedsp/ui/HelpTexts.h"
 #include "backlinedsp/ui/rack/OverviewLogic.h"
@@ -88,7 +89,7 @@ void BankButton::paint(juce::Graphics& g)
 
 BankBar::BankBar()
 {
-    setTitle("Bancos de canales");
+    setTitle(tr("app.rack.bank.bar"));
     setWantsKeyboardFocus(false);
     list_.setViewedComponent(&holder_, false);
     list_.setScrollBarsShown(true, false);

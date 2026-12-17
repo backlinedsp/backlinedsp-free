@@ -5,11 +5,16 @@
 // se mandan por la API del componente, en el orden real de JUCE). Uso: backlinedsp-ws219c-capture
 // <directorio-de-salida>. No es un test: se lanza a mano.
 
+#include "CaptureLanguage.h"
+#include "CaptureSamples.h" // WS-328
+#include "CaptureSession.h" // WS-333
+#include "CaptureSource.h"  // WS-333
 #include "ChainTestSupport.h"
 #include "backlinedsp/ui/ChannelColumn.h"
 #include "backlinedsp/ui/PanelSideColumns.h"
 #include "backlinedsp/ui/PluginScreen.h"
 #include "backlinedsp/ui/RackView.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/MockEngine.h"
 #include "backlinedsp/ui/rack/PanelSideLogic.h"
 
@@ -38,7 +43,7 @@ void saveImage(const juce::Image& image, const juce::File& file)
 SessionModel session()
 {
     SessionModel s;
-    s.name = "Directo";
+    s.name = backlinedsp::ui::capture_lang::sample("Directo", "Live"); // WS-328
     s.audio.sampleRate = 48000.0;
     auto voz = makeChannel(1, "Voz", 1, 1);
     voz.chain = {PluginId{1}, PluginId{2}};
@@ -55,7 +60,7 @@ struct Rig
 {
     Rig(Density d, int width, int height)
     {
-        engine = std::make_unique<MockEngine>(session(), EditionLimits::unlimited());
+        engine = backlinedsp::ui::capture_lang::makeMockEngine(session(), EditionLimits::unlimited());
         engine->setStageGainsPublished(true);
         engine->setInputListenPublished(true);
         for (std::uint32_t n = 1; n <= 3; ++n)
@@ -67,7 +72,8 @@ struct Rig
         options.density = d;
         options.animate = false;
         options.theme = ThemeMode::Dark; // Clásico oscuro
-        rack = std::make_unique<RackView>(*engine, options);
+        source = std::make_unique<backlinedsp::ui::capture_lang::CaptureSourceHolder>(*engine);
+        rack = std::make_unique<RackView>(source->get(), options);
         rack->setPluginLibrary(engine.get());
         rack->onPluginScreenCreated = [](PluginScreen& s)
         {
@@ -98,6 +104,8 @@ struct Rig
         }
     }
     std::unique_ptr<MockEngine> engine;
+    std::unique_ptr<backlinedsp::ui::capture_lang::CaptureSourceHolder>
+        source; // WS-333: en inglés, parámetros y MIDI de ejemplo en inglés
     std::unique_ptr<RackView> rack;
 };
 
@@ -130,6 +138,7 @@ void saveWithZoom(Rig& rig, const juce::File& dir, const juce::String& name, juc
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-326: BACKLINEDSP_TEST_LANG; sin ella, español
     if (argc < 2)
     {
         std::cerr << "uso: backlinedsp-ws219c-capture <directorio>\n";
@@ -207,7 +216,8 @@ int main(int argc, char** argv)
         for (const bool minimum : {false, true})
             for (const bool listening : {false, true})
             {
-                MockEngine engine(session(), EditionLimits::unlimited());
+                MockEngine engine(backlinedsp::ui::capture_lang::localizedSession(session()),
+                                  EditionLimits::unlimited());
                 engine.setInputListenPublished(true);
                 if (listening)
                     engine.setOtherClientListening(ch(1), true);
@@ -220,14 +230,15 @@ int main(int argc, char** argv)
                           << col.listenCaptionText().toStdString() << "», titulo accesible «"
                           << col.getTitle().toStdString() << "»\n";
                 if (listening && !minimum)
-                    expect(col.listenCaptionText() == "ESCUCHANDO ENTRADA", "el texto entero cabe (tira ancha)");
+                    expect(col.listenCaptionText() == ui::tr("app.rack.strip.listening"),
+                           "el texto entero cabe (tira ancha)");
                 saveImage(col.createComponentSnapshot(col.getLocalBounds().withHeight(col.getHeight() / 2), true, 2.0f),
                           out.getChildFile(juce::String("03-tira-") + (minimum ? "minima-" : "ancha-") +
                                            (listening ? "escuchando-" : "sin-escucha-") + tag + ".png"));
             }
         // el texto que cabe según el ancho (la tira más estrecha ya cabe entera)
         {
-            MockEngine engine(session(), EditionLimits::unlimited());
+            MockEngine engine(backlinedsp::ui::capture_lang::localizedSession(session()), EditionLimits::unlimited());
             engine.setInputListenPublished(true);
             engine.setOtherClientListening(ch(1), true);
             juce::String lastText = "-";

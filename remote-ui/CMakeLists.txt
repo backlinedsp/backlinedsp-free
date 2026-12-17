@@ -11,6 +11,11 @@ endif()
 file(GLOB_RECURSE BACKLINEDSP_REMOTE_UI_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*"
     "${CMAKE_CURRENT_SOURCE_DIR}/public/*") # WS-037 (b): manifiesto, service worker e iconos
+# WS-311: los textos del remoto viven en ../i18n (catálogos y lista de idiomas); `npm run build` los convierte con scripts/i18n.mjs.
+file(GLOB BACKLINEDSP_REMOTE_UI_I18N CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/../i18n/languages.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../i18n/remote/*.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/i18n.mjs")
 set(BACKLINEDSP_REMOTE_UI_STAMP "${CMAKE_CURRENT_BINARY_DIR}/remote-ui-build.stamp")
 
 add_custom_command(
@@ -19,7 +24,7 @@ add_custom_command(
     COMMAND "${BACKLINEDSP_NPM}" run build
     COMMAND "${CMAKE_COMMAND}" -E touch "${BACKLINEDSP_REMOTE_UI_STAMP}"
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-    DEPENDS package.json package-lock.json vite.config.ts svelte.config.js index.html ${BACKLINEDSP_REMOTE_UI_SOURCES}
+    DEPENDS package.json package-lock.json vite.config.ts svelte.config.js index.html ${BACKLINEDSP_REMOTE_UI_SOURCES} ${BACKLINEDSP_REMOTE_UI_I18N}
     COMMENT "remote-ui: npm ci && npm run build"
     VERBATIM)
 

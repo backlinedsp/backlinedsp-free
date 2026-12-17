@@ -335,7 +335,13 @@ para que la UI pinte diferencias con el estado actual sin pedirlos aparte. Ejemp
   anterior mientras sigue sonando (la sonda) y, sin nada abierto (mientras el hilo abre o tras un fallo), los de la
   preferencia de la sesión, como con `closed`; nunca los de un dispositivo que falló. `lastError` = texto del último
   fallo de apertura o del driver (`null` si no hay): una apertura correcta lo deja vacío; tras un fallo que volvió al
-  anterior, `state` es `running` y `lastError` sigue con el motivo hasta la siguiente apertura correcta. `openMs` (WS-060 b) = lo que tardó el último `open()` en el hilo de
+  anterior, `state` es `running` y `lastError` sigue con el motivo hasta la siguiente apertura correcta. **`lastErrorCode` y
+  `lastErrorArgs` (WS-334 fase 3a, opcionales):** cuando el texto lo escribió el propio motor, llegan a la vez con el mismo
+  `lastError` (que no cambia, para los clientes anteriores): `lastErrorCode` es `audio.lastError` y `lastErrorArgs` es
+  `{"cause": {"code": "device.noOutput", "args": {…}}}`. El cliente compone `engine.status.<lastErrorCode>` con `lastErrorArgs`
+  (la plantilla es sólo `{cause}`) y la causa con `engine.cause.<code>`; ver «Textos libres del estado» en la sección 7. Un
+  texto del driver o del sistema (el `openError` de JUCE, el texto de una excepción) y el que junta dos motivos («…; tampoco se
+  pudo volver al anterior: …») no llevan esos campos: se enseña `lastError`. `openMs` (WS-060 b) = lo que tardó el último `open()` en el hilo de
   dispositivos, con la vuelta al anterior si la hubo (`null` si aún no hubo ninguno). `numInputs`/`numOutputs`
   = canales físicos abiertos de verdad: los que usa la sesión recortados a los del dispositivo (ninguno = los dos
   primeros); si un comando usa un canal físico que el dispositivo tiene pero no está abierto, el motor reabre.
@@ -395,7 +401,8 @@ para que la UI pinte diferencias con el estado actual sin pedirlos aparte. Ejemp
   La UI de escritorio y el remoto enseñan `total`. Con un motor anterior, sin `xruns`, enseñan `overruns` +
   máx(`driverXruns`, `callbackGaps`).
 - `engine.audio.loopback` (WS-054): la última medida de latencia real con un cable de una salida a una entrada (ver
-  `audio.loopback.start`). `phase`: `idle` (sin medir, o la última se canceló o se perdió: `error` dice por qué),
+  `audio.loopback.start`). `phase`: `idle` (sin medir, o la última se canceló o se perdió: `error` dice por qué; con forma
+  (WS-334 3a) lo acompañan `errorCode` (`audio.loopbackError`) y `errorArgs`, opcionales),
   `measuring`, `done` o `noSignal` (no volvió el impulso: falta el cable o la entrada es otra). `id` = número de la
   medida (0 = nunca), `output`/`input` = canales físicos desde 1. Con `done`: `latencySamples`/`latencyMs` = vuelta
   completa medida (mediana de `repetitions` repeticiones, cada una en `measurementsSamples`, `spreadSamples` = máximo −
@@ -455,7 +462,8 @@ para que la UI pinte diferencias con el estado actual sin pedirlos aparte. Ejemp
   `cc` on desde 64 y off por debajo, con `pc` alterna). `learn.armed`: hay un MIDI learn esperando mensaje (caduca a los 30 s). `midiOpen`/`oscOpen`: el
   dispositivo y el socket están abiertos; `oscPort` es el puerto UDP real. `dropped`: mensajes de control perdidos por
   cola llena. `lastError`: texto del último fallo (dispositivo MIDI inexistente, puerto OSC ocupado, acción que no se
-  pudo aplicar) o `null`. La lista de dispositivos MIDI no va en el estado: llega con el comando `control.devices`
+  pudo aplicar) o `null`; con forma (WS-334 3a) lo acompañan `lastErrorCode` (`control.lastError`) y `lastErrorArgs`
+  (`{"cause": {…}}`, `engine.cause.control.*`), opcionales. La lista de dispositivos MIDI no va en el estado: llega con el comando `control.devices`
   (sección 6). Una ráfaga de CC (un fader que manda decenas por segundo) publica un solo `delta` por `pump()` con el
   último valor. Direcciones OSC de entrada: `/ws/snapshot/recall i` (parte numérica del id, sn3 = 3),
   `/ws/snapshot/step i`, `/ws/param/<nodeId>/<paramId> f` (0..1); de salida: `/ws/snapshot/active i s`.
@@ -515,8 +523,57 @@ Llega después de los deltas del comando; `revision` es la del estado ya con el 
 ```
 
 ```json
-{"type": "result", "id": 51, "data": {"ok": false, "revision": 1240, "error": {"code": "limit.pluginInstances", "message": "BacklineDSP Free admite 5 instancias de plugin", "details": {"used": 5, "max": 5}}}}
+{"type": "result", "id": 51, "data": {"ok": false, "revision": 1240, "error": {"code": "limit.pluginInstances", "message": "Has alcanzado el límite de 5 plugins de esta edición. Quita un plugin para añadir otro.", "details": {"used": 5, "max": 5}, "args": {"max": 5}}}}
 ```
+
+**`error.args` (WS-334 fases 2a1, 2a2 y 2a3, ADR-0019 §9).** Igual que `args` en los avisos (sección 7): objeto JSON plano con lo que un
+cliente necesita para componer el texto en su idioma. El cliente toma la clave `engine.error.<code>` (o
+`engine.error.<code>.<form>` si `args` trae `form`) de `i18n/engine/<idioma>.json` y rellena sus marcadores. `message` siempre
+va en español como respaldo (CLI, informe, clientes antiguos y errores sin forma). `args` es **propio**: `details` sigue
+siendo dato para la lógica del cliente (`{"used": 5, "max": 5}`) y no se reutiliza. Opcional: sólo se escribe si no está vacío
+y se lee como un objeto (otro tipo se ignora sin perder el resto del error); vale en `result.error` y en el `error` del
+saludo. Los datos que no se traducen (ids como `pl2` o `ch3`, el nombre de un plugin) van tal cual como texto; un error sin
+nombre de plugin («un plugin») no manda `args`. `form` es un nombre reservado: ningún marcador de plantilla se llama así. Las plantillas en español están en
+`core/src/protocol/EngineTexts.cpp` (tabla única de avisos y errores), y un
+test (`ws334 engine text forms: es catalog equals the engine templates`) comprueba que coinciden con `es.json` y que el
+catálogo reconstruye `message`.
+
+Errores con `args` hoy (fases 2a1, 2a2, 2a3 y 3a): `routing.cycle` (formas: base, `busSelf`, `output`), `routing.noSidechain`, `routing.notLinear`,
+`routing.badEndpoint` (formas `notInChain`, `sourcePreTrim`, `targetNotAllowed`, `sidechainNotPlugin`, `tapOtherInput`,
+`nodeNotSum`, `nodeNotSumOfChannel`, `lastConnection`, `nodeHasBranches`, `notBus`, `anchorPreTrim`, `anchorOtherChannel`,
+`parallelNoInput`, `parallelNeedsPlugin`, `parallelNoPorts`), `routing.listenOverlap` (base, `channels`, `channelsMore`),
+`plugin.loadFailed` y `plugin.layoutUnsupported` de `plugin.load`/reconciliación (con causa `engine.cause.*` o forma `noCause`),
+`limit.channels` (base y `inactive`: el canal pasa del límite de la edición), `limit.pluginInstances` y `limit.remoteClients`
+(`args.max`). Fase 2a2: `notFound.channel`, `notFound.node` (base e `inChannel`), `notFound.snapshot`, `notFound.param`,
+`notFound.plugin`, `notFound.blacklist`, `notFound.connection` y `notFound.endpoint` (`channel`, `plugin`, `nodeInChannel`,
+`node`, `notInAnyChain`), con los ids como datos (`channel`, `node`, `snapshot`, `param`, `binding`: `ch2`, `pl1`, `nd3`, `sn4`,
+`bd5`); `control.invalidSource`, `control.notFoundBinding`, `control.deviceNotFound` y `control.oscPortBusy` (fase 2a3: formas
+`inPortBusy` con `port`, `receiveFailed` con `port` y `outputFailed` con `host`, `port` y `inPort`; la base, con `port`, sólo sale
+si el motor no sabe cuál de las tres falló; el texto que escribe `Osc.cpp` sigue en el registro); `session.nothingToRevert`,
+`session.readOnly` (base y `targetNewer`) y `session.io` (formas `noPath`, `openFailed`, `saveFailed`, `reportFolder`,
+`reportWrite`, `chainWrite`, `fileOpenFailed`, `notRfxChain`; `path` es un dato). `reason` (fase 2a3) es **una causa**
+`{"code", "args"}` cuando la escribe el motor, y el cliente la compone con `engine.cause.*` igual que `{cause}`:
+`engine.cause.io.*` (`createFolder` y `backupFailed`/`renameFailed` llevan `detail`, el texto del sistema, que no se traduce;
+`openTemp`, `writeTemp`, `flushTemp`, `interrupted`) para las escrituras a disco (`saveFailed`, `reportWrite`, `chainWrite`) y
+`engine.cause.session.fileUnreadable` (forma `open` o `read`) para `openFailed`. Cuando el motivo es del sistema
+(`reportFolder`), `reason` es texto y no se traduce. Si es un problema del contenido del archivo de sesión (JSON mal formado,
+esquema, tipos), `reason` es por ahora el texto del motor en español, sin forma: pasa a tener forma en la fase 4 (avisos de
+carga `session.*`). `show.locked` (base y `module`);
+`engine.busy` (`scanRunning`, `loopbackRunning`, `loopbackNotReady`, `stopping`); `plugin.noEditor` (`noWindows`, `noEditor`,
+`createFailed`, `notOpen`); `plugin.noThumbnail` (base y `noRole`); `channel.inputNotAudible` (con `channel` sólo si el canal
+tiene nombre propio; sin él, «Canal 3» y sin `args`); y los `protocol.badMessage` que la interfaz puede provocar con una
+carrera (`listenNoOut`; fase 2a3: `slotRange` e `indexRange` con `max`, `loopbackOutputClosed` con `output` y `open` y
+`loopbackInputClosed` con `input` y `open`) o, por seguridad, un valor fuera de rango (`latencyBudgetRange`: la interfaz sólo ofrece valores fijos). **No llevan `args`, y es deliberado:** los demás errores de un
+cliente mal hecho (`protocol.*`, campos ausentes o fuera de rango, incluida la cola de órdenes llena de `engine.busy`),
+`protocol.unknownType`, `internal`, `auth.*` y `protocol.versionMismatch` (los dos clientes ya los
+traducen), y el texto del compilador del grafo con ids (`commitErrorInfo`: «El audio rechazó el cambio: …»; su `routing.cycle`,
+`routing.badEndpoint` y `plugin.layoutUnsupported` salen sin `args`). El mismo código puede llegar con y sin `args`: sin ellos,
+el cliente muestra `message`.
+
+`audio.deviceFailed` (fase 3a): la forma base lleva `{"cause": …}` con **una causa** del motor (`engine.cause.device.*`, p. ej.
+`device.noOutput`, `device.rateUnsupported`, `asio.noDriver`); el mensaje es exactamente la causa. Un fallo con texto del driver
+(`openError` de JUCE) no lleva `args`. Formas fijas: `noRole`, `noAudio`,
+`noOpenDevice` y `noDuplex` (sin marcadores) y `timedOut` (`cause`, la de la sonda: `device.timedOut` o `device.stuck`).
 
 ## 6. Comandos
 
@@ -552,7 +609,7 @@ Todos llevan `id`. Los marcados con † los atiende el propio servidor, no el mo
 | `channel.add` | `name`, `in` (1 o 2 puertos, desde 1, sin repetir: WS-217, como `channel.set`), `out` | `channelId` |
 | `channel.remove` · `channel.set` | `channelId` + campos opcionales (WS-165: `outBus`? y `busRole`?; WS-211: `inputGainDb`?, de −24 a +12 dB (WS-229 b: una orden con más de +12 se rechaza, como antes con más de +24); WS-215: `chainOutGainDb` se ignora con el aviso `channel.chainOutGainRetired`) | — |
 | `channel.move` (WS-135) | `channelId`, `index` (0 = primero, sobre toda la lista de canales y buses) | — |
-| `session.new` · `session.load` · `session.save` | — / `path` / `path`? | — |
+| `session.new` · `session.load` · `session.save` | `name`? (WS-348, sólo `session.new`) / `path` / `path`? | — |
 | `session.revert` (WS-249 a) | — | — (error `session.nothingToRevert` si la sesión no viene de un autoguardado) |
 | `session.recent.remove` (WS-249 a) | `path` | — |
 | `session.recent.clear` (WS-249 a) | — | — |
@@ -1221,6 +1278,14 @@ El estado publica siempre las claves `listen` y `solo` (un motor anterior no las
 {"type": "session.new", "id": 80, "data": {}}
 ```
 
+**`session.new {"name"?: string}` (WS-348, aditivo).** `name` es el nombre de la sesión sin guardar: un cliente que quiere
+«Untitled» (o «Sin título» en su idioma) lo manda; sin él, el motor usa «Sin título» como siempre, así que un cliente antiguo no
+cambia. El motor lo recorta (espacios y tabuladores de los extremos), cambia los caracteres de control por espacios y lo corta
+en 200 bytes sin partir un carácter UTF-8; si queda vacío (`""`, sólo espacios) usa «Sin título». `null` cuenta como ausente. Un
+`name` que no es texto (número, lista, objeto) se rechaza como cualquier orden mal formada (`protocol.badMessage`, el campo
+`name` en el mensaje). El nombre vale mientras la sesión no tenga ruta (`state.session.name`); al guardar o cargar manda el del
+archivo, y un `session.new` sin campo, o `session.revert` a una sesión vacía, vuelve a «Sin título».
+
 ```json
 {"type": "session.load", "id": 81, "data": {"path": "C:/Users/tecnico/Documents/BacklineDSP/bar-la-ruta.backline"}}
 ```
@@ -1273,7 +1338,8 @@ guardar o al cerrar con limpieza.
   sucia, como siempre); (3) la primera sesión reciente cuyo archivo exista (la opción `reopenLastSession` de
   `EngineOptions`, activa por defecto); (4) una sesión vacía. Si (1) o (3) no se pueden leer, **el motor arranca igual**
   con una sesión vacía y un aviso `session.openFailed` (warning, con `loadId`, como los avisos de carga: llega a los
-  clientes que se conecten después) que dice qué archivo falló y por qué. No se prueba una segunda reciente.
+  clientes que se conecten después) que dice qué archivo falló y por qué (`args` = `{path, reason}`; `reason` es una causa
+  `engine.cause.session.fileUnreadable.*` o, si el lector encontró un problema en el contenido, el texto del motor en español, sin forma hasta la fase 4). No se prueba una segunda reciente.
 - **`state.session.recovered`** es `null` salvo que la sesión actual venga de un autoguardado recuperado al arrancar:
   entonces `{"at": <ms Unix del autoguardado>, "original": "<archivo guardado al que corresponde>" | null}`
   (`original` es `null` si la sesión nunca se guardó). Pasa a `null` al guardar, al `session.new`, al `session.load` de
@@ -1405,7 +1471,12 @@ DirectSound crean el objeto de dispositivo (`"deviceObject"`: en modo exclusivo 
 `IsFormatSupported`) y el dispositivo que el motor tenga abierto sale de lo que ya sabe (`"openDevice"`). Si el backend o
 un dispositivo no existen en esta máquina se describe el del sistema y `warnings` lo explica (ADR-0004). Los canales por
 defecto son los dos primeros de cada lado. Responde al terminar la sonda; si el driver no contesta en `kProbeTimeoutMs`
-o falla, `error` con código `audio.deviceFailed` y la descripción parcial en `details`.
+o falla, `error` con código `audio.deviceFailed` y la descripción parcial en `details`. Cuando el texto de `error` lo escribió el
+motor (WS-334 3a), el dispositivo de la lista y la descripción llevan además `errorCode` (`audio.deviceError`) y `errorArgs`
+(`{"cause": {…}}`), opcionales, y el `error` del resultado lleva `args` (ver «Errores con `args`» en la sección 5). Cada elemento de
+`warnings` (dispositivo de la lista y descripción) puede llevar su causa en `warningCauses` (WS-334, fase 4): una lista del mismo
+tamaño y orden que `warnings`, con `{"code", "args"}` o `null` si ese aviso no tiene forma; opcional, y el cliente la ignora si su
+tamaño no coincide con el de `warnings`.
 
 ```json
 {"type": "audio.describeDevice", "id": 191, "data": {"backend": "Windows Audio", "inputDevice": "Varios micrófonos (Realtek(R) Audio)", "outputDevice": "Altavoces (Realtek(R) Audio)"}}
@@ -1456,7 +1527,9 @@ historial y suben `engine.audio.xruns.lastSeq`) y vuelca a disco el registro pen
     - `topProcesses` (WS-159, sólo si el monitor de procesos estaba activo): ver `system.processes`.
   - `reset`: `audio.resetXruns`, con `reason: "user"`.
   - `deviceOpened`: `backend`, `device`, `sampleRate`, `bufferSize`. Los contadores empiezan de cero.
-  - `deviceLost`: `backend`, `device` y `reason`, el motivo del motor.
+  - `deviceLost`: `backend`, `device` y `reason`, el motivo del motor. Si el motivo tiene forma (WS-334, fase 4) lleva
+    además `reasonCause` (`{"code", "args"}`, opcional): el cliente compone `engine.status.audio.lastError` con
+    `{"cause": reasonCause}`. El texto de `reason` y el del disco siguen en español.
   - `deviceRestored`: `backend` y `device`. Los contadores empiezan de cero.
 
 Un cliente que lleva la cuenta pide `sinceSeq` = el último `seq` que vio cuando cambia `engine.audio.xruns.lastSeq`.
@@ -1618,6 +1691,15 @@ desde 0; ausente o fuera de rango = al final), y responde
 queda `missing` y su estado se conserva en bruto. Falla con `limit.pluginInstances` (sin cambiar nada) si no caben,
 `notFound.channel`, `limit.channels` (canal fuera de la edición) o `session.io` (archivo ilegible o que no es una cadena).
 `chain.importRfx` queda bloqueado por el modo SHOW; `chain.exportRfx` no.
+
+**`warningCauses` (WS-334, fase 4ab L3).** Los dos resultados llevan, junto a `warnings`, una lista paralela `warningCauses` del
+mismo tamaño y orden: la causa `{"code": "chain.*", "args": {…}}` de cada aviso (`null` si ese aviso no tiene forma). Sólo aparece
+si alguno la tiene. El cliente compone cada elemento con `engine.status.chain.warning` = `{cause}` y `{"cause": elemento}`
+(la plantilla de la causa está en `engine.cause.chain.*`: `exportFreeRouting`, `exportPluginMissing`, `exportLv2`, `exportClap`,
+`exportNoState`, `exportCodec`, `exportLiveState`, `importFreeRouting`, `importFormat` y, en `chain.importRfx`, los de la lectura
+del archivo: `parseUnclosed`, `parseNotAChain`, `parseBadState`, `parseUnsupportedBlock`, `parseNoName`, `parseBadClassId`). El
+texto español de `warnings` no cambia, tampoco el prefijo «plugin.noState: » de los dos avisos de estado (el inglés no lo lleva).
+Un cliente que no conozca el campo enseña `warnings`.
 
 ### Routing libre, envíos y buses (WS-025)
 
@@ -1991,7 +2073,8 @@ Forma del JSON (`schemaVersion: 1`; los campos desconocidos se ignoran al leer, 
  "system": {"os", "cpu", "cores", "memoryMb", "hostName"},
  "audio": {"state", "backend", "deviceName", "inputDevice", "outputDevice", "sampleRate", "bufferSize",
            "effectiveBufferSize", "numInputs", "numOutputs", "inputLatencySamples", "outputLatencySamples",
-           "deviceLatencyMs", "openMs", "lastError", "device": {"method", "inputs", "outputs"}},
+           "deviceLatencyMs", "openMs", "lastError", "lastErrorCode"?, "lastErrorArgs"?,
+           "device": {"method", "inputs", "outputs"}},
  "performance": {"xruns" (WS-153: el mismo `engine.audio.xruns`), "xrunHistory" (las 20 últimas entradas de
                  `audio.xrunLog`, o null sin audio), "xrunLost" (cortes que no llegaron al historial, o null),
                  "xrunLogNotWritten" (líneas del registro en disco que no se pudieron escribir, o null),
@@ -2006,7 +2089,8 @@ Forma del JSON (`schemaVersion: 1`; los campos desconocidos se ignoran al leer, 
               "instance", "bypass", "missing", "active"}],
  "scanner": {"running", "lastSummary", "blacklist": [{"path", "reason", "when"}]},
  "notices": [{"atMs", "source", "level", "code", "message", "reason"?}] | null,
- "control": {"midiDevice", "midiOpen", "bindings", "lastMessage", "dropped", "oscOpen", "oscPort", "lastError"},
+ "control": {"midiDevice", "midiOpen", "bindings", "lastMessage", "dropped", "oscOpen", "oscPort", "lastError",
+             "lastErrorCode"?, "lastErrorArgs"?},
  "network": {"lan", "port", "addresses", "clients": [{"kind", "name"}],
              "commandQueue": {"pending", "peakPending", "limitPerClient", "limit", "rejectedClient", "rejectedEngine",
                               "maxWaitMs", "dispatched", "busyPongs"} | null},
@@ -2168,8 +2252,9 @@ escucha es interno: no aparece en `channels` ni en `channelsIn` (su id reservado
 {"type": "notice", "data": {"level": "warning", "code": "session.pluginMissing", "message": "Falta TDR Nova (VST3); se conservan su estado y sus parámetros"}}
 ```
 
-`level` es `info`, `warning` o `error`; `code` es estable y `message` está en español para mostrarlo tal cual. Campos
-opcionales (se escriben sólo si tienen valor y quien no los conoce los ignora): `loadId` (WS-195 f), `reason` (WS-252 b) y,
+`level` es `info`, `warning` o `error`; `code` es estable y `message` está en español: es el texto de respaldo (CLI, informe,
+logs, clientes antiguos y avisos sin `args`), no necesariamente el que se enseña (ver `args` más abajo). Campos
+opcionales (se escriben sólo si tienen valor y quien no los conoce los ignora): `loadId` (WS-195 f), `reason` (WS-252 b), `args` (WS-334) y,
 desde WS-257, el **sujeto** del aviso: `nodeId` (`"pl3"`, el plugin) o `channelId` (`"ch2"`, el canal o bus). Un aviso lleva
 como mucho uno de los dos: los de un plugin llevan `nodeId` y no su canal (el plugin puede moverse de canal con
 `plugin.move`). Un valor que no es un id de su tipo (un número, `"ch2"` en `nodeId`) se ignora al leerlo, sin perder el
@@ -2179,8 +2264,112 @@ o su canal (apagar la fila al quitarlo). Un motor anterior no envía los campos 
 ese aviso como antes.
 
 ```json
-{"type": "notice", "data": {"level": "error", "code": "plugin.loadFailed", "message": "No se pudo cargar EQ voz: no acepta 2 canales a 96000 Hz. Suena en seco.", "nodeId": "pl3"}}
+{"type": "notice", "data": {"level": "error", "code": "plugin.loadFailed", "message": "No se pudo cargar EQ voz: no acepta 2 canales a 96000 Hz. Suena en seco.", "nodeId": "pl3", "args": {"plugin": "EQ voz", "cause": {"code": "plugin.rejected", "args": {"count": 2, "rate": 96000}}}}}
 ```
+
+**`args` (WS-334, ADR-0019 §9, enmienda M1–M3).** Objeto JSON plano con lo que un cliente necesita para componer el texto en
+su idioma: el cliente toma la clave `engine.notice.<code>` de su catálogo (`i18n::trJson`, `i18n/engine/<idioma>.json`) y
+rellena sus marcadores con `args`. Reglas:
+
+- **M2 · Presencia.** Sólo se escribe cuando el `message` de ese aviso tiene su forma en `i18n/engine/es.json`; aunque sea
+  `{}`. Un aviso sin forma (la mayoría, por ahora), sin `args`, o con algo que el cliente no puede componer (clave o causa
+  desconocida, marcador sin valor, JSON ilegible), se muestra con `message`. Un motor o un cliente anteriores se ignoran
+  entre sí sin romperse. Al leer sólo se acepta un objeto: otro tipo se ignora sin perder el resto del aviso.
+- **M3 · Contenido.** (1) Los textos que son datos van tal cual y no se traducen: el nombre de un plugin o de un canal (`plugin`,
+  `channel`), el formato (`format`), la excepción o el texto de un plugin o de un driver (`exception`). (2) Los enteros van sin
+  formato (`count` elige el plural; `rate`, `expected`). (3) `form` es la variante de la frase: la clave pasa a ser
+  `engine.notice.<code>.<form>` (p. ej. `plugin.loadFailed` con `"form": "noCause"`). (4) Como mucho una **causa**
+  `{"code": c, "args": {…}}`, que el cliente compone antes con `engine.cause.<c>` y entra como texto tras «:»; una causa
+  que es texto de un plugin o del cargador va como texto. Un aviso sin nombre de plugin o de canal (se mostraría «un plugin»
+  o «Canal N») no manda `args` hasta que los nombres por defecto los ponga el cliente.
+- **M5 · Paridad.** El catálogo `es` del motor reproduce carácter a carácter el `message` de cada forma con sus `args`
+  (test `ws334 engine notices: the es catalog rebuilds the message`): nada visible cambia en español.
+- **M6 · Hilos.** El motor arma `args` en su hilo principal, donde ya arma `message`; nunca en el hilo de audio. El cliente
+  compone en su hilo de interfaz.
+- **M7 · Identidad.** La deduplicación y el seguimiento de un aviso siguen usando `code`, el sujeto, `reason` y `message`, nunca
+  el texto compuesto.
+
+Los textos de los avisos con `args` salen de la misma tabla que los de los errores (`core/src/protocol/EngineTexts.h`): `message` y
+`args` se generan juntos, de modo que no pueden separarse (WS-334 2a1, R1).
+
+**Textos libres del estado (WS-334 fase 3a, ADR-0019 §9).** Cuatro campos del documento de estado llevan un texto en español
+que escribe el motor: `engine.audio.lastError`, `error` de cada dispositivo (lista de `audio.listDevices` y `engine.audio.device`),
+`engine.audio.loopback.error` y `control.lastError`. El texto de siempre no cambia. Cuando lo escribió el propio motor, el campo lleva
+al lado dos opcionales, con el prefijo del campo (`lastErrorCode`/`lastErrorArgs`, `errorCode`/`errorArgs`):
+
+| Campo | `…Code` | Cliente compone |
+|---|---|---|
+| `engine.audio.lastError` | `audio.lastError` | `engine.status.audio.lastError` |
+| `error` del dispositivo (lista y descripción) | `audio.deviceError` | `engine.status.audio.deviceError` |
+| `engine.audio.loopback.error` | `audio.loopbackError` | `engine.status.audio.loopbackError` |
+| `control.lastError` | `control.lastError` | `engine.status.control.lastError` |
+
+`…Args` es siempre `{"cause": {"code": c, "args": {…}}}`: la plantilla del estado es sólo `{cause}` y la causa se compone con
+`engine.cause.<c>` (`device.*`, `asio.*`, `loopback.*`, `control.*`; con `"form"` dentro de `args` si la causa tiene variantes,
+p. ej. `device.noChannel` con `input`/`output`). Desde la fase 4 una causa puede llevar otras en sus `args`, hasta dos niveles
+contados desde el texto (texto → causa → causa; enmienda de M3): un texto que junta dos motivos (la apertura que falla y,
+además, la vuelta al dispositivo anterior) es la causa `device.restoreFailed` con `cause` y `restoreCause` (cada una, una causa
+o el texto del driver). Un número con decimales viaja como **objeto número** `{"number": x, "decimals": n[, "sign": "always"]}`
+(`n` de 0 a 3; `x` ya redondeado a `n` decimales; el cliente lo escribe con el separador decimal del idioma y el menos U+2212;
+el motor no lo manda si `x` no es finito o `|x| ≥ 1e6`: ese texto sale sin `args`). La unidad la escribe la plantilla. Lo que viene del driver, del sistema o de una excepción
+(`detail`, `exception`, el nombre de un dispositivo) viaja como dato y no se traduce; un texto que es todo del driver (el
+`openError` de JUCE) no lleva campos nuevos: el cliente enseña el campo de texto. Los campos nuevos aparecen y desaparecen con
+el texto (un delta los quita al limpiarse el error); un cliente anterior ignora lo que no conoce. Los motivos nunca se arman
+en el hilo de audio: nacen en el hilo principal, en el de dispositivos o en el de sondas.
+
+Quedan sin forma (siguen sólo como texto): el texto del driver de `AudioEngine::open()`, el motivo de un `deviceLost` que es
+texto del driver, la parte de `control.lastError` que copia el error de otra orden y el texto que un test inyecta como si fuera
+del motor (`failNextOpens`: hace de texto del driver). Desde la fase 4 tienen forma: el resultado de la medida de latencia
+(`audio.loopback`, `"form": "measured"`, con `latencyMs` como objeto número), el aviso de «no se cumple el buffer»
+(`device.cadenceFailed`, con `deliveredPct`), los dos motivos juntos (`device.restoreFailed`), el texto de cada elemento de
+`warnings` de la descripción de un dispositivo y de `audio.deviceMissing` (`device.useSystem.*`, `device.outputSubstituted`,
+`device.inputSubstituted`, `device.simulated.*`) y `reason` de las entradas `deviceLost` de `audio.xrunLog`.
+
+**Listas paralelas (fase 4).** `warnings` de cada descripción de dispositivo (`audio.devices[]` y la respuesta de
+`audio.describeDevice`) puede llevar al lado `warningCauses`: una lista del mismo tamaño y orden que `warnings` con la causa
+`{"code", "args"}` de cada aviso o `null` si ese aviso no tiene forma; sólo aparece si alguno la tiene. El cliente compone cada
+elemento con `engine.status.audio.deviceWarning` = `{cause}`. Las entradas `deviceLost` de `audio.xrunLog` llevan `reasonCause`
+(la misma causa que `lastError`; sólo si existe): el cliente compone `engine.status.audio.lastError` con `{"cause":
+reasonCause}`. El texto del disco sigue en español.
+
+Avisos con `args` hoy (WS-334): `plugin.loadFailed`, `plugin.notInCatalog`, `session.pluginMissing`,
+`plugin.stateRejected`, `plugin.nonFinite`, `plugin.noState`, `plugin.latencyDiffers`, `plugin.exception`,
+`engine.internalError`, `audio.channelRejected`, desde la fase 2a3 `session.openFailed` (`path` y `reason`, ver sección 5) y, desde la
+fase 3a, `audio.deviceLost` (`reason`: una causa o el texto del driver; sin motivo, `"form": "noReason"`), `audio.deviceRestored`,
+`audio.deviceFailed` (`detail`: una causa o el texto del driver, que es también el que inyecta un test; `"form": "keepsPrevious"` añade `device`, el que sigue sonando),
+`audio.loopback` (`"form": "noSignal"`, con `output` e `input`; `"form": "stalled"`; y, desde la fase 4, `"form": "measured"` con `output`, `input`, `latencyMs` (objeto número de 2 decimales), `latency`, `reportedInput`, `reportedOutput` y `undeclared`), `audio.reopening` y, desde la fase 4,
+`channel.listenExpired` y `plugin.listenExpired` (`channel` o `plugin` con el nombre propio; un plugin sin nombre, sin `args`; un canal sin nombre propio manda `channel` como la causa `{"code": "session.label.channel", "args": {"number": N}}` (WS-348: «Canal N»); `"form": "inChannel"` añade `channel`), `license.overLimit`, `listen.unavailable` (`"form": "missingChannels"` con `outputs`, o `"overlap"`), `panic.on`, `panic.off`,
+`network.lanFailed` (`port`, `host`, `detail`; `"form": "restoreFailed"` o `"notStarted"`; `ServerStartResult::errorArgs` los trae del servidor), `session.recoveryKept`, `session.originalCopyFailed` (`file`), `channel.chainOutGainRetired` (`channel`),
+`solo.cleared` (sin `args` propios; `"form": "listenOutputsChanged"`, `"deviceChanged"` o ninguna), `engine.moduleUnavailable` (`module`; `"form": "noId"`), `plugin.slowState` (`plugin`, `ms`), `thumbnail.unavailable` (`plugin`),
+`audio.deviceMissing` (`cause`), `data.migrated`, `data.migrationPartial` (`files`; `"form": "more"` añade `more`), `data.migrationPostponed`, `session.newerSchema` (`schema`, `supported`) y el error `internal` (`"form": "command"`, con `command`). Los avisos de los módulos (`ModuleNotice.args`) pasan tal cual si son un objeto JSON.
+
+**Avisos de la carga de sesión con `args` (WS-334, fase 4ab C3).** Todos los avisos `Warning` que `parseSession` deja al abrir
+una sesión llevan `args` con `"form"` cuando la plantilla tiene varias formas: `session.gainOutOfRange` (`"above"`,
+`"aboveNode"`, `"invalid"`, `"invalidNode"`, `"inputNotNumber"`, `"inputRange"`; `where` y `what` son piezas y las cantidades,
+objetos número de un decimal con `"sign": "always"`), `session.chainOutGainRetired` y `session.inputGainClamped` (sin forma,
+`"two"`, `"three"` o `"many"` según los canales; `"many"` (cuatro o más, WS-348) lleva `a`, `b` y `c` (los tres primeros) y `count` (cuántos más): «A, B, C y 2 más: …»), `session.unknownChannelKind`, `session.invalidBusWidth`,
+`session.busHasInput`, `session.invalidBusRole`, `session.unknownBusRole`, `session.invalidRouting` (`"outBus"`, `"sends"`,
+`"nodes"`, `"routing"`, `"sendTap"`), `session.missingField` / `session.invalidType` / `session.invalidId` y los de un destino,
+un tipo de nodo, un extremo o un puerto no válidos (`"form": "routing"`, `"routingElement"` o `"routingField"`; sus `args` son
+`channel`, `what` y, a veces, `field`), `session.duplicateNode` (`"sends"`, `"nodes"`), `session.danglingReference` (doce
+formas), `session.sidechainPort` (`"send"`, `"connectionNotPlugin"`, `"connection"`), `session.invalidConnection`,
+`session.routingCycle` (`"outBus"`, `"sendTap"`), `session.pluginStateEncoding`, `session.pluginStateHash`,
+`session.unknownScope`, `session.invalidColor`, `session.unknownTrigger`, `session.ndAboveNext`, `session.badLatencyBudget`,
+`session.badListen`, `session.invalidControl` (ocho formas; `binding` y `problem` son piezas), `session.foreignDataKept`
+(`"one"`, `"two"`, `"three"` y las mismas con `Routing`) y `session.newerSchema`. Los sujetos de cada texto («Canal 2 · Guitarra»,
+«Cue 4», «Plugin «Gate» (canal 3)», «un envío», «de la entrada del canal 3») son **piezas**: causas `{"code", "args"}` de
+`engine.cause.session.*` (`label.*`, `endpoint.from.*`, `endpoint.to.*`, `part.*`, `field.*`, `foreign.*`, `control.*`) que el
+cliente compone dentro del texto, nunca a más de dos niveles contados desde el texto. Los ids internos (`nd7`, `pl9`), lo que
+viene del archivo (`kind`, `role`, `color`, la toma guardada) y el nombre de un canal o de un plugin son datos y no se traducen.
+Un aviso sin `args` (un número que no cabe en un objeto número, un esquema mayor que 2^31)
+se enseña con `message`. Los `Info` del lector (`session.foreignKept`) no se reenvían a ningún cliente.
+
+**El motivo de que una sesión no abra** (`session.io.openFailed`, `session.openFailed`): `args.reason` es una causa
+`{"code": "session.<código>", "args": {…}}` que el cliente compone con `engine.cause.session.<código>[.<forma>]` cuando el
+error del lector la lleva (`invalidJson` con `"form": "syntax"` o `"root"`, `notASession`, `invalidSchemaVersion`, `invalidType`
+con las piezas `session.type.expected.*` y `session.type.actual.*`, `missingField`, `outOfRange`, `invalidId`, `unknownFormat`,
+`duplicateId`) y `session.noReason` si no queda ningún motivo; si no la lleva, el texto tal cual (`"reason": "…"`). Sólo
+un error cuyos `args` no pasen de un nivel dentro de la causa se publica así; un aviso que haga de motivo sale como texto.
 
 Los avisos no se guardan: un cliente que se conecta después no los recibe (lo que sigue siendo cierto está en el estado). Códigos
 que emite el motor (WS-025 b):
@@ -2301,7 +2490,7 @@ anterior no lo envía (el cliente lo lee como 0).
 | `protocol.badMessage` · `protocol.unknownType` | JSON ilegible o `type` desconocido |
 | `protocol.versionMismatch` · `protocol.handshakeRequired` | otra versión mayor; comando antes de `hello` |
 | `auth.invalidToken` · `auth.originRejected` | token inválido; `Origin` de navegador no permitido |
-| `limit.channels` · `limit.pluginInstances` · `limit.remoteClients` | límite de edición alcanzado (`details`: `used`, `max`) |
+| `limit.channels` · `limit.pluginInstances` · `limit.remoteClients` | límite de edición alcanzado (`details`: `used`, `max`; `args`: `max`, WS-334). `limit.channels` también si el canal pasa del límite y no se puede editar (`args.form = "inactive"`, `args.channel`) |
 | `notFound.node` · `notFound.channel` · `notFound.param` · `notFound.snapshot` · `notFound.plugin` | id inexistente (`notFound.plugin`: no está en el catálogo) |
 | `plugin.loadFailed` · `plugin.layoutUnsupported` · `plugin.noEditor` | fallo al instanciar; no acepta el ancho del canal; sin editor |
 | `session.io` · `session.readOnly` | error de disco; sesión de un esquema más nuevo (sólo "Guardar como") |

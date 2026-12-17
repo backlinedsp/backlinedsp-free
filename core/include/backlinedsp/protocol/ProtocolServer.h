@@ -137,6 +137,9 @@ struct ServerStartResult
     std::uint16_t port = 0;     ///< puerto WebSocket real dentro de [firstPort, lastPort]
     std::uint16_t httpPort = 0; ///< igual a port si HTTP comparte puerto; si no, port + kHttpPortFallbackOffset
     std::string error;
+    /// WS-334 (fase 4): `args` (JSON de un objeto) con los que el cliente compone `error` en su idioma
+    /// (`engine.notice.network.lanFailed[.<forma>]`); vacío = sin forma. Sólo lo rellena `setAllowLan`.
+    std::string errorArgs;
 };
 
 /// Servidor WebSocket + HTTP (/api/health, /api/state y estáticos del remoto). Biblioteca: ixwebsocket v12.1.0 con

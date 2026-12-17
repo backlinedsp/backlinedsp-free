@@ -41,7 +41,8 @@ void drawAlertsBell(juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colo
 CutsCounter::CutsCounter()
 {
     setWantsKeyboardFocus(true);
-    setTitle(juce::String::fromUTF8("0 cortes de audio. Abrir el panel de cortes"));
+    text_ = juce::String::fromUTF8(cuts::counterText(0).c_str());
+    setTitle(juce::String::fromUTF8(cuts::counterAccessibleName(CutsSummary{}, false).c_str()));
 }
 
 void CutsCounter::setSummary(const CutsSummary& summary, std::int64_t nowWallMs)
@@ -134,7 +135,7 @@ int CutsCounter::needFor(IndicatorLevel level, bool reserve) const
     const auto cutsShown = [&]() -> std::string
     {
         if (reserve && !label.cuts.empty() && summary_.total < 100)
-            return level == IndicatorLevel::Full ? "99 cortes" : "99";
+            return level == IndicatorLevel::Full ? cuts::counterText(99) : std::string("99");
         return label.cuts;
     }();
     switch (level)

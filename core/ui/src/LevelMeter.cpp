@@ -1,4 +1,5 @@
 #include "backlinedsp/ui/LevelMeter.h"
+#include "backlinedsp/ui/Tr.h"
 
 namespace backlinedsp::ui
 {
@@ -6,7 +7,7 @@ LevelMeter::LevelMeter()
 {
     setOpaque(true);
     setInterceptsMouseClicks(false, false);
-    setTitle("Medidor de nivel");
+    setTitle(tr("app.rack.meter.level"));
 }
 
 void LevelMeter::setLevels(const MeterLevels& levels)

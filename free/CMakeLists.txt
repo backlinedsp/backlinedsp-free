@@ -21,17 +21,10 @@ endif()
 
 target_sources(backlinedsp-free PRIVATE app/Main.cpp)
 
-# WS-132: commit corto para `--version` (se calcula al configurar; sin git queda "desconocido").
-find_package(Git QUIET)
-set(BACKLINEDSP_GIT_COMMIT "desconocido")
-if(Git_FOUND)
-    execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse --short HEAD
-        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-        OUTPUT_VARIABLE _ws_commit OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE _ws_commit_rc)
-    if(_ws_commit_rc EQUAL 0 AND NOT _ws_commit STREQUAL "")
-        set(BACKLINEDSP_GIT_COMMIT "${_ws_commit}")
-    endif()
-endif()
+# WS-132: identificador de la compilación para `--version`: el commit corto si hay git; en un árbol sin `.git` (espejo público),
+# el sello de instantánea `SNAPSHOT.txt` (WS-285 b-1); si no hay ninguno, "desconocido". Ver cmake/BacklineDSPVersionStamp.cmake.
+include(BacklineDSPVersionStamp)
+backlinedsp_resolve_build_stamp(BACKLINEDSP_GIT_COMMIT)
 target_compile_definitions(backlinedsp-free PRIVATE BACKLINEDSP_GIT_COMMIT="${BACKLINEDSP_GIT_COMMIT}")
 
 # WS-023: las definiciones de JUCE (JUCE_ASIO, JUCE_WEB_BROWSER...) viven en backlinedsp-juce (cmake/BacklineDSPJuce.cmake).

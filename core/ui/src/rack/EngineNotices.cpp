@@ -1,85 +1,87 @@
 #include "backlinedsp/ui/rack/EngineNotices.h"
 
+#include "backlinedsp/i18n/I18n.h"
+#include "backlinedsp/ui/rack/EngineText.h"
+
 #include <algorithm>
 #include <optional>
 
 namespace backlinedsp::ui
 {
+// WS-334 (2b): los textos fijos de la interfaz salen del catálogo de la app (`app.shell.engine.notice.*` y
+// `app.shell.restart.*`, éste para los del reinicio, 2a3); el español es el de siempre, carácter a carácter. Hilo de
+// mensajes (ADR-0019 §2).
 std::string textUiLost(const std::string& clock)
 {
-    return "La interfaz se cerr\xC3\xB3 de forma inesperada a las " + clock + ". El audio no se cort\xC3\xB3.";
+    return i18n::tr("app.shell.engine.notice.uiLost", {{"time", std::string_view(clock)}});
 }
 
 std::string textAdoptedLive(const std::string& clock)
 {
-    return "BacklineDSP ya estaba sonando sin ventana desde las " + clock +
-           ". Esta ventana se ha conectado a \xC3\xA9l.";
+    return i18n::tr("app.shell.engine.notice.adoptedLive", {{"time", std::string_view(clock)}});
 }
 
 std::string textAdoptedHeadless()
 {
-    return "Conectado a un motor independiente: no se cerrar\xC3\xA1 al salir.";
+    return i18n::tr("app.shell.engine.notice.adoptedHeadless");
 }
 
 std::string textUiLostGaveUp(int times)
 {
-    return "La interfaz se cerr\xC3\xB3 " + std::to_string(times) +
-           " veces seguidas; el audio sigui\xC3\xB3 sonando. Si vuelve a pasar, guarda el informe de "
-           "diagn\xC3\xB3stico.";
+    return i18n::tr("app.shell.engine.notice.uiLostGaveUp", {{"times", times}});
 }
 
 std::string textVersionMismatch(const std::string& engineVersion, const std::string& appVersion)
 {
-    return "El motor en marcha es la " + engineVersion + " y esta aplicaci\xC3\xB3n la " + appVersion + ".";
+    return i18n::tr("app.shell.engine.notice.versionMismatch",
+                    {{"engine", std::string_view(engineVersion)}, {"app", std::string_view(appVersion)}});
 }
 
 std::string textRestartConfirm()
 {
-    return "Reiniciar el motor corta el audio unos segundos.";
+    return i18n::tr("app.shell.restart.cutsAudio");
 }
 
 std::string textVersionMismatchForeign(const std::string& engineVersion, const std::string& appVersion)
 {
-    return textVersionMismatch(engineVersion, appVersion) + " Reinícialo desde donde lo lanzaste.";
+    return i18n::tr("app.shell.engine.notice.versionMismatchForeign",
+                    {{"engine", std::string_view(engineVersion)}, {"app", std::string_view(appVersion)}});
 }
 
 std::string textLeaveShow()
 {
-    return "Sal de SHOW para reiniciar el motor.";
+    return i18n::tr("app.shell.restart.leaveShow");
 }
 
 std::string textOtherWindow()
 {
-    return "Otra ventana está usando este motor. Ciérrala y vuelve a intentarlo.";
+    return i18n::tr("app.shell.restart.otherWindow");
 }
 
 std::string textUnsavedChanges()
 {
-    return "Hay cambios sin guardar que no se pueden guardar aquí. Guarda la sesión con otro nombre y vuelve a "
-           "intentarlo.";
+    return i18n::tr("app.shell.restart.unsavedChanges");
 }
 
 std::string textRestarting()
 {
-    return "Reiniciando el motor\xE2\x80\xA6";
+    return i18n::tr("app.shell.restart.progress");
 }
 
 std::string textRestartFailed()
 {
-    return "El motor no ha vuelto a arrancar. Cierra BacklineDSP y \xC3\xA1"
-           "brelo de nuevo.";
+    return i18n::tr("app.shell.restart.didNotStart");
 }
 
 std::string textSessionImported(const std::string& sessionPath)
 {
     const auto slash = sessionPath.find_last_of("/\\");
     const auto name = slash == std::string::npos ? sessionPath : sessionPath.substr(slash + 1);
-    return "Esta sesión es de Workstage. Al guardar se creará «" + name +
-           "». El archivo .wstage original no se modifica.";
+    return i18n::tr("app.shell.engine.notice.sessionImported", {{"name", std::string_view(name)}});
 }
 
 std::optional<EngineNoticePlan> planDataNotice(const std::string& code, const std::string& message, bool warning,
-                                               EngineNoticeMemory& memory)
+                                               EngineNoticeMemory& memory, std::string_view args)
 {
     if (code.rfind("data.migrat", 0) != 0 || message.empty())
         return std::nullopt;
@@ -90,7 +92,7 @@ std::optional<EngineNoticePlan> planDataNotice(const std::string& code, const st
     plan.kind = EngineNoticeKind::DataMigration;
     plan.key = kKeyDataMigration;
     plan.warning = warning;
-    plan.text = message;
+    plan.text = composeEngineText(EngineTextKind::Notice, code, args, message);
     return plan;
 }
 

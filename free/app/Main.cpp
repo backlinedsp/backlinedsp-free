@@ -29,6 +29,8 @@
 #include "backlinedsp/ui/FontRegistry.h"
 #include "backlinedsp/ui/Gallery.h"
 #include "backlinedsp/ui/RackDemo.h"
+#include "backlinedsp/ui/SystemQuit.h" // WS-324
+#include "backlinedsp/ui/UiRestart.h"  // WS-344
 
 #include <iostream>
 
@@ -39,7 +41,7 @@ namespace
 constexpr backlinedsp::EditionLimits kEditionLimits = backlinedsp::kFreeEditionLimits;
 static_assert(backlinedsp::isUnlimited(kEditionLimits.channels) &&
                   backlinedsp::isUnlimited(kEditionLimits.pluginInstances) && kEditionLimits.remoteClients == 1,
-              "Free: canales y plugins sin tope, 1 cliente remoto (WS-187)");
+              "Free: canales y plugins sin tope, 1 cliente remoto");
 // --- fin WS-016 ---
 
 // Ventana de la galería de widgets (WS-030): `backlinedsp-free --ui-gallery [--density=compact|normal|touch]
@@ -209,8 +211,9 @@ public:
         }
 
         // WS-039 (b): composition root. Lanza el motor hijo, conecta y abre la ventana principal.
-        root =
-            std::make_unique<backlinedsp::ui::AppRoot>(appRootOptions(commandLine), [this] { systemRequestedQuit(); });
+        // WS-324: AppRoot recibe la salida FINAL (SystemQuit::finalQuit); systemRequestedQuit() pasa antes por el
+        // aviso.
+        root = std::make_unique<backlinedsp::ui::AppRoot>(appRootOptions(commandLine), systemQuit.finalQuit());
         root->start();
         // WS-249 (b), S6: un archivo que el sistema entregó antes de que existiera la ventana (macOS, apertura en
         // frío).
@@ -248,9 +251,11 @@ public:
             pendingSecondInstance = commandLine;
     }
 
+    // WS-324: ⌘Q / Dock (macOS) y cierre de sesión o apagado (Windows) pasan por el mismo flujo que Archivo › Salir;
+    // sin interfaz (roles de motor, demos) se cierra directamente.
     void systemRequestedQuit() override
     {
-        quit();
+        systemQuit.requested(root.get());
     }
 
 private:
@@ -324,11 +329,15 @@ private:
         // WS-261 (parte c de WS-190, ADR-0015 D1 y D5): la Free ya no tiene «Procesos» (es de la Pro) y sólo menciona
         // que la Pro existe, con una línea en Ajustes › Datos y sesión › Versiones.
         options.editionNote = std::string(backlinedsp::free_app::kProEditionNote);
+        options.editionNoteKey = std::string(backlinedsp::free_app::kProEditionNoteKey);
         return options;
     }
 
-    std::unique_ptr<backlinedsp::ui::AppRoot> root; // WS-039 (b)
-    juce::String pendingSecondInstance;             // WS-249 (b)
+    // WS-324: la salida final debe ser quit(), nunca systemRequestedQuit() (bucle). Antes que `root`: se destruye
+    // después.
+    backlinedsp::ui::SystemQuit systemQuit{[this] { quit(); }}; // WS-324
+    std::unique_ptr<backlinedsp::ui::AppRoot> root;             // WS-039 (b)
+    juce::String pendingSecondInstance;                         // WS-249 (b)
     std::unique_ptr<GalleryWindow> galleryWindow;
     std::unique_ptr<RackWindow> rackWindow;
 };
@@ -352,6 +361,7 @@ constexpr const char* kHelpText =
     "  --list-audio-devices    lista backends y dispositivos de audio y sale\n"
     "  --ui-gallery            galer\xc3\xad"
     "a de widgets\n"
+    "  --lang=<idioma>         idioma de la interfaz (p. ej. es, en); manda sobre las preferencias y el sistema\n"
     "Sin opciones abre la aplicaci\xc3\xb3n.\n";
 
 /// Escribe en la consola o tubería de salida. En Windows la app es de subsistema GUI: usa la salida estándar si
@@ -412,6 +422,9 @@ JUCE_MAIN_FUNCTION
     int exitCode = 0;
     if (handleInfoFlags(argc, argv, exitCode))
         return exitCode;
+    // WS-344: la interfaz que se reinicia para cambiar de idioma espera aquí a que la anterior termine (el candado de
+    // instancia única no se suelta antes); sin `--wait-pid=` no hace nada.
+    backlinedsp::ui::waitForPreviousInterface(argc, argv);
     juce::JUCEApplicationBase::createInstance = &juce_CreateApplication;
     return juce::JUCEApplicationBase::main(JUCE_MAIN_FUNCTION_ARGS);
 }

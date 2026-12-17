@@ -1,4 +1,5 @@
 #include "backlinedsp/ui/rack/RackLogic.h"
+#include "backlinedsp/i18n/I18n.h"
 
 #include "backlinedsp/edition/LimitChecks.h"
 #include "backlinedsp/session/ActiveSet.h"
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <unordered_map>
 
 namespace backlinedsp::ui
 {
@@ -85,7 +87,7 @@ std::string signedDb(float db)
     return formatDbUnitText(static_cast<double>(db)); // WS-140
 }
 
-SnapshotView makeSnapshotView(const SessionModel& session, const Snapshot& sn);
+SnapshotView makeSnapshotView(const Snapshot& sn);
 
 const PluginModel* lookupPlugin(const SessionModel& session, PluginId id)
 {
@@ -97,27 +99,15 @@ const PluginModel* lookupPlugin(const SessionModel& session, PluginId id)
 
 namespace
 {
-SnapshotView makeSnapshotView(const SessionModel& session, const Snapshot& sn)
+SnapshotView makeSnapshotView(const Snapshot& sn)
 {
     SnapshotView v;
     v.id = sn.id;
     v.name = sn.name;
     v.trigger = sn.trigger;
     v.keyTrigger = sn.keyTrigger;
-    for (const auto& c : sn.channels)
-    {
-        const auto* ch = findChannel(session, c.channel);
-        if (ch == nullptr)
-            continue;
-        const auto position = static_cast<int>(ch - session.channels.data()) + 1;
-        v.channelLines.push_back(std::to_string(position) + "  " + ch->name + "  " + signedDb(c.gainDb) +
-                                 (c.mute ? "  MUTE" : ""));
-    }
-    for (const auto& p : sn.plugins)
-        if (const auto* pm = lookupPlugin(session, p.plugin))
-            v.pluginLines.push_back((pm->label.empty() ? pm->ref.name : pm->label) +
-                                    (p.bypass ? "  BYPASS" : "  activo"));
-    // WS-081: los valores tal cual, para comparar con el estado vivo.
+    // WS-317: sin líneas de texto (`snapshotLines` las compone en la interfaz). WS-081: los valores tal cual, para
+    // comparar con el estado vivo.
     for (const auto& c : sn.channels)
         v.values.channels.push_back({c.channel, c.gainDb, c.mute});
     for (const auto& p : sn.plugins)
@@ -141,8 +131,8 @@ float estimatedLatencyMs(const PluginModel& plugin) noexcept
     return table[plugin.id.value % 5u];
 }
 
-RackState buildRackState(const SessionModel& session, const EditionLimits& limits, const std::vector<ChannelId>& soloed,
-                         bool showMode)
+RackState buildRackData(const SessionModel& session, const EditionLimits& limits, const std::vector<ChannelId>& soloed,
+                        bool showMode)
 {
     RackState s;
     s.showName = session.name;
@@ -192,9 +182,8 @@ RackState buildRackState(const SessionModel& session, const EditionLimits& limit
         float graphLatency = -1.0f;
         if (!ch.routing.empty())
         {
-            const ChainState graph = buildChainState(session, ch.id);
+            const ChainState graph = buildChainState(session, ch.id, ChainText::Skip); // WS-317: sin i18n
             cv.shape = graph.shape;
-            cv.shapeReason = graph.shapeReason;
             std::vector<const ChainNodeView*> plugins;
             for (const auto& node : graph.nodes)
                 if (node.kind == ChainNodeKind::Plugin)
@@ -216,14 +205,8 @@ RackState buildRackState(const SessionModel& session, const EditionLimits& limit
             line.toSidechain = send.toSidechain;
             line.gainDb = send.gainDb;
             line.mute = send.mute;
-            line.tap = tapOfSend(send); // WS-166 (b)
-            if (send.toSidechain.isValid())
-                line.text = std::string(kArrow) + " " + sidechainTargetName(session, send.toSidechain);
-            else if (const auto* bus = findChannel(session, send.toBus))
-                line.text = std::string(kArrow) + " " + bus->name;
-            else
-                line.text = std::string(kArrow) + " ?";
-            cv.sends.push_back(std::move(line));
+            line.tap = tapOfSend(send);          // WS-166 (b)
+            cv.sends.push_back(std::move(line)); // el texto («→ Bus FX») lo pone `composeRackTexts`
         }
         float chainLatency = 0.0f;
         for (const auto pid : order)
@@ -240,7 +223,6 @@ RackState buildRackState(const SessionModel& session, const EditionLimits& limit
                 sv.missing = p->missing;
                 sv.active = cv.active && containsId(active.activePlugins, pid);
                 sv.latencyMs = estimatedLatencyMs(*p);
-                sv.scBadge = sidechainBadge(session, pid);
                 sv.noSidechain = p->sidechainChannels.has_value() && *p->sidechainChannels == 0;
                 sv.keyKnown = p->sidechainChannels.has_value() && *p->sidechainChannels > 0; // WS-204
                 if (sv.active && !sv.bypass)
@@ -262,7 +244,7 @@ RackState buildRackState(const SessionModel& session, const EditionLimits& limit
     s.usage = computeUsage(active, limits, 0);
 
     for (const auto& sn : session.snapshots)
-        s.snapshots.push_back(makeSnapshotView(session, sn));
+        s.snapshots.push_back(makeSnapshotView(sn));
     // WS-081: valores vivos (mismos campos que guarda un snapshot). Los parámetros salen de la proyección de la sesión;
     // la fuente del protocolo los sustituye por los del documento de estado.
     for (const auto& c : session.channels)
@@ -285,6 +267,78 @@ RackState buildRackState(const SessionModel& session, const EditionLimits& limit
             if (session.snapshots[i].id == *session.activeSnapshot)
                 s.activeSnapshotIndex = static_cast<int>(i);
     return s;
+}
+
+void composeRackTexts(RackState& rack, const SessionModel& session)
+{
+    // `buildRackData` recorre `session.channels` en orden: el canal i del estado es el i de la sesión.
+    const std::size_t count = std::min(rack.channels.size(), session.channels.size());
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        ChannelView& cv = rack.channels[i];
+        const ChannelModel& ch = session.channels[i];
+        if (cv.id != ch.id)
+            continue;
+        cv.shapeReason = shapeReasonText(cv.shape);
+        for (auto& line : cv.sends)
+        {
+            if (line.toSidechain.isValid())
+                line.text = std::string(kArrow) + " " + sidechainTargetName(session, line.toSidechain);
+            else if (const auto* bus = findChannel(session, line.toBus))
+                line.text = std::string(kArrow) + " " + bus->name;
+            else
+                line.text = std::string(kArrow) + " ?";
+        }
+        for (auto& slot : cv.slots)
+        {
+            slot.scBadge = sidechainBadge(session, slot.id);
+            if (!slot.scBadge.empty() && lookupPlugin(session, slot.id) == nullptr) // un slot sin plugin no lleva badge
+                slot.scBadge.clear();
+        }
+    }
+}
+
+RackState buildRackState(const SessionModel& session, const EditionLimits& limits, const std::vector<ChannelId>& soloed,
+                         bool showMode)
+{
+    RackState s = buildRackData(session, limits, soloed, showMode);
+    composeRackTexts(s, session);
+    return s;
+}
+
+SnapshotLines snapshotLines(const RackState& state, const SnapshotView& snapshot)
+{
+    SnapshotLines lines;
+    lines.channels.reserve(snapshot.values.channels.size());
+    for (const auto& c : snapshot.values.channels)
+    {
+        const auto it = std::find_if(state.channels.begin(), state.channels.end(),
+                                     [&c](const ChannelView& cv) { return cv.id == c.id; });
+        if (it == state.channels.end())
+            continue;
+        const auto position = static_cast<int>(it - state.channels.begin()) + 1;
+        const auto gain = signedDb(c.gainDb);
+        lines.channels.push_back(
+            c.mute ? i18n::tr("app.rack.cue.channelMute", {{"position", position}, {"name", it->name}, {"gain", gain}})
+                   : i18n::tr("app.rack.cue.channel", {{"position", position}, {"name", it->name}, {"gain", gain}}));
+    }
+    // El nombre de un plugin es la etiqueta de su slot (el id de un plugin que no está en ninguna cadena no sale).
+    std::unordered_map<std::uint32_t, const SlotView*> slots;
+    for (const auto& cv : state.channels)
+        for (const auto& slot : cv.slots)
+            if (!(slot.missing && slot.label == "?"))
+                slots.emplace(slot.id.value, &slot);
+    lines.plugins.reserve(snapshot.values.plugins.size());
+    for (const auto& p : snapshot.values.plugins)
+    {
+        const auto it = slots.find(p.id.value);
+        if (it == slots.end())
+            continue;
+        const auto& name = it->second->label;
+        lines.plugins.push_back(p.bypass ? i18n::tr("app.rack.cue.pluginBypass", {{"name", name}})
+                                         : i18n::tr("app.rack.cue.pluginActive", {{"name", name}}));
+    }
+    return lines;
 }
 
 ChannelModel* findChannel(SessionModel& session, ChannelId id)
@@ -527,21 +581,24 @@ std::string freeIndicatorText(const RackState& state)
         return {};
     // Con tope: «4/4 canales · 5/5 plugins (Free)»; sin tope (la Free actual, WS-187): «N canales · M plugins», sin
     // «/».
-    const auto part = [](const LimitUsage& usage, const char* one, const char* many)
-    {
-        if (isUnlimited(usage.max))
-            return std::to_string(usage.used) + " " + (usage.used == 1 ? one : many);
-        return std::to_string(usage.used) + "/" + std::to_string(usage.max) + " " + many;
-    };
-    const bool capped = !isUnlimited(state.usage.channels.max) || !isUnlimited(state.usage.pluginInstances.max);
-    return part(state.usage.channels, "canal", "canales") + " \xC2\xB7 " +
-           part(state.usage.pluginInstances, "plugin", "plugins") + (capped ? " (Free)" : "");
+    const auto& ch = state.usage.channels;
+    const auto& pl = state.usage.pluginInstances;
+    const bool capped = !isUnlimited(ch.max) || !isUnlimited(pl.max);
+    const auto channels = isUnlimited(ch.max)
+                              ? i18n::tr("app.rack.free.channels", {{"count", ch.used}})
+                              : i18n::tr("app.rack.free.channelsCapped", {{"used", ch.used}, {"max", ch.max}});
+    const auto plugins = isUnlimited(pl.max)
+                             ? i18n::tr("app.rack.free.plugins", {{"count", pl.used}})
+                             : i18n::tr("app.rack.free.pluginsCapped", {{"used", pl.used}, {"max", pl.max}});
+    // «(Free)» es el nombre de la edición: no se traduce y `RackModeBar::setState` lo busca tal cual.
+    const auto text = i18n::tr("app.rack.free.summary", {{"channels", channels}, {"plugins", plugins}});
+    return capped ? text + " (Free)" : text;
 }
 
 std::string snapshotText(const RackState& state)
 {
     if (state.activeSnapshotIndex < 0 || state.activeSnapshotIndex >= static_cast<int>(state.snapshots.size()))
-        return "Sin cue";
+        return i18n::tr("app.rack.cue.none");
     const auto& sn = state.snapshots[static_cast<std::size_t>(state.activeSnapshotIndex)];
     return cueLabel(state.activeSnapshotIndex + 1, sn.name);
 }
@@ -553,7 +610,7 @@ std::string rateText(const RackState& state)
 
 std::string latencyText(const RackState& state)
 {
-    return "Latencia: " + formatMsValueText(static_cast<double>(state.latencyMs)); // WS-140
+    return i18n::tr("app.rack.latency", {{"value", formatMsValueText(static_cast<double>(state.latencyMs))}}); // WS-140
 }
 
 std::string describeResult(CommandResult result)
@@ -564,15 +621,15 @@ std::string describeResult(CommandResult result)
     case CommandResult::NoChange:
         return {};
     case CommandResult::NotFound:
-        return "Elemento no encontrado";
+        return i18n::tr("app.rack.result.notFound");
     case CommandResult::Locked:
-        return "Bloqueado por modo show";
+        return i18n::tr("app.rack.result.locked");
     case CommandResult::LimitReached:
-        return "L\xC3\xADmite de la edici\xC3\xB3n alcanzado";
+        return i18n::tr("app.rack.result.limit");
     case CommandResult::Invalid:
-        return "Operaci\xC3\xB3n no v\xC3\xA1lida";
+        return i18n::tr("app.rack.result.invalid");
     case CommandResult::Unsupported:
-        return "A\xC3\xBAn no disponible";
+        return i18n::tr("app.rack.result.unsupported");
     }
     return {};
 }

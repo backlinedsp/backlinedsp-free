@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/rack/ChainLogic.h"
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/DesignText.h"
 #include "backlinedsp/ui/PluginFamily.h"
 #include "backlinedsp/ui/rack/ChannelsLogic.h"
@@ -18,8 +19,6 @@ namespace backlinedsp::ui
 {
 namespace
 {
-constexpr const char* kLocked = "  (bloqueado)";
-
 int scaled(int value, double zoom) noexcept
 {
     return static_cast<int>(std::lround(static_cast<double>(value) * zoom));
@@ -49,9 +48,36 @@ ChoiceEntry entry(std::string id, const std::string& text, bool locked)
 {
     ChoiceEntry e;
     e.id = std::move(id);
-    e.text = locked ? text + kLocked : text;
+    e.text = locked ? i18n::tr("app.chain.menu.locked", {{"text", text}}) : text;
     e.dimmed = locked;
     return e;
+}
+} // namespace
+
+std::string joinText(const std::string& a, const std::string& b)
+{
+    return i18n::tr("app.chain.join", {{"a", a}, {"b", b}});
+}
+
+namespace
+{
+/// «1-2», «1, 3», «3-4, 7» (ordenados, sin repetir): las puertas físicas sin el prefijo «Sal » del Rack.
+std::string portsRangeText(std::vector<int> v)
+{
+    std::sort(v.begin(), v.end());
+    v.erase(std::unique(v.begin(), v.end()), v.end());
+    std::string out;
+    for (std::size_t i = 0; i < v.size();)
+    {
+        std::size_t j = i;
+        while (j + 1 < v.size() && v[j + 1] == v[j] + 1)
+            ++j;
+        out += (out.empty() ? "" : ", ") + std::to_string(v[i]);
+        if (j > i)
+            out += "-" + std::to_string(v[j]);
+        i = j + 1;
+    }
+    return out;
 }
 } // namespace
 
@@ -452,25 +478,26 @@ std::vector<ChoiceEntry> nodeMenuEntries(const ChainNodeView& node, bool showMod
     {
         ChoiceEntry bypass;
         bypass.id = "bypass";
-        bypass.text = node.bypass ? "Quitar bypass" : "Bypass"; // el bypass sigue operativo con SHOW
+        bypass.text = i18n::tr(node.bypass ? "app.chain.menu.unbypass"
+                                           : "app.chain.bypass"); // el bypass sigue operativo con SHOW
         if (bypassAllowed)
             e.push_back(bypass);
-        e.push_back(entry("parallel-with", "+ Rama en paralelo", showMode));
-        e.push_back(entry("plugin-after", "+ Plugin detr\xC3\xA1s", showMode));
+        e.push_back(entry("parallel-with", i18n::tr("app.chain.menu.parallel"), showMode));
+        e.push_back(entry("plugin-after", i18n::tr("app.chain.menu.pluginAfter"), showMode));
         ChoiceEntry sep;
         sep.separator = true;
         e.push_back(sep);
-        e.push_back(entry("remove-plugin", "Quitar plugin", showMode));
+        e.push_back(entry("remove-plugin", i18n::tr("app.chain.menu.removePlugin"), showMode));
         break;
     }
     case ChainNodeKind::Sum:
         // WS-203: la unión se deshace sola al quitar una rama; con dos o más entradas no se ofrece quitarla.
-        e.push_back(entry("plugin-after", "+ Plugin detr\xC3\xA1s", showMode));
+        e.push_back(entry("plugin-after", i18n::tr("app.chain.menu.pluginAfter"), showMode));
         if (node.inputs < 2)
-            e.push_back(entry("remove-sum", "Quitar uni\xC3\xB3n", showMode));
+            e.push_back(entry("remove-sum", i18n::tr("app.chain.menu.removeSum"), showMode));
         break;
     case ChainNodeKind::Send:
-        e.push_back(entry("remove-send", "Quitar env\xC3\xADo", showMode));
+        e.push_back(entry("remove-send", i18n::tr("app.chain.menu.removeSend"), showMode));
         break;
     default: // WS-163 (b): el fin de canal y el fader no tienen menú; los envíos se crean en la columna
         break;
@@ -531,10 +558,8 @@ std::string loopReason(const RackState& rack, ChannelId from, ChannelId destinat
 {
     const auto* a = viewById(rack, from);
     const auto* b = viewById(rack, destinationChannel);
-    return "Crear\xC3\xAD"
-           "a un bucle: \xC2\xAB" +
-           (b != nullptr ? b->name : std::string("?")) + "\xC2\xBB ya llega a \xC2\xAB" +
-           (a != nullptr ? a->name : std::string("?")) + "\xC2\xBB";
+    return i18n::tr("app.chain.loop", {{"to", b != nullptr ? b->name : std::string("?")},
+                                       {"from", a != nullptr ? a->name : std::string("?")}});
 }
 } // namespace
 
@@ -571,7 +596,7 @@ std::string rackLabel(const RackState& rack, std::size_t index)
 
 std::string keyShowReason()
 {
-    return "Bloqueado por el modo SHOW: el routing no cambia durante el show";
+    return i18n::tr("app.rack.strip.routeLocked");
 }
 
 std::string keySourceEntryId(const KeySourceEntry& entry)
@@ -594,11 +619,11 @@ std::vector<KeySourceEntry> keySourceEntries(const RackState& rack, PluginId tar
                 current.push_back(c.id);
     const bool viaCable = current.empty() && !where.slot->scBadge.empty();
 
-    const std::string cableReason = "La key llega por un cable de la Cadena: se cambia all\xC3\xAD, quitando el cable";
+    const std::string cableReason = i18n::tr("app.chain.key.viaCable");
     if (viaCable)
     {
         KeySourceEntry e;
-        e.text = "Por un cable de la Cadena";
+        e.text = i18n::tr("app.chain.key.cableEntry");
         e.cable = true;
         e.current = true;
         e.dimmed = true;
@@ -650,7 +675,8 @@ std::vector<ChoiceEntry> keySourceChoices(const std::vector<KeySourceEntry>& ent
     {
         ChoiceEntry c;
         c.id = keySourceEntryId(e);
-        c.text = e.current && !e.cable ? e.text + "  \xC2\xB7 actual" : e.text; // la actual lleva una marca en texto
+        c.text = e.current && !e.cable ? i18n::tr("app.rack.route.current", {{"text", e.text}})
+                                       : e.text; // la actual lleva una marca en texto
         c.current = e.current;
         c.dimmed = e.dimmed;
         c.enabled = !e.dimmed;
@@ -735,18 +761,24 @@ std::string keyCellText(const std::vector<std::string>& origins, int maxWidth,
                         const std::function<int(const std::string&)>& measure)
 {
     if (origins.empty())
-        return "KEY";
-    const std::string prefix = "KEY \xE2\x86\x90 ";
+        return i18n::tr("app.chain.key.label");
+    const auto cell = [](const std::string& sources)
+    { return i18n::tr("app.chain.key.badge", {{"sources", sources}}); };
     const auto fits = [&](const std::string& text) { return measure(text) <= maxWidth; };
     std::string joined;
     for (std::size_t i = 0; i < origins.size(); ++i)
         joined += (i > 0 ? ", " : "") + origins[i];
-    if (fits(prefix + joined))
-        return prefix + joined;
-    const std::string extra = origins.size() > 1 ? " +" + std::to_string(origins.size() - 1) : std::string();
+    if (fits(cell(joined)))
+        return cell(joined);
+    // «+N»: cuántos orígenes más hay detrás del primero (plantilla completa, no un trozo pegado).
+    const auto withExtra = [&](const std::string& names)
+    {
+        return origins.size() > 1 ? i18n::tr("app.chain.key.more", {{"names", names}, {"count", origins.size() - 1}})
+                                  : names;
+    };
     const std::string& first = origins.front();
-    if (fits(prefix + first + extra))
-        return prefix + first + extra;
+    if (fits(cell(withExtra(first))))
+        return cell(withExtra(first));
 
     // Se acorta el nombre del canal, nunca su número («12 Coros L» -> «12 Coro…»).
     std::size_t split = 0;
@@ -760,11 +792,11 @@ std::string keyCellText(const std::vector<std::string>& origins, int maxWidth,
         if ((static_cast<unsigned char>(name[i]) & 0xC0) != 0x80)
             cuts.push_back(i);
     const std::size_t floorChars = head.empty() ? 1 : 0;
-    std::string best = prefix + head + "\xE2\x80\xA6" + extra;
+    std::string best = cell(withExtra(head + "\xE2\x80\xA6"));
     for (std::size_t keepChars = cuts.size(); keepChars-- > floorChars;)
     {
         const std::size_t end = keepChars < cuts.size() ? cuts[keepChars] : name.size();
-        const std::string candidate = prefix + head + name.substr(0, end) + "\xE2\x80\xA6" + extra;
+        const std::string candidate = cell(withExtra(head + name.substr(0, end) + "\xE2\x80\xA6"));
         best = candidate;
         if (fits(candidate))
             return candidate;
@@ -792,7 +824,7 @@ std::string proposedBusName(const RackState& rack, PluginFamily family, const st
 
 std::string endOfChannelLabel()
 {
-    return "Fader \xE2\x96\xB8"; // «Fader ▸»
+    return i18n::tr("app.chain.node.endOfChannel"); // «Fader ▸»
 }
 
 ChainState consoleCanvas(const ChainState& full)
@@ -871,8 +903,7 @@ ChainState consoleCanvas(const ChainState& full)
             n.inputs = static_cast<int>(std::count_if(out.edges.begin(), out.edges.end(), [&n](const ChainEdgeView& e)
                                                       { return e.to == n.id && e.port == InputPort::Main; }));
             if (n.kind == ChainNodeKind::Sum)
-                n.label =
-                    std::string("\xE2\x8A\x95 ") + std::to_string(n.inputs) + (n.inputs == 1 ? " rama" : " ramas");
+                n.label = i18n::tr("app.chain.node.sum", {{"count", n.inputs}});
         }
         maxColumn = std::max(maxColumn, n.column);
         maxRow = std::max(maxRow, n.row);
@@ -893,13 +924,14 @@ std::string joinCaption(const ChainState& state, const ChainNodeView& node)
 {
     if (!hasJoin(node))
         return {};
-    std::string text = std::to_string(node.inputs) + (node.inputs == 1 ? " rama" : " ramas");
+    std::string text = i18n::tr("app.chain.join.branches", {{"count", node.inputs}});
     float pdc = 0.0f;
     for (const auto& e : state.edges)
         if (e.to == node.id && e.port == InputPort::Main)
             pdc = std::max(pdc, e.pdcDelayMs);
     if (pdc >= 0.05f)
-        text += " \xC2\xB7 PDC " + formatNumberText(static_cast<double>(pdc), 1, true) + " ms";
+        text = i18n::tr("app.chain.join.pdc",
+                        {{"text", text}, {"pdc", formatNumberText(static_cast<double>(pdc), 1, true)}});
     return text;
 }
 
@@ -954,7 +986,15 @@ std::vector<bool> chooseCableLabels(const std::vector<CableLabelCandidate>& cand
 
 std::string inputSelectorText(const ChainNodeView& input)
 {
-    return input.badge.empty() ? std::string("Entrada") : input.badge;
+    return input.badge.empty() ? i18n::tr("app.chain.node.input") : input.badge;
+}
+
+std::vector<std::string> inputSelectorForms(const ChainNodeView& input)
+{
+    std::vector<std::string> forms{inputSelectorText(input)};
+    if (!input.badgeShort.empty() && input.badgeShort != forms.front())
+        forms.push_back(input.badgeShort);
+    return forms;
 }
 
 std::string routingShowReason()
@@ -974,7 +1014,8 @@ std::vector<ChoiceEntry> inputPatchChoices(const RackState& rack, ChannelId chan
         ChoiceEntry e;
         e.id = "patch:" + std::to_string(i);
         e.current = options[i].current;
-        e.text = e.current ? options[i].menuText + "  \xC2\xB7 actual" : options[i].menuText; // la vigente lleva marca
+        e.text = e.current ? i18n::tr("app.rack.route.current", {{"text", options[i].menuText}})
+                           : options[i].menuText; // la vigente lleva marca
         if (showMode)
         {
             e.dimmed = true;
@@ -1014,10 +1055,8 @@ int widthOfInputs(std::vector<int> ports)
 
 std::string pluginsRestartNotice(int plugins, const std::string& channelName)
 {
-    const std::string name = channelName.empty() ? std::string("este canal") : channelName;
-    if (plugins == 1)
-        return "El plugin de " + name + " se reiniciar\xC3\xA1";
-    return "Los " + std::to_string(plugins) + " plugins de " + name + " se reiniciar\xC3\xA1n";
+    const std::string name = channelName.empty() ? i18n::tr("app.chain.thisChannel") : channelName;
+    return i18n::tr("app.chain.restart", {{"count", plugins}, {"name", name}});
 }
 
 InputWidthChange inputWidthChange(const RackState& rack, ChannelId channel, const std::vector<int>& ports)
@@ -1039,12 +1078,12 @@ InputWidthChange inputWidthChange(const RackState& rack, ChannelId channel, cons
 
 std::string sendMissingShowReason()
 {
-    return "Este envío aún no existe: créalo fuera del SHOW";
+    return i18n::tr("app.chain.send.missingShow");
 }
 
 std::string sendNeedsFaderNotice()
 {
-    return "Sube el fader para crear el envío";
+    return i18n::tr("app.chain.send.needsFader");
 }
 
 std::vector<SendRow> channelSendRows(const RackState& rack, ChannelId channel, bool showMode)
@@ -1124,16 +1163,16 @@ BusReceives busReceives(const RackState& rack, ChannelId bus)
     }
     if (out.channels == 0)
     {
-        out.title = "RECIBE DE \xC2\xB7 ning\xC3\xBAn canal";
-        out.summary = "Toca para enviarle un canal";
+        out.title = i18n::tr("app.chain.receives.none");
+        out.summary = i18n::tr("app.chain.receives.tapToSend");
         return out;
     }
-    out.title = "RECIBE DE \xC2\xB7 " + std::to_string(out.channels) + (out.channels == 1 ? " canal" : " canales");
+    out.title = i18n::tr("app.chain.receives.title", {{"count", out.channels}});
     constexpr std::size_t kShown = 2;
     for (std::size_t i = 0; i < parts.size() && i < kShown; ++i)
-        out.summary += (i == 0 ? "" : " \xC2\xB7 ") + parts[i];
+        out.summary = i == 0 ? parts[i] : joinText(out.summary, parts[i]);
     if (parts.size() > kShown)
-        out.summary += " \xC2\xB7 +" + std::to_string(parts.size() - kShown);
+        out.summary = i18n::tr("app.chain.receives.more", {{"text", out.summary}, {"count", parts.size() - kShown}});
     return out;
 }
 
@@ -1203,7 +1242,7 @@ std::vector<RouteEntry> goesToEntries(const RackState& rack, ChannelId channel, 
     RouteEntry created;
     created.kind = RouteEntry::Kind::NewGroup;
     created.id = "group:new";
-    created.text = "+ Nuevo grupo\xE2\x80\xA6";
+    created.text = i18n::tr("app.chain.route.newGroup");
     created.separatorBefore = first;
     if (showMode)
     {
@@ -1213,8 +1252,8 @@ std::vector<RouteEntry> goesToEntries(const RackState& rack, ChannelId channel, 
     else if (!canAddOne(rack.limits.channels, static_cast<int>(rack.channels.size())))
     {
         created.dimmed = true;
-        created.reason = "Edici\xC3\xB3n Free: ya hay " + std::to_string(rack.channels.size()) + " de " +
-                         std::to_string(rack.limits.channels) + " canales";
+        created.reason =
+            i18n::tr("app.chain.route.freeLimit", {{"used", rack.channels.size()}, {"max", rack.limits.channels}});
     }
     entries.push_back(std::move(created));
     return entries;
@@ -1254,9 +1293,10 @@ std::string proposedGroupName(const RackState& rack)
         return std::any_of(rack.channels.begin(), rack.channels.end(),
                            [&](const ChannelView& c) { return c.name == name; });
     };
-    while (taken("Grupo " + std::to_string(n)))
+    const auto nameFor = [](int number) { return i18n::tr("app.default.group", {{"n", number}}); };
+    while (taken(nameFor(n)))
         ++n;
-    return "Grupo " + std::to_string(n);
+    return nameFor(n);
 }
 
 std::string groupNameProblem(const RackState& rack, const std::string& name)
@@ -1268,7 +1308,7 @@ std::string groupNameProblem(const RackState& rack, const std::string& name)
     const auto trimmed = name.substr(first, last - first + 1);
     if (std::any_of(rack.channels.begin(), rack.channels.end(),
                     [&](const ChannelView& c) { return c.name == trimmed; }))
-        return "Ya hay un canal llamado \xC2\xAB" + trimmed + "\xC2\xBB: elige otro nombre";
+        return i18n::tr("app.chain.group.exists", {{"name", trimmed}});
     return {};
 }
 
@@ -1290,11 +1330,13 @@ std::string groupMembersText(const RackState& rack, ChannelId bus)
     const auto members = groupMembers(rack, bus);
     if (members.empty())
         return {};
-    std::string text = "Salen por aqu\xC3\xAD: ";
+    std::string list;
     for (std::size_t i = 0; i < members.size(); ++i)
-        text += (i == 0 ? "" : " \xC2\xB7 ") + members[i].label + " " +
-                formatDbUnitText(static_cast<double>(members[i].gainDb));
-    return text;
+    {
+        const std::string item = members[i].label + " " + formatDbUnitText(static_cast<double>(members[i].gainDb));
+        list = i == 0 ? item : joinText(list, item);
+    }
+    return i18n::tr("app.chain.group.members", {{"members", list}});
 }
 
 PaLatency paLatencyWithGroups(const ChainState& state, const std::vector<LatencyHop>& groups)
@@ -1313,7 +1355,7 @@ PaLatency paLatencyWithGroups(const ChainState& state, const std::vector<Latency
         out.detail += " + " + hop.name + " " + formatMsValueText(static_cast<double>(hop.ms));
     }
     out.detail += " = " + formatMsValueText(static_cast<double>(total));
-    out.text = "Hasta la PA " + latencyTextFor(state, total);
+    out.text = i18n::tr("app.chain.toPa", {{"latency", latencyTextFor(state, total)}});
     return out;
 }
 
@@ -1345,17 +1387,17 @@ BusWithPluginRequest effectBusRequest(const RackState& rack, ChannelId from, con
 
 std::string effectBusButtonText()
 {
-    return "+ Bus de efecto";
+    return i18n::tr("app.chain.effectBus.button");
 }
 
 std::string effectBusShowReason()
 {
-    return "Con SHOW no se crean buses: el routing est\xC3\xA1 bloqueado";
+    return i18n::tr("app.chain.effectBus.showLocked");
 }
 
 std::string effectBusCreatedText(const std::string& busName)
 {
-    return "Bus \xC2\xAB" + busName + "\xC2\xBB creado: sube su fila para enviarle";
+    return i18n::tr("app.chain.effectBus.created", {{"name", busName}});
 }
 
 std::vector<KeyRow> channelKeyRows(const RackState& rack, ChannelId channel)
@@ -1380,7 +1422,8 @@ std::vector<KeyRow> channelKeyRows(const RackState& rack, ChannelId channel)
         KeyRow row;
         row.send = send.id;
         row.plugin = send.toSidechain;
-        row.text = "KEY → " + plugin + (owner.empty() ? std::string() : " · " + owner);
+        row.text = owner.empty() ? i18n::tr("app.chain.key.rowTarget", {{"plugin", plugin}})
+                                 : i18n::tr("app.chain.key.rowTargetIn", {{"plugin", plugin}, {"owner", owner}});
         rows.push_back(std::move(row));
     }
     return rows;
@@ -1389,16 +1432,21 @@ std::vector<KeyRow> channelKeyRows(const RackState& rack, ChannelId channel)
 std::string paLatencyText(const ChainState& state)
 {
     if (!state.pathLatencyKnown && state.totalLatencyMs <= 0.0f)
-        return "Hasta la PA: sin dato del motor";
-    return "Hasta la PA " + latencyTextFor(state, state.totalLatencyMs);
+        return i18n::tr("app.chain.toPa.noData");
+    return i18n::tr("app.chain.toPa", {{"latency", latencyTextFor(state, state.totalLatencyMs)}});
+}
+
+std::string routeCellValue(const ChainState& state)
+{
+    for (const auto& n : state.nodes)
+        if (n.kind == ChainNodeKind::Pre)
+            return n.badge.empty() ? std::string("\xE2\x80\x94") : n.badge;
+    return "\xE2\x80\x94";
 }
 
 std::string routeCellText(const ChainState& state)
 {
-    for (const auto& n : state.nodes)
-        if (n.kind == ChainNodeKind::Pre)
-            return "Va a: " + (n.badge.empty() ? std::string("—") : n.badge);
-    return "Va a: —";
+    return i18n::tr("app.chain.route.cell", {{"route", routeCellValue(state)}});
 }
 
 std::optional<float> parseLevelText(const std::string& text)
@@ -1457,7 +1505,7 @@ std::optional<float> parseLevelText(const std::string& text)
 
 std::string levelEntryHelpText()
 {
-    return "Escribe un nivel entre −60 y +6 dB (o −∞)";
+    return i18n::tr("app.chain.level.help");
 }
 
 int chainSideWidth(Density density) noexcept
@@ -1494,12 +1542,13 @@ std::string chainTitle(const ChainState& state)
     // WS-142 (decisión del proyecto, 2026-11-11): el formato de la pestaña del canal activo del panel de plugin, «2 ·
     // Bajo DI» (numero del Rack + nombre), sin «Canal»/«Bus», sin id de sesion y sin el motivo del grafo (que pasa al
     // inspector, `chainShapeNote`).
-    return std::to_string(state.position) + " \xC2\xB7 " + state.name;
+    return joinText(std::to_string(state.position), state.name);
 }
 
 std::string chainDiagnosticTitle(const ChainState& state)
 {
     // WS-044 (b): el id de sesion del canal ("ch3"), el mismo que ve el protocolo; sólo para el informe de diagnostico.
+    // Informe de diagnóstico: sólo español (ADR-0019 §11); lo lee el soporte, no sigue el idioma de la interfaz.
     std::string t =
         std::string(state.isBus ? "Bus ch" : "ch") + std::to_string(state.channel.value) + " \xC2\xB7 " + state.name;
     if (state.shape != ChannelShape::Linear)
@@ -1512,7 +1561,7 @@ std::string chainShapeNote(const ChainState& state)
     if (state.shape == ChannelShape::Linear)
         return {};
     // WS-200: sin jerga («grafo», «nodos propios», «no es una cadena»); dice qué tiene el canal y dónde se edita.
-    return "Este canal tiene " + state.shapeReason + ": en el Rack se ve resumido y se edita aqu\xC3\xAD";
+    return i18n::tr("app.chain.shapeNote", {{"shape", state.shapeReason}});
 }
 
 std::string gainText(float db)
@@ -1522,12 +1571,12 @@ std::string gainText(float db)
 
 std::string latencyEstimateText(float ms)
 {
-    return formatMsValueText(static_cast<double>(ms)) + " (estimada)";
+    return i18n::tr("app.chain.latency.estimated", {{"ms", formatMsValueText(static_cast<double>(ms))}});
 }
 
 std::string latencyReportedText(float ms)
 {
-    return formatMsValueText(static_cast<double>(ms)) + " (motor)";
+    return i18n::tr("app.chain.latency.engine", {{"ms", formatMsValueText(static_cast<double>(ms))}});
 }
 
 std::string latencyTextFor(const ChainState& state, float ms)
@@ -1549,40 +1598,76 @@ std::string outputLatencyQualifier(const ChainState& state)
     if (outputLatencyCaption(state).empty())
         return {};
     if (!state.pathLatencyKnown)
-        return "(motor)";
-    return state.latencyFromEngine ? "(motor)" : "(estimada)";
+        return i18n::tr("app.chain.latency.qualifier.engine");
+    return i18n::tr(state.latencyFromEngine ? "app.chain.latency.qualifier.engine"
+                                            : "app.chain.latency.qualifier.estimated");
+}
+
+std::string outputLatencyWithQualifier(const ChainState& state)
+{
+    const auto figure = outputLatencyCaption(state);
+    if (figure.empty())
+        return {};
+    const bool engine = !state.pathLatencyKnown || state.latencyFromEngine;
+    return i18n::tr(engine ? "app.chain.latency.engine" : "app.chain.latency.estimated", {{"ms", figure}});
+}
+
+std::string LabelValueText::text() const
+{
+    if (!hasLabel())
+        return value;
+    return label + colon + " " + value + (note.empty() ? std::string() : " " + note);
+}
+
+LabelValueText routeLatencyLine(const ChainState& state, NodeId selected)
+{
+    const auto line = [](std::string label, std::string value, std::string note = {})
+    {
+        LabelValueText out;
+        out.label = std::move(label);
+        out.colon = i18n::tr("app.chain.labelSep");
+        out.value = std::move(value);
+        out.note = std::move(note);
+        return out;
+    };
+    const auto qualifier = [](bool fromEngine)
+    { return i18n::tr(fromEngine ? "app.chain.latency.qualifier.engine" : "app.chain.latency.qualifier.estimated"); };
+    // WS-060 (a): con el informe `latency` del motor se enseña la ruta acumulada y, en el canal, el PDC que se le
+    // añade.
+    const auto hasPdc = [&] { return state.latencyFromEngine && state.compensationMs >= 0.05f; };
+    if (const auto* n = state.findNode(selected))
+    {
+        if (state.pathLatencyKnown)
+            return line(i18n::tr("app.chain.latency.label.route", {{"name", n->label}}),
+                        formatMsValueText(static_cast<double>(n->pathLatencyMs)), qualifier(state.latencyFromEngine));
+        // El motor aún no publica la latencia por ruta (WS-056): sólo se enseña lo que sí informa.
+        if (n->kind == ChainNodeKind::Plugin && n->latencySamples > 0)
+            return line(i18n::tr("app.chain.latency.label.node", {{"name", n->label}}),
+                        formatMsValueText(static_cast<double>(n->latencyMs)), qualifier(true));
+        return line(i18n::tr("app.chain.latency.label.routeNoData"), i18n::tr("app.chain.latency.noData"));
+    }
+    // la cifra es la de `outputLatencyCaption`; aquí sólo se le compone el calificativo y el PDC
+    const auto figure = outputLatencyCaption(state);
+    const auto label = i18n::tr("app.chain.latency.label.channel");
+    if (figure.empty())
+        return line(label, i18n::tr("app.chain.latency.noData"));
+    const auto note = outputLatencyQualifier(state);
+    if (state.pathLatencyKnown && hasPdc())
+        return line(label, figure,
+                    i18n::tr("app.chain.latency.pdcNote",
+                             {{"qualifier", note},
+                              {"pdc", formatNumberText(static_cast<double>(state.compensationMs), 1, true)}}));
+    return line(label, figure, note);
 }
 
 std::string routeLatencyText(const ChainState& state, NodeId selected)
 {
-    // WS-060 (a): con el informe `latency` del motor se enseña la ruta acumulada y, en el canal, el PDC que se le
-    // añade.
-    const auto pdc = [&]() -> std::string
-    {
-        if (!state.latencyFromEngine || state.compensationMs < 0.05f)
-            return {};
-        return ", PDC " + formatNumberText(static_cast<double>(state.compensationMs), 1, true) + " ms";
-    };
-    if (const auto* n = state.findNode(selected))
-    {
-        if (state.pathLatencyKnown)
-            return "Ruta hasta " + n->label + ": " + latencyTextFor(state, n->pathLatencyMs);
-        // El motor aún no publica la latencia por ruta (WS-056): sólo se enseña lo que sí informa.
-        if (n->kind == ChainNodeKind::Plugin && n->latencySamples > 0)
-            return "Latencia de " + n->label + ": " + latencyReportedText(n->latencyMs);
-        return "Latencia por ruta: sin dato del motor";
-    }
-    // la cifra es la de `outputLatencyCaption`; aquí sólo se le compone el calificativo y el PDC
-    const auto figure = outputLatencyCaption(state);
-    if (figure.empty())
-        return "Latencia del canal: sin dato del motor";
-    return "Latencia del canal: " + figure + " " + outputLatencyQualifier(state) +
-           (state.pathLatencyKnown ? pdc() : "");
+    return routeLatencyLine(state, selected).text();
 }
 
 std::string tapText(bool pre)
 {
-    return pre ? "pre-fader" : "post-fader";
+    return i18n::tr(pre ? "app.chain.tap.pre" : "app.chain.tap.post");
 }
 
 std::string kindText(ChainNodeKind kind)
@@ -1590,21 +1675,22 @@ std::string kindText(ChainNodeKind kind)
     switch (kind)
     {
     case ChainNodeKind::Input:
-        return "ENTRADA";
+        return i18n::tr("app.chain.kind.input");
     case ChainNodeKind::External:
-        return "OTRO CANAL";
+        return i18n::tr("app.chain.kind.external");
     case ChainNodeKind::Plugin:
-        return "PLUGIN";
+        return i18n::tr("app.chain.kind.plugin");
     case ChainNodeKind::Sum:
-        return "UNI\xC3\x93N";
+        return i18n::tr("app.chain.kind.sum");
     case ChainNodeKind::Send:
-        return "ENV\xC3\x8DO";
+        return i18n::tr("app.chain.kind.send");
     case ChainNodeKind::Pre:
-        return "SALIDA"; // WS-163 (a): el fin de canal («Fader ▸»); antes «PRE»; WS-214: «SALIDA» (antes «FIN»)
+        return i18n::tr("app.chain.kind.output"); // WS-163 (a): el fin de canal («Fader ▸»); antes «PRE»; WS-214:
+                                                  // «SALIDA» (antes «FIN»)
     case ChainNodeKind::Trim:
-        return "FADER";
+        return i18n::tr("app.chain.kind.fader");
     case ChainNodeKind::Output:
-        return "SALIDA";
+        return i18n::tr("app.chain.kind.output");
     }
     return {};
 }
@@ -1820,20 +1906,20 @@ CableStroke cableStrokeFor(CableKind kind, bool selected) noexcept
 NodeStatus nodeStatus(const ChainState& state, const ChainNodeView& node)
 {
     NodeStatus s;
-    const auto add = [&](const std::string& text, NodeChip chip)
+    const auto add = [&](const std::string& text, NodeChip chip, bool ledWord = false)
     {
-        if (!s.text.empty())
-            s.text += " \xC2\xB7 ";
-        s.text += text;
+        s.text = s.text.empty() ? text : joinText(s.text, text);
+        if (!ledWord) // BYPASS y FALTA ya los dicen el LED y el nombre tachado
+            s.detail = s.detail.empty() ? text : joinText(s.detail, text);
         if (s.chip == NodeChip::None || s.chip == NodeChip::Sidechain || s.chip == NodeChip::SidechainIn)
             s.chip = chip;
     };
     if (node.kind == ChainNodeKind::Plugin)
     {
         if (node.missing)
-            add("FALTA", NodeChip::Missing);
+            add(i18n::tr("app.chain.status.missing"), NodeChip::Missing, true);
         if (node.shownBypass())
-            add("BYPASS", NodeChip::Bypass);
+            add(i18n::tr("app.chain.slot.bypassLabel"), NodeChip::Bypass, true);
         if (!node.badge.empty())
             add(node.badge, NodeChip::SidechainIn);
         // WS-200: sin chip «SC» cuando no hay key conectada («admite key» no es «tiene key»); con key, el distintivo
@@ -1842,7 +1928,7 @@ NodeStatus nodeStatus(const ChainState& state, const ChainNodeView& node)
     else if (node.kind == ChainNodeKind::Send)
     {
         if (const auto* send = state.findSend(node.id); send != nullptr && send->mute)
-            add("MUTE", NodeChip::SendMute);
+            add(i18n::tr("app.chain.status.mute"), NodeChip::SendMute);
     }
     else if (node.kind == ChainNodeKind::Pre)
     {
@@ -1853,32 +1939,57 @@ NodeStatus nodeStatus(const ChainState& state, const ChainNodeView& node)
     return s;
 }
 
-std::string nodeMetaText(const ChainState& state, const ChainNodeView& node)
+NodeMeta nodeMeta(const ChainState& state, const ChainNodeView& node)
 {
+    NodeMeta m;
     switch (node.kind)
     {
     case ChainNodeKind::Plugin:
     {
-        std::string text = node.format.empty() ? kindText(node.kind) : node.format;
-        text += " \xC2\xB7 " + formatMsValueText(static_cast<double>(node.latencyMs)); // WS-140
+        const std::string base = node.format.empty() ? kindText(node.kind) : node.format;
+        const std::string latency = formatMsValueText(static_cast<double>(node.latencyMs)); // WS-140
+        std::string latencyNoUnit = latency;
+        if (latencyNoUnit.size() > 3 && latencyNoUnit.compare(latencyNoUnit.size() - 3, 3, " ms") == 0)
+            latencyNoUnit.resize(latencyNoUnit.size() - 3);
+        m.withoutRoute = joinText(base, latency);
+        m.withoutUnit = joinText(base, latencyNoUnit);
+        m.full = m.withoutRoute;
+        m.detail = node.format.empty() ? latency : m.withoutRoute;
         if (state.latencyFromEngine && state.pathLatencyKnown) // WS-060 (a): la ruta acumulada que da el motor
         {
-            text += " \xC2\xB7 ruta " + formatMsValueText(static_cast<double>(node.pathLatencyMs));
+            const std::string path =
+                i18n::tr("app.chain.meta.path", {{"ms", formatMsValueText(static_cast<double>(node.pathLatencyMs))}});
+            m.full = joinText(m.withoutRoute, path);
+            m.detail = node.format.empty() ? joinText(latency, path) : m.full;
         }
-        return text;
+        return m;
     }
     case ChainNodeKind::Send:
+        m.full = kindText(node.kind);
         if (const auto* send = state.findSend(node.id))
-            return kindText(node.kind) + " \xC2\xB7 " + tapText(send->pre) + " \xC2\xB7 " + gainText(send->gainDb);
-        return kindText(node.kind);
+        {
+            m.detail = joinText(tapText(send->pre), gainText(send->gainDb));
+            m.full = joinText(m.full, m.detail);
+        }
+        break;
     case ChainNodeKind::Input:
     case ChainNodeKind::Output:
     case ChainNodeKind::Pre: // WS-163 (a): el fin de canal dice por qué puerto sale el canal
         // WS-200: el puerto a la vista («Ent 2», «Sal 1-2», con «no disponible» si el dispositivo no lo tiene).
-        return node.badge.empty() ? kindText(node.kind) : kindText(node.kind) + " \xC2\xB7 " + node.badge;
+        m.full = node.badge.empty() ? kindText(node.kind) : joinText(kindText(node.kind), node.badge);
+        m.detail = node.badge;
+        break;
     default:
-        return kindText(node.kind);
+        m.full = kindText(node.kind);
+        break;
     }
+    m.withoutRoute = m.withoutUnit = m.full;
+    return m;
+}
+
+std::string nodeMetaText(const ChainState& state, const ChainNodeView& node)
+{
+    return nodeMeta(state, node).full;
 }
 
 std::string nodeGlyph(const ChainNodeView& node)
@@ -1898,13 +2009,15 @@ void enrichChainNodes(ChainState& state, std::span<const PluginDescription> cata
         if (node.kind == ChainNodeKind::Input)
         {
             node.badge = sourceCaption(*channel, inputsAvailable);
+            node.badgeShort = sourceCaption(*channel); // sin el «no disponible» (WS-308: una forma por clave)
             continue;
         }
         if (node.kind == ChainNodeKind::Output)
         {
             node.badge = outputCaption(channel->out);
+            node.badgeShort = node.badge;
             if (const auto missing = unavailableText(channel->out, outputsAvailable); !missing.empty())
-                node.badge += " \xC2\xB7 " + missing;
+                node.badge = joinText(node.badge, missing);
             continue;
         }
         if (node.kind != ChainNodeKind::Plugin)
@@ -1934,15 +2047,15 @@ void enrichChainNodes(ChainState& state, std::span<const PluginDescription> cata
 std::string armedBarText(const ChainState& state, NodeId source)
 {
     const auto* n = state.findNode(source);
-    const std::string name = n != nullptr ? n->label : std::string("salida");
-    return "Conectando desde \xC2\xAB" + name + "\xC2\xBB \xC2\xB7 toca una entrada";
+    const std::string name = n != nullptr ? n->label : i18n::tr("app.chain.armed.output");
+    return i18n::tr("app.chain.armed.bar", {{"name", name}});
 }
 
 std::string armedText(const ChainState& state, NodeId source)
 {
     const auto* n = state.findNode(source);
-    const std::string name = n != nullptr ? n->label : std::string("salida");
-    return "Conectando desde \xC2\xAB" + name + "\xC2\xBB \xC2\xB7 toca una entrada (Esc o tocar fuera cancela)";
+    const std::string name = n != nullptr ? n->label : i18n::tr("app.chain.armed.output");
+    return i18n::tr("app.chain.armed.text", {{"name", name}});
 }
 
 int pinchSteps(double& accumulated, double factor) noexcept
@@ -1976,20 +2089,20 @@ std::string sendTapText(const ChainState& chain, const SendTap& tap)
     switch (tap.kind)
     {
     case SendTap::Kind::Trim:
-        return "Final del canal";
+        return i18n::tr("app.chain.tap.end");
     case SendTap::Kind::Pre:
-        return "Final del canal, antes del fader";
+        return i18n::tr("app.chain.tap.endPre");
     case SendTap::Kind::Input:
-        return "Entrada (seca)";
+        return i18n::tr("app.chain.tap.input");
     case SendTap::Kind::Plugin:
         for (const auto& n : chain.nodes)
             if (n.kind == ChainNodeKind::Plugin && n.plugin == tap.plugin)
-                return "Después de «" + n.label + "»";
-        return "Después de un plugin que ya no está";
+                return i18n::tr("app.chain.tap.afterPlugin", {{"name", n.label}});
+        return i18n::tr("app.chain.tap.afterPluginGone");
     case SendTap::Kind::Node:
         if (const auto* n = chain.findNode(tap.node); n != nullptr && n->kind == ChainNodeKind::Sum)
-            return "Después de " + n->label;
-        return "Después de una unión que ya no está";
+            return i18n::tr("app.chain.tap.afterNode", {{"name", n->label}});
+        return i18n::tr("app.chain.tap.afterNodeGone");
     }
     return {};
 }
@@ -2015,7 +2128,7 @@ std::vector<ChoiceEntry> sendTapEntries(const ChainState& chain, const SendTap& 
         }
         out.push_back(std::move(e));
     };
-    add("tap:out", "Final del canal", current.classic(), {});
+    add("tap:out", i18n::tr("app.chain.tap.end"), current.classic(), {});
     // De la salida hacia la entrada: las uniones y los plugins por columna descendente (a igual columna, por fila).
     std::vector<const ChainNodeView*> nodes;
     for (const auto& n : chain.nodes)
@@ -2026,14 +2139,16 @@ std::vector<ChoiceEntry> sendTapEntries(const ChainState& chain, const SendTap& 
     for (const auto* n : nodes)
     {
         if (n->kind == ChainNodeKind::Sum)
-            add("tap:nd:" + std::to_string(nodeNumber(n->id)), "Después de " + n->label,
+            add("tap:nd:" + std::to_string(nodeNumber(n->id)),
+                i18n::tr("app.chain.tap.afterNode", {{"name", n->label}}),
                 current.kind == SendTap::Kind::Node && current.node == n->id, {});
         else
-            add("tap:pl:" + std::to_string(n->plugin.value), "Después de «" + n->label + "»",
+            add("tap:pl:" + std::to_string(n->plugin.value),
+                i18n::tr("app.chain.tap.afterPlugin", {{"name", n->label}}),
                 current.kind == SendTap::Kind::Plugin && current.plugin == n->plugin,
-                n->missing ? "El plugin no está en este equipo: no se puede tomar la señal tras él" : std::string());
+                n->missing ? i18n::tr("app.chain.tap.pluginMissing") : std::string());
     }
-    add("tap:in", "Entrada (seca)", current.kind == SendTap::Kind::Input, {});
+    add("tap:in", i18n::tr("app.chain.tap.input"), current.kind == SendTap::Kind::Input, {});
     return out;
 }
 
@@ -2137,14 +2252,15 @@ std::vector<TapMarkerSpec> tapMarkersFor(const RackState& rack, const ChainState
         if (it == out.end())
             out.push_back({node, send.text});
         else
-            it->text += " \xC2\xB7 " + send.text;
+            it->text = joinText(it->text, send.text);
     }
     return out;
 }
 
 std::string sendTapMenuTitle(const SendRow& row, bool fromSide)
 {
-    return fromSide ? "Toma del envío de " + row.fromName + " a " + row.busName : "Toma del envío a " + row.busName;
+    return fromSide ? i18n::tr("app.chain.tap.menuTitleFrom", {{"from", row.fromName}, {"bus", row.busName}})
+                    : i18n::tr("app.chain.tap.menuTitleTo", {{"bus", row.busName}});
 }
 
 // ---- WS-166 (b): aviso previo de latencia
@@ -2319,7 +2435,9 @@ std::vector<OutputLatencyChange> routeLatencyChanges(const RackState& rack, Chan
         changes.push_back(std::move(c));
     }
     for (auto& c : changes)
-        c.name = "la salida " + outputCaption(c.ports).substr(4); // «Sal 1-2» -> «la salida 1-2»
+    {
+        c.name = i18n::tr("app.chain.routeLatency.output", {{"ports", portsRangeText(c.ports)}});
+    }
     return changes;
 }
 
@@ -2328,30 +2446,32 @@ std::string routeLatencyWarningText(const std::vector<OutputLatencyChange>& chan
     std::string text;
     for (const auto& c : changes)
     {
-        if (!text.empty())
-            text += "; ";
-        text += c.name + " pasará de " + formatNumberText(static_cast<double>(c.beforeMs), 1) + " a " +
-                formatMsValueText(static_cast<double>(c.afterMs));
+        const std::string change =
+            i18n::tr("app.chain.routeLatency.change", {{"name", c.name},
+                                                       {"before", formatNumberText(static_cast<double>(c.beforeMs), 1)},
+                                                       {"after", formatMsValueText(static_cast<double>(c.afterMs))}});
+        text = text.empty() ? change : i18n::tr("app.chain.routeLatency.join", {{"a", text}, {"b", change}});
     }
     if (text.empty())
         return text;
     text[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(text[0])));
-    return text + ". Los demás canales que salen por ahí se retrasan o adelantan para seguir alineados.";
+    return i18n::tr("app.chain.routeLatency.warning", {{"changes", text}});
 }
 
 std::string routeLatencyWarningTitle(const std::string& channelName)
 {
-    return "¿Cambiar la salida de «" + channelName + "»?";
+    return i18n::tr("app.chain.routeLatency.title", {{"name", channelName}});
 }
 
 std::vector<ChoiceEntry> routeLatencyWarningEntries()
 {
     ChoiceEntry keep;
     keep.id = "route-latency-keep";
-    keep.text = "No cambiar"; // el panel ya trae su propio «Cancelar»; las dos salidas dejan la salida como estaba
+    keep.text = i18n::tr("app.chain.routeLatency.keep"); // el panel ya trae su propio «Cancelar»; las dos salidas dejan
+                                                         // la salida como estaba
     ChoiceEntry yes;
     yes.id = "route-latency-apply";
-    yes.text = "Cambiar";
+    yes.text = i18n::tr("app.chain.routeLatency.apply");
     return {keep, yes};
 }
 } // namespace backlinedsp::ui

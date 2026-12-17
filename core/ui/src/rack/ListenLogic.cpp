@@ -1,5 +1,8 @@
 #include "backlinedsp/ui/rack/ListenLogic.h"
 
+#include "backlinedsp/i18n/I18n.h"
+#include "backlinedsp/ui/DesignText.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -8,8 +11,6 @@ namespace backlinedsp::ui::listen
 {
 namespace
 {
-constexpr const char* kDot = " \xC2\xB7 ";
-
 bool contains(const std::vector<int>& list, int value)
 {
     return std::find(list.begin(), list.end(), value) != list.end();
@@ -43,15 +44,23 @@ std::string channelName(const RackState& state, ChannelId id)
 {
     for (const auto& c : state.channels)
         if (c.id == id)
-            return c.name.empty() ? std::string("canal") : c.name;
-    return "canal";
+            return c.name.empty() ? i18n::tr("app.plugin.listen.channelFallback") : c.name;
+    return i18n::tr("app.plugin.listen.channelFallback");
 }
 
 std::string joinNames(const std::vector<std::string>& names)
 {
+    // Cada unión es una plantilla completa («{head}, {next}» y «{head} y {last}»): el traductor ordena y puntúa.
     std::string out;
     for (std::size_t i = 0; i < names.size(); ++i)
-        out += (i == 0 ? "" : (i + 1 == names.size() ? " y " : ", ")) + names[i];
+    {
+        if (i == 0)
+            out = names[i];
+        else if (i + 1 == names.size())
+            out = i18n::tr("app.plugin.listen.names.last", {{"head", out}, {"last", names[i]}});
+        else
+            out = i18n::tr("app.plugin.listen.names.next", {{"head", out}, {"next", names[i]}});
+    }
     return out;
 }
 } // namespace
@@ -87,12 +96,12 @@ std::string outputsLabel(const std::vector<int>& outputs)
     if (outputs.empty())
         return {};
     if (outputs.size() == 1)
-        return "Sal " + std::to_string(outputs[0]);
+        return i18n::tr("app.plugin.listen.out.one", {{"n", outputs[0]}});
     const int a = std::min(outputs[0], outputs[1]);
     const int b = std::max(outputs[0], outputs[1]);
     if (b == a + 1)
-        return "Sal " + std::to_string(a) + "-" + std::to_string(b);
-    return "Sal " + std::to_string(a) + " y " + std::to_string(b);
+        return i18n::tr("app.plugin.listen.out.range", {{"a", a}, {"b", b}});
+    return i18n::tr("app.plugin.listen.out.pair", {{"a", a}, {"b", b}});
 }
 
 bool hasFreeOutputs(const ListenInfo& info) noexcept
@@ -105,7 +114,7 @@ std::vector<OutputOption> outputOptions(const ListenInfo& info)
     std::vector<OutputOption> options;
     {
         OutputOption none;
-        none.text = "Sin escucha";
+        none.text = i18n::tr("app.plugin.listen.none");
         none.current = !info.designated;
         options.push_back(std::move(none));
     }
@@ -130,7 +139,7 @@ std::vector<OutputOption> outputOptions(const ListenInfo& info)
     {
         OutputOption one;
         one.outputs = {out};
-        one.text = outputsLabel(one.outputs) + " (mono)";
+        one.text = i18n::tr("app.plugin.listen.out.mono", {{"label", outputsLabel(one.outputs)}});
         one.current = info.designated && sameSet(info.outputs, one.outputs);
         options.push_back(std::move(one));
     }
@@ -139,55 +148,51 @@ std::vector<OutputOption> outputOptions(const ListenInfo& info)
 
 std::string selectedText(const ListenInfo& info)
 {
-    return info.designated ? outputsLabel(info.outputs) : std::string("Sin escucha");
+    return info.designated ? outputsLabel(info.outputs) : i18n::tr("app.plugin.listen.none");
 }
 
 std::string headingText()
 {
-    return "Escucha (auriculares)";
+    return i18n::tr("app.plugin.listen.heading");
 }
 std::string outputCaption()
 {
-    return "Sale por";
+    return i18n::tr("app.plugin.listen.outputCaption");
 }
 std::string pointCaption()
 {
-    return "Punto";
+    return i18n::tr("app.plugin.listen.pointCaption");
 }
 std::string levelCaption()
 {
-    return "Nivel";
+    return i18n::tr("app.plugin.listen.levelCaption");
 }
 std::string noFreeOutputsText()
 {
-    return "Sin salidas libres: todas las usa alg\xC3\xBAn canal";
+    return i18n::tr("app.plugin.listen.noFreeOutputs");
 }
 std::string outputLockedText()
 {
-    return "Modo SHOW: la salida de escucha no se puede cambiar. El nivel, el punto y los solos s\xC3\xAD.";
+    return i18n::tr("app.plugin.listen.outputLocked");
 }
 std::string pointText(bool afl)
 {
-    return afl ? "AFL" : "PFL";
+    return i18n::tr(afl ? "app.plugin.listen.point.afl" : "app.plugin.listen.point.pfl");
 }
 std::string pointExplanation(bool afl)
 {
-    return afl ? "AFL: oyes el canal despu\xC3\xA9s de su fader y su mute."
-               : "PFL: oyes el canal antes de su fader, aunque est\xC3\xA9 bajado.";
+    return i18n::tr(afl ? "app.plugin.listen.explain.afl" : "app.plugin.listen.explain.pfl");
 }
 std::string levelText(float levelDb)
 {
-    char buf[32];
+    // WS-327: mismo formato de números que el resto de la interfaz (separador decimal del idioma, U+2212). «+» sólo en
+    // lo positivo ya redondeado a una décima; el cero no lleva signo. Hilo de la interfaz (ADR-0019 §2).
     const float shown = std::round(levelDb * 10.0f) / 10.0f;
-    std::snprintf(buf, sizeof buf, "%.1f", static_cast<double>(std::fabs(shown)));
-    std::string number = buf;
-    std::replace(number.begin(), number.end(), '.', ',');
-    const char* sign = shown < 0.0f ? "\xE2\x88\x92" : (shown > 0.0f ? "+" : "");
-    return std::string(sign) + number + " dB";
+    return formatNumberText(static_cast<double>(shown), 1, shown > 0.0f) + " dB";
 }
 std::string outputRowTag()
 {
-    return "Escucha";
+    return i18n::tr("app.plugin.listen.rowTag");
 }
 
 StatusLine statusLine(const RackState& state)
@@ -199,32 +204,41 @@ StatusLine statusLine(const RackState& state)
     case Availability::Unknown:
         return {};
     case Availability::NotDesignated:
-        return {"Sin escucha: los solos suenan en la PA y la barra lo avisa en rojo.", false};
+        return {i18n::tr("app.plugin.listen.status.notDesignated"), false};
     case Availability::Available:
-        return {"Los solos suenan por " + outputsLabel(info.outputs) + " (" + pointText(info.afl) + ", " +
-                    levelText(info.levelDb) + ").",
+        return {i18n::tr("app.plugin.listen.status.available", {{"outputs", outputsLabel(info.outputs)},
+                                                                {"point", pointText(info.afl)},
+                                                                {"level", levelText(info.levelDb)}}),
                 false};
     case Availability::Opening:
-        return {"Abriendo " + outputsLabel(info.outputs) +
-                    ": el audio se interrumpe unos segundos mientras el dispositivo las abre.",
-                false};
+        return {i18n::tr("app.plugin.listen.status.opening", {{"outputs", outputsLabel(info.outputs)}}), false};
     case Availability::MissingOutputs:
-        return {"El dispositivo no tiene " + outputsLabel(info.missing.empty() ? info.outputs : info.missing) +
-                    ". Los solos suenan en la PA.",
+        return {i18n::tr("app.plugin.listen.status.missing",
+                         {{"outputs", outputsLabel(info.missing.empty() ? info.outputs : info.missing)}}),
                 true};
     case Availability::Overlap:
     {
         std::vector<std::string> names;
         for (const auto& id : info.overlapping)
             names.push_back(channelName(state, id));
-        return {"Usa esas salidas: " + joinNames(names) + ". Los solos suenan en la PA hasta que las cambies.", true};
+        return {i18n::tr("app.plugin.listen.status.overlap", {{"names", joinNames(names)}}), true};
     }
     case Availability::NoDevice:
-        return {"No hay dispositivo de audio abierto. Los solos suenan en la PA.", true};
+        return {i18n::tr("app.plugin.listen.status.noDevice"), true};
     case Availability::Invalid:
-        return {"La escucha guardada no es v\xC3\xA1lida. Los solos suenan en la PA.", true};
+        return {i18n::tr("app.plugin.listen.status.invalid"), true};
     }
     return {};
+}
+
+std::string chipText(bool onListen, int count, const std::string& channel)
+{
+    if (count == 1)
+        return i18n::tr(onListen ? "app.plugin.listen.chip.listen.one" : "app.plugin.listen.chip.pa.one",
+                        {{"channel", elide(channel, kChipChannelChars)}});
+    const std::string shown = count > 99 ? std::string("99+") : std::to_string(count);
+    return i18n::tr(onListen ? "app.plugin.listen.chip.listen.many" : "app.plugin.listen.chip.pa.many",
+                    {{"count", count}, {"shown", shown}});
 }
 
 SoloChip soloChipOf(const RackState& state)
@@ -242,20 +256,19 @@ SoloChip soloChipOf(const RackState& state)
         return chip;
     chip.visible = true;
     chip.onListen = info.known && info.soloOnListen;
-    const std::string prefix = chip.onListen ? "ESCUCHA" : "SOLO EN LA PA";
     if (chip.count == 1)
-    {
         chip.channel = channelName(state, chip.channels[0]);
-        chip.text = prefix + kDot + elide(chip.channel, kChipChannelChars);
-    }
+    chip.text = chipText(chip.onListen, chip.count, chip.channel);
+    // Una frase completa por forma (un canal / varios, escucha / PA): el traductor ordena las palabras.
+    const std::string outputs = outputsLabel(info.outputs);
+    if (chip.count == 1)
+        chip.accessibleName =
+            i18n::tr(chip.onListen ? "app.plugin.listen.a11y.listen.one" : "app.plugin.listen.a11y.pa.one",
+                     {{"channel", chip.channel}, {"outputs", outputs}});
     else
-        chip.text = prefix + kDot + (chip.count > 99 ? std::string("99+") : std::to_string(chip.count)) + " canales";
-    const std::string who =
-        chip.count == 1 ? "el solo de " + chip.channel : "los solos de " + std::to_string(chip.count) + " canales";
-    chip.accessibleName = chip.onListen ? "Escucha: " + who + " suena por " + outputsLabel(info.outputs) +
-                                              ". Tocar para quitar todos los solos"
-                                        : "Atenci\xC3\xB3n, solo en la PA: " + who + " lo oye el p\xC3\xBA" +
-                                              "blico. Tocar para " + "quitar todos los solos";
+        chip.accessibleName =
+            i18n::tr(chip.onListen ? "app.plugin.listen.a11y.listen.many" : "app.plugin.listen.a11y.pa.many",
+                     {{"count", chip.count}, {"outputs", outputs}});
     return chip;
 }
 
@@ -263,7 +276,7 @@ std::string soloClearedText()
 {
     // WS-253 (b): sin causa conocida (un motor anterior manda `listenChanged` para TODAS; el actual, nada si no sabe
     // cuál) el texto no afirma ninguna.
-    return "Se han quitado los solos: ha cambiado por dónde suenan (la salida de escucha o el dispositivo).";
+    return i18n::tr("app.plugin.listen.cleared.generic");
 }
 
 std::string soloClearedText(const std::string& reason)
@@ -271,10 +284,15 @@ std::string soloClearedText(const std::string& reason)
     // WS-257 (b): `listenOutputsChanged` y `deviceChanged` dicen su causa; vacío, `listenChanged` (legado) u otro
     // valor, el genérico.
     if (reason == "listenOutputsChanged")
-        return "Se han quitado los solos: la salida de escucha cambió o se quitó.";
+        return i18n::tr("app.plugin.listen.cleared.output");
     if (reason == "deviceChanged")
-        return "Se han quitado los solos: el dispositivo de audio cambió o dejó de estar disponible.";
+        return i18n::tr("app.plugin.listen.cleared.device");
     return soloClearedText();
+}
+
+std::string actionOpenDeviceText()
+{
+    return i18n::tr("app.plugin.listen.openDevice");
 }
 
 bool isListenNoticeCode(const std::string& code) noexcept

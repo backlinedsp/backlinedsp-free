@@ -7,9 +7,10 @@
 //
 // Qué cuenta: «corregido» = aviso de carga Warning que no es `session.foreignDataKept` (el motor cambió, descartó o
 // conservó algo). En el detalle cada línea lleva la etiqueta de lo que PASÓ (CORREGIDO / DESCARTADO / CONSERVADO) según
-// su código (`outcomeOf`); un código que no está en la tabla se etiqueta CORREGIDO. Los Error se cuentan aparte;
-// «falta» = plugin de la sesión sin instalar (lo dice el estado: `missing`); «otra versión» =
-// `session.foreignDataKept`.
+// su código (`outcomeOf`); un código que no está en la tabla se etiqueta CORREGIDO. El texto de cada línea se compone
+// con los `args` del aviso en el idioma de la interfaz (WS-334 4c; sin `args`, o si la composición falla, el texto del
+// motor tal cual). Los Error se cuentan aparte; «falta» = plugin de la sesión sin instalar (lo dice el estado:
+// `missing`); «otra versión» = `session.foreignDataKept`.
 // @thread main
 
 #include <cstdint>
@@ -23,6 +24,9 @@ struct LoadNotice
     std::string code;    ///< "session.gainOutOfRange", "session.foreignDataKept"…
     std::string message; ///< texto del motor (ya nombra el canal o el cue)
     bool error = false;  ///< nivel Error (no es una corrección: se cuenta aparte)
+    /// WS-334 (4c): `args` del aviso (JSON como texto; vacío = motor anterior). Sólo compone el texto de la línea en el
+    /// idioma de la interfaz; la identidad (reentregas) sigue por `code` y `message`.
+    std::string args = {};
 };
 
 struct MissingPlugin

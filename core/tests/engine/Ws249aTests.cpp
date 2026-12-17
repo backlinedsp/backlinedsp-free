@@ -5,6 +5,7 @@
 // ningun test lee ni escribe la carpeta de datos real del usuario. Nombres de TEST_CASE en ASCII.
 
 #include "../protocol/Ws025Support.h"
+#include "backlinedsp/protocol/Codec.h"
 #include "backlinedsp/session/Autosave.h"
 #include "backlinedsp/session/RecentSessions.h"
 #include "backlinedsp/session/SessionIo.h"
@@ -17,6 +18,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -1267,4 +1269,127 @@ TEST_CASE("ws249a aside: an abandoned autosave that cannot be set aside is kept,
     CHECK(readBytes(abandoned) == abandonedBytes);
     Eng again(useFastAutosave);
     CHECK(again.session().at("recovered").is_object()); // se ofrece, es lo que el aviso prometio
+}
+
+// --- WS-348: `session.new {"name"?}` ---------------------------------------------------------------------------------
+
+TEST_CASE("ws348 session.new: the name is optional, trimmed, limited and an unsaved session keeps it",
+          "[ws348][session]")
+{
+    Scratch scratch;
+    Eng e;
+    // Sin campo: como siempre.
+    REQUIRE(e.call(SessionNew{}).ok);
+    CHECK(e.session().at("name") == "Sin t\xC3\xADtulo");
+    // Con nombre: el motor lo usa mientras la sesión no tenga ruta.
+    REQUIRE(e.call(SessionNew{"  Untitled \t"}).ok);
+    CHECK(e.session().at("name") == "Untitled");
+    CHECK(e.session().at("path").is_null());
+    // Vacío o sólo espacios: «Sin título».
+    REQUIRE(e.call(SessionNew{"   "}).ok);
+    CHECK(e.session().at("name") == "Sin t\xC3\xADtulo");
+    // Demasiado largo: se corta en 200 bytes sin partir un carácter UTF-8 (cada «é» ocupa 2 bytes).
+    std::string accents;
+    for (int i = 0; i < 150; ++i)
+        accents += "\xC3\xA9";
+    REQUIRE(e.call(SessionNew{accents}).ok);
+    const std::string shown = e.session().at("name").get<std::string>();
+    CHECK(shown.size() == 200);
+    CHECK(shown == accents.substr(0, 200));
+    // Al guardar manda el nombre del archivo; una sesión nueva sin campo vuelve a «Sin título».
+    const auto file = scratch.file("Bar La Ruta.backline");
+    REQUIRE(e.call(saveTo(file)).ok);
+    CHECK(e.session().at("name") == "Bar La Ruta");
+    REQUIRE(e.call(SessionNew{}).ok);
+    CHECK(e.session().at("name") == "Sin t\xC3\xADtulo");
+    // Cargar una sesión quita el nombre pedido.
+    REQUIRE(e.call(SessionNew{"Untitled"}).ok);
+    REQUIRE(e.call(loadFrom(file)).ok);
+    CHECK(e.session().at("name") == "Bar La Ruta");
+}
+
+TEST_CASE("ws348 session.new: the codec reads the name and rejects what is not text", "[ws348][protocol]")
+{
+    ErrorInfo error;
+    const auto named = parseClientMessage(R"({"type":"session.new","id":1,"data":{"name":"Untitled"}})", error);
+    REQUIRE(named.has_value());
+    CHECK(json::parse(serialize(*named)) == json::parse(R"({"type":"session.new","id":1,"data":{"name":"Untitled"}})"));
+    // Un cliente antiguo (sin campo), `data` ausente o `name: null`: «Sin título».
+    for (const char* text : {R"({"type":"session.new","id":2,"data":{}})", R"({"type":"session.new","id":2})",
+                             R"({"type":"session.new","id":2,"data":{"name":null}})"})
+    {
+        const auto old = parseClientMessage(text, error);
+        REQUIRE(old.has_value());
+        CHECK(json::parse(serialize(*old)) == json::parse(R"({"type":"session.new","id":2,"data":{}})"));
+    }
+    // Un campo que no es texto se rechaza como cualquier orden mal formada.
+    for (const char* text : {R"({"type":"session.new","id":3,"data":{"name":5}})",
+                             R"({"type":"session.new","id":3,"data":{"name":["a"]}})"})
+    {
+        CHECK_FALSE(parseClientMessage(text, error).has_value());
+        CHECK(error.code == ErrorCode::ProtocolBadMessage);
+    }
+}
+
+TEST_CASE("ws348 load notices: a session of five channels with a retired chain gain gives the many form with data",
+          "[ws348][session]")
+{
+    Scratch scratch;
+    const auto file = scratch.file("Cinco.backline");
+    makeSession(file, "ws348-many", "Cinco", 5);
+    auto doc = json::parse(readBytes(file));
+    for (auto& channel : doc.at("channels"))
+        channel["chainOutGainDb"] = -3.0; // como la guardaba la beta.17
+    writeBytes(file, doc.dump(2));
+
+    Eng e;
+    std::vector<ServerMessage> seen;
+    const auto id = e.client.sendCommand(loadFrom(file));
+    const auto result = e.client.waitForResult(id, &seen);
+    REQUIRE(result.has_value());
+    CHECK(result->ok);
+    const auto deadline = std::chrono::steady_clock::now() + 600ms;
+    while (std::chrono::steady_clock::now() < deadline)
+        if (const auto message = e.client.receive(50ms))
+            seen.push_back(*message);
+    const Notice* retired = nullptr;
+    for (const auto& message : seen)
+        if (const auto* notice = std::get_if<Notice>(&message); notice && notice->code == "session.chainOutGainRetired")
+            retired = notice;
+    REQUIRE(retired != nullptr);
+    REQUIRE_FALSE(retired->args.empty());
+    const auto args = json::parse(retired->args);
+    CHECK(args.at("form") == "many");
+    CHECK(args.at("count") == 2);
+    // Los nombres guardados en la sesión (aquí «Canal 1»...) son datos: viajan tal cual y no se traducen.
+    CHECK(args.at("a").at("args").at("channel") == "Canal 1");
+    CHECK(retired->message.find("Canal 1 (\xE2\x88\x92" "3,0 dB), Canal 2") == 0);
+    CHECK(retired->message.find(" y 2 m\xC3\xA1s: la ganancia de salida") != std::string::npos);
+    if (const char* log = std::getenv("WS348_DEMO_LOG"); log != nullptr && *log != 0) // evidencia 08-funcionamiento
+    {
+        std::ofstream out(log, std::ios::binary | std::ios::app);
+        out << "# session.load de una sesion de 5 canales con chainOutGainDb (aviso tal como lo envia el motor)\n"
+            << serialize(ServerMessage{*retired}) << "\n";
+    }
+}
+
+TEST_CASE("ws348 session.new demo: the protocol answer with and without a name (only with WS348_DEMO_LOG)",
+          "[ws348][session][.demo]")
+{
+    const char* log = std::getenv("WS348_DEMO_LOG");
+    if (log == nullptr || *log == 0)
+        SKIP("WS348_DEMO_LOG no esta definida");
+    Scratch scratch;
+    Eng e;
+    std::ofstream out(log, std::ios::binary | std::ios::app);
+    const auto run = [&](const char* label, const SessionNew& command)
+    {
+        out << "# " << label << " -> " << serialize(ClientMessage{CommandEnvelope{1, Command{command}}}) << "\n";
+        REQUIRE(e.call(command).ok);
+        out << "#   state.session.name = " << e.session().at("name").dump() << "\n";
+    };
+    run("session.new sin campo (cliente antiguo)", SessionNew{});
+    run("session.new con name", SessionNew{"Untitled"});
+    run("session.new con name con espacios", SessionNew{"   Sin nombre   "});
+    run("session.new con name vacio", SessionNew{"   "});
 }

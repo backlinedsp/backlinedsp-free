@@ -7,6 +7,7 @@
 // backlinedsp-ws253b-capture <directorio-de-salida>. No es un test: se lanza a mano.
 // Termina con código 1 si alguna comprobación de los propios estados falla.
 
+#include "CaptureLanguage.h" // WS-334 (2b)
 #include "backlinedsp/ui/AppShell.h"
 #include "backlinedsp/ui/Density.h"
 #include "backlinedsp/ui/FontRegistry.h"
@@ -161,6 +162,7 @@ int main(int argc, char** argv)
         return 2;
     }
     juce::ScopedJuceInitialiser_GUI init;
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-334 (2b): BACKLINEDSP_TEST_LANG (sin ella, español)
     FontRegistry::instance().ensureLoaded();
     const juce::File out(juce::String::fromUTF8(argv[1]));
     const int desktopBefore = juce::Desktop::getInstance().getNumComponents();

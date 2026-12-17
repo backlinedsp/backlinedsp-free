@@ -3,6 +3,7 @@
 // core/ui). Sin ventanas de escritorio, sobre la fuente simulada. Nombres de TEST_CASE sólo ASCII.
 
 #include "EditionNote.h"
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/AppShell.h"
 #include "backlinedsp/ui/rack/MockEngine.h"
 
@@ -73,4 +74,24 @@ TEST_CASE_METHOD(JuceFixture,
         REQUIRE(versions + 1 != texts.end());
         CHECK(*(versions + 1) == juce::String::fromUTF8(kApproved));
     }
+}
+
+// WS-347: la misma frase sale del catálogo (`AppRootOptions::editionNoteKey`): en español, idéntica a la aprobada; en
+// inglés, su propia frase (sin enlace ni precio).
+TEST_CASE("ws347 free note: la clave del catalogo da la frase aprobada en espanol y una en ingles",
+          "[ws347][free][note]")
+{
+    struct Reset
+    {
+        ~Reset()
+        {
+            backlinedsp::i18n::resetForTests();
+        }
+    } reset;
+    CHECK(backlinedsp::i18n::tr(std::string(backlinedsp::free_app::kProEditionNoteKey)) ==
+          std::string(backlinedsp::free_app::kProEditionNote));
+    REQUIRE(backlinedsp::i18n::setLanguage("en"));
+    const auto english = backlinedsp::i18n::tr(std::string(backlinedsp::free_app::kProEditionNoteKey));
+    CHECK(english.rfind("BacklineDSP Pro, the paid edition", 0) == 0);
+    CHECK(english.find("http") == std::string::npos);
 }

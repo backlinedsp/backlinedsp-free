@@ -203,7 +203,7 @@ TEST_CASE("Rack: las acciones del menu de un slot se traducen a comandos del mot
     CHECK(applySlotChoice(*engine, PluginId{2}, {SlotAction::Remove, {}}) == CommandResult::Ok);
     CHECK(chainOf(*engine, 0).empty());
     CHECK(applySlotChoice(*engine, PluginId{2}, {SlotAction::Remove, {}}) == CommandResult::NotFound);
-    CHECK(describeResult(CommandResult::Locked) == "Bloqueado por modo show");
+    CHECK(describeResult(CommandResult::Locked) == "Bloqueado por el modo SHOW");
     CHECK(describeResult(CommandResult::Ok).empty());
 }
 

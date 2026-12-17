@@ -21,6 +21,7 @@
 #include "backlinedsp/ui/StateToggle.h"
 #include "backlinedsp/ui/TextField.h"
 #include "backlinedsp/ui/ThumbnailCache.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/WsButton.h"
 #include "backlinedsp/ui/WsComponent.h"
 #include "backlinedsp/ui/rack/BarsLogic.h"
@@ -1017,7 +1018,7 @@ private:
     PanelBarPlan barPlan_;                                           ///< WS-139: reparto de la fila única
     bool wantAb_ = false, wantCloseAll_ = false, wantRetry_ = false; ///< WS-139: piezas que aplican (haya o no sitio)
     ChainTabsBar tabs_; ///< WS-113: selector de canal, pestañas de la cadena y «+»
-    WsButton dockBack_{"Traer al hueco"};
+    WsButton dockBack_{tr("app.plugin.bar.dockBack")};
     bool barLabels_ = true; ///< Volver, Parámetros y Flotante con rótulo; false = sólo icono (ventana estrecha)
     juce::Viewport viewport_;
     ParamList list_;
@@ -1026,7 +1027,7 @@ private:
     LibraryPrefs* prefs_ = nullptr;
     std::vector<ParamView> detailParams_; ///< parámetros sin filtrar de la última lectura (para fijar y resolver)
     std::optional<PluginKey> keyOfPlugin_;
-    WsButton resetKeys_{"Restablecer claves"};
+    WsButton resetKeys_{tr("app.plugin.bar.resetKeys")};
     juce::Rectangle<int> keyStrip_;
 
     // WS-079
@@ -1044,8 +1045,8 @@ private:
     bool toolsTwoRows_ = false;
 
     juce::Rectangle<int> header_, titleArea_, body_;
-    ChannelId emptyChannel_;                                       ///< WS-226: canal sin plugins mostrado
-    WsButton addFirst_{juce::String::fromUTF8("+ Añadir plugin")}; ///< WS-226: el botón del estado vacío
+    ChannelId emptyChannel_;                           ///< WS-226: canal sin plugins mostrado
+    WsButton addFirst_{tr("app.plugin.bar.addFirst")}; ///< WS-226: el botón del estado vacío
     void refreshEmpty();
 
     // WS-214: al final del bloque

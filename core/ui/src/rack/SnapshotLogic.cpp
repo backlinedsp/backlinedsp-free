@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/rack/SnapshotLogic.h"
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/ThemeTokens.h"
 
 #include <algorithm>
@@ -10,16 +11,15 @@ namespace backlinedsp::ui
 std::string triggerText(const std::optional<MidiProgramChange>& trigger)
 {
     if (!trigger)
-        return "Sin Program Change";
-    return "Program Change: canal " + std::to_string(trigger->channel) + ", programa " +
-           std::to_string(trigger->program);
+        return i18n::tr("app.cues.trigger.none");
+    return i18n::tr("app.cues.trigger.full", {{"channel", trigger->channel}, {"program", trigger->program}});
 }
 
 std::string triggerShortText(const std::optional<MidiProgramChange>& trigger)
 {
     if (!trigger)
         return {};
-    return "PC " + std::to_string(trigger->channel) + ":" + std::to_string(trigger->program);
+    return i18n::tr("app.cues.trigger.short", {{"channel", trigger->channel}, {"program", trigger->program}});
 }
 
 int stepNumber(int value, int delta, int lo, int hi) noexcept
@@ -51,8 +51,11 @@ std::optional<int> duplicateTriggerIndex(const RackState& state, SnapshotId self
 
 std::string cueLabel(int number, const std::string& name)
 {
-    const auto plain = "Cue " + std::to_string(number);
-    return name == plain ? plain : plain + ": " + name;
+    // El nombre por defecto («Cue N») es un dato que se guarda en la sesión (ADR-0019 §10); aquí sólo se compara con
+    // él.
+    if (name == "Cue " + std::to_string(number))
+        return i18n::tr("app.cues.label.plain", {{"number", number}});
+    return i18n::tr("app.cues.label.named", {{"number", number}, {"name", std::string_view(name)}});
 }
 
 std::string nextSnapshotName(const RackState& state)
@@ -84,7 +87,7 @@ int selectionAfterRemoval(int removedIndex, int newCount) noexcept
 
 std::string snapshotCountText(const RackState& state)
 {
-    return "Cues (" + std::to_string(state.snapshots.size()) + ")";
+    return i18n::tr("app.cues.count", {{"count", state.snapshots.size()}});
 }
 
 // ---- WS-103: tecla de disparo del snapshot
@@ -146,15 +149,14 @@ KeyAssessment assessSnapshotKey(const RackState& state, SnapshotId self, const K
     if (!chord.valid())
     {
         out.verdict = KeyVerdict::Unreadable;
-        out.reason = "Esa tecla no se puede usar como disparador.";
+        out.reason = i18n::tr("app.cues.key.unreadable");
         return out;
     }
     out.text = formatKeyChord(chord);
     if (isReservedForSnapshotKey(chord))
     {
         out.verdict = KeyVerdict::Reserved;
-        out.reason = keyChordLabel(chord) +
-                     " está reservada por la app. Prueba con una tecla de función (F1 a F12) o una letra.";
+        out.reason = i18n::tr("app.cues.key.reserved", {{"key", std::string_view(keyChordLabel(chord))}});
         return out;
     }
     for (std::size_t i = 0; i < state.snapshots.size(); ++i)
@@ -217,7 +219,7 @@ KeyCaptureStep stepKeyCapture(const RackState& state, SnapshotId self, const Key
 std::string snapshotKeyText(const std::string& keyTrigger, bool mac)
 {
     if (keyTrigger.empty())
-        return "Sin tecla";
+        return i18n::tr("app.cues.key.none");
     if (const auto chord = parseKeyChord(keyTrigger))
         return keyChordLabel(*chord, mac);
     return keyTrigger;
@@ -225,6 +227,7 @@ std::string snapshotKeyText(const std::string& keyTrigger, bool mac)
 
 std::string keyInUseText(const KeyAssessment& assessment)
 {
-    return "Ya la usa " + std::to_string(assessment.otherIndex + 1) + " · " + assessment.otherName + ": ¿reasignar?";
+    return i18n::tr("app.cues.key.inUse",
+                    {{"number", assessment.otherIndex + 1}, {"name", std::string_view(assessment.otherName)}});
 }
 } // namespace backlinedsp::ui

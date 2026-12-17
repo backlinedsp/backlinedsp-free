@@ -2,7 +2,9 @@
 #include "ClippedAlpha.h" // WS-150
 #include "backlinedsp/ui/ConsoleStyle.h"
 #include "backlinedsp/ui/HelpTexts.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/DiagnosticsLogic.h"
+#include "backlinedsp/ui/rack/EngineText.h"
 
 #include "backlinedsp/ui/rack/PluginLibraryLogic.h" // WS-048 (b): presupuesto de latencia
 
@@ -45,8 +47,9 @@ void DeviceRow::setData(const AudioDeviceInfo& device, bool inUse, const std::st
     inUse_ = inUse;
     summary_ = summary;
     faulty_ = faulty;
-    setTitle(utf8("Dispositivo ") + fromStd(device.name));
-    setDescription(juce::String(inUse ? "en uso. " : "") + fromStd(summary));
+    setTitle(tr("app.io.deviceRow.title", {{"name", std::string_view(device.name)}}));
+    setDescription(inUse ? tr("app.io.deviceRow.description.inUse", {{"summary", std::string_view(summary)}})
+                         : fromStd(summary));
     repaint();
 }
 
@@ -86,7 +89,8 @@ void DeviceRow::paint(juce::Graphics& g)
     const auto detailFont = t.uiFont(density()); // WS-141: «● EN USO · resumen» es una frase
     juce::String detail = fromStd(summary_);
     if (inUse_)
-        detail = utf8("\xe2\x97\x8f EN USO") + (detail.isEmpty() ? juce::String() : utf8("  \xc2\xb7  ") + detail);
+        detail = summary_.empty() ? tr("app.io.deviceRow.inUse")
+                                  : tr("app.io.deviceRow.inUseSummary", {{"summary", std::string_view(summary_)}});
     const int detailW = textWidth(detailFont, detail) + spacing::s;
     g.setColour(noData ? t.warnText() : t.textSecondary());
     g.setFont(detailFont);
@@ -102,8 +106,7 @@ void DeviceRow::paint(juce::Graphics& g)
 PatchMatrix::PatchMatrix(bool input) : input_(input)
 {
     help::set(*this, input ? "io.patch-in" : "io.patch-out");
-    setTitle(input ? utf8("Matriz de entradas f\xc3\xadsicas a canales")
-                   : utf8("Matriz de canales a salidas f\xc3\xadsicas"));
+    setTitle(input ? tr("app.io.patch.inputs.a11y") : tr("app.io.patch.outputs.a11y"));
 }
 
 void PatchMatrix::setData(const RackState& state, bool locked)
@@ -251,19 +254,18 @@ PatchPanel::PatchPanel()
 {
     addAndMakeVisible(inputs_);
     addAndMakeVisible(outputs_);
-    setTitle("Patch");
+    setTitle(tr("app.io.patch.title"));
 }
 
 void PatchPanel::setData(const RackState& state, bool locked)
 {
     const auto nIn = static_cast<int>(state.io.inputNames.size());
     const auto nOut = static_cast<int>(state.io.outputNames.size());
-    inputsTitle_ = utf8("Entradas f\xc3\xadsicas \xe2\x86\x92 canales   (") +
-                   juce::String(unassignedPhysicalCount(state, true)) + " de " + juce::String(nIn) + " sin usar)";
-    outputsTitle_ = utf8("Canales \xe2\x86\x92 salidas f\xc3\xadsicas   (") +
-                    juce::String(unassignedPhysicalCount(state, false)) + " de " + juce::String(nOut) + " sin usar)";
-    emptyText_ =
-        (nIn == 0 && nOut == 0) ? utf8("Elige un dispositivo para ver sus canales f\xc3\xadsicos") : juce::String();
+    inputsTitle_ = tr("app.io.patch.inputsTitle", {{"unused", std::to_string(unassignedPhysicalCount(state, true))},
+                                                   {"total", std::to_string(nIn)}});
+    outputsTitle_ = tr("app.io.patch.outputsTitle", {{"unused", std::to_string(unassignedPhysicalCount(state, false))},
+                                                     {"total", std::to_string(nOut)}});
+    emptyText_ = (nIn == 0 && nOut == 0) ? tr("app.io.patch.empty") : juce::String();
     inputs_.setData(state, locked);
     outputs_.setData(state, locked);
     resized();
@@ -322,7 +324,7 @@ void PatchPanel::paint(juce::Graphics& g)
 IoView::IoView(IRackSource& source, std::shared_ptr<DeviceScanner> scanner)
     : source_(source), scanner_(std::move(scanner))
 {
-    setTitle("I/O");
+    setTitle(tr("app.io.title"));
     for (auto* c : std::initializer_list<juce::Component*>{&close_, &viewport_, &patchViewport_})
         addAndMakeVisible(*c);
     for (auto* c :
@@ -344,9 +346,9 @@ IoView::IoView(IRackSource& source, std::shared_ptr<DeviceScanner> scanner)
     help::set(listenPfl_, "io.listen-point");
     help::set(listenAfl_, "io.listen-point");
     help::set(listenLevel_, "io.listen-level");
-    listenSelect_.setTitle(utf8("Salida de la escucha"));
-    listenPfl_.setTitle(utf8("Punto de escucha PFL, antes del fader"));
-    listenAfl_.setTitle(utf8("Punto de escucha AFL, después del fader"));
+    listenSelect_.setTitle(tr("app.io.listen.select.a11y"));
+    listenPfl_.setTitle(tr("app.io.listen.pfl.a11y"));
+    listenAfl_.setTitle(tr("app.io.listen.afl.a11y"));
     listenSelect_.onClick = [this]
     {
         if (showMode_) // E5: con SHOW la salida de escucha no se cambia; se dice por qué en vez de abrir el menú
@@ -372,15 +374,15 @@ IoView::IoView(IRackSource& source, std::shared_ptr<DeviceScanner> scanner)
     help::set(cancelLoopback_, "io.cancel-loopback");
     help::set(export_, "io.export");
     help::set(exportAs_, "io.export-as");
-    close_.setTitle(utf8("Volver al Rack"));
-    rescan_.setTitle("Buscar dispositivos de nuevo");
-    detail_.setTitle("Ver el detalle de cada dispositivo del tipo");
-    reset_.setTitle("Poner a cero el contador de cortes de audio");
-    loopback_.setTitle("Medir latencia real con loopback");
-    cancelLoopback_.setTitle("Cancelar la medida de latencia");
+    close_.setTitle(tr("app.io.back.a11y"));
+    rescan_.setTitle(tr("app.io.rescan.a11y"));
+    detail_.setTitle(tr("app.io.detail.a11y"));
+    reset_.setTitle(tr("app.io.reset.a11y"));
+    loopback_.setTitle(tr("app.io.loopback.a11y"));
+    cancelLoopback_.setTitle(tr("app.io.loopback.cancel.a11y"));
     cancelLoopback_.setVisible(false);
-    export_.setTitle(utf8("Exportar informe de diagnóstico"));
-    exportAs_.setTitle(utf8("Exportar informe de diagnóstico en otra carpeta"));
+    export_.setTitle(tr("app.settings.diagnostics.export"));
+    exportAs_.setTitle(tr("app.io.exportAs.a11y"));
 
     close_.onClick = [this]
     {
@@ -495,11 +497,11 @@ void IoView::rescan()
     if (scanner_ == nullptr)
     {
         if (onStatus)
-            onStatus(utf8("No hay enumerador de dispositivos"), NoticeClass::CommandError);
+            onStatus(tr("app.io.status.noLister"), NoticeClass::CommandError);
         return;
     }
     if (scanner_->start() && onStatus)
-        onStatus(utf8("Buscando dispositivos\xe2\x80\xa6"), NoticeClass::Confirmation);
+        onStatus(tr("app.io.status.scanning"), NoticeClass::Confirmation);
     refresh();
 }
 
@@ -513,7 +515,7 @@ void IoView::requestDetail()
     if (scanner_ == nullptr)
         return;
     if (scanner_->scanDetail(browsedBackend_) && onStatus)
-        onStatus(utf8("Describiendo los dispositivos de ") + fromStd(browsedBackend_) + utf8("\xe2\x80\xa6"),
+        onStatus(tr("app.io.status.describingBackend", {{"backend", std::string_view(browsedBackend_)}}),
                  NoticeClass::Confirmation);
     refresh();
 }
@@ -552,7 +554,7 @@ void IoView::requestPair(const std::string& input, const std::string& output)
     if (scanner_ == nullptr)
     {
         if (onStatus)
-            onStatus(utf8("No hay enumerador de dispositivos"), NoticeClass::CommandError);
+            onStatus(tr("app.io.status.noLister"), NoticeClass::CommandError);
         return;
     }
     AudioDeviceSetup setup;
@@ -560,7 +562,7 @@ void IoView::requestPair(const std::string& input, const std::string& output)
     setup.inputDevice = input;
     setup.outputDevice = output;
     pendingId_ = scanner_->describe(setup); // vuelve de inmediato; la respuesta llega a syncDescribe()
-    describeInfo_ = utf8("Describiendo\xe2\x80\xa6");
+    describeInfo_ = tr("app.io.describing");
     if (!isTimerRunning())
         startTimer(pollMs);
     refresh();
@@ -618,20 +620,23 @@ void IoView::syncDescribe()
     switch (state.status)
     {
     case DescribeStatus::Pending:
-        describeInfo_ = utf8("Describiendo \xc2\xab") + names() + utf8("\xc2\xbb\xe2\x80\xa6");
+        describeInfo_ = tr("app.io.describingNames", {{"names", names().toStdString()}});
         break;
     case DescribeStatus::Ok:
     {
         pendingId_ = 0;
         describeInfo_ = {};
-        for (const auto& w : state.description.warnings)
-            describeInfo_ += juce::String(describeInfo_.isEmpty() ? "" : "  ") + fromStd(w);
+        for (std::size_t i = 0; i < state.description.warnings.size(); ++i) // WS-334 (4c): con su causa, si la hay
+            describeInfo_ += juce::String(describeInfo_.isEmpty() ? "" : "  ") +
+                             fromStd(composeStatusListItem("audio.deviceWarning", state.description.warningCauses,
+                                                           state.description.warnings, i));
         if (showMode_)
         {
             report(CommandResult::Locked); // el modo SHOW se activó mientras se describía: no se aplica
             break;
         }
-        report(source_.selectAudioDevices(state.description), utf8("Dispositivo: ") + names());
+        report(source_.selectAudioDevices(state.description),
+               tr("app.io.status.device", {{"names", names().toStdString()}}));
         break;
     }
     case DescribeStatus::Failed:
@@ -648,19 +653,19 @@ void IoView::syncDescribe()
 
 void IoView::chooseSampleRate(double rate)
 {
-    report(source_.setSampleRate(rate), utf8("Frecuencia de muestreo: ") + fromStd(sampleRateText(rate)));
+    report(source_.setSampleRate(rate), tr("app.io.status.sampleRate", {{"rate", sampleRateText(rate)}}));
 }
 
 void IoView::chooseBufferSize(int frames)
 {
-    report(source_.setBufferSize(frames), utf8("Buffer: ") + juce::String(frames) + " muestras");
+    report(source_.setBufferSize(frames), tr("app.io.status.buffer", {{"count", frames}}));
 }
 
 void IoView::chooseLatencyBudget(float ms)
 {
-    report(source_.setLatencyBudgetMs(ms),
-           ms > 0.0f ? utf8("Presupuesto de latencia: ") + fromStd(latencyBudgetChoiceText(ms)) + " por canal"
-                     : utf8("Presupuesto de latencia desactivado"));
+    report(source_.setLatencyBudgetMs(ms), ms > 0.0f
+                                               ? tr("app.io.status.budget", {{"budget", latencyBudgetChoiceText(ms)}})
+                                               : tr("app.io.status.budgetOff"));
 }
 
 // ---- WS-252 (c): bloque «Escucha (auriculares)»
@@ -670,12 +675,12 @@ void IoView::chooseListenOutputs(const std::vector<int>& outputs)
 {
     if (outputs.empty())
     {
-        report(source_.clearListen(), utf8("Escucha quitada: los solos suenan en la PA"));
+        report(source_.clearListen(), tr("app.io.status.listenCleared"));
         return;
     }
     ListenRequest request;
     request.outputs = outputs;
-    report(source_.setListen(request), utf8("Escucha por ") + fromStd(listen::outputsLabel(outputs)));
+    report(source_.setListen(request), tr("app.io.status.listenOutputs", {{"outputs", listen::outputsLabel(outputs)}}));
 }
 
 void IoView::chooseListenPoint(bool afl)
@@ -683,12 +688,12 @@ void IoView::chooseListenPoint(bool afl)
     if (!source_.state().listen.designated)
     {
         if (onStatus)
-            onStatus(utf8("Elige primero por dónde sale la escucha"), NoticeClass::CommandError);
+            onStatus(tr("app.io.status.listenChooseFirst"), NoticeClass::CommandError);
         return;
     }
     ListenRequest request;
     request.afl = afl;
-    report(source_.setListen(request), utf8("Punto de escucha: ") + fromStd(listen::pointText(afl)));
+    report(source_.setListen(request), tr("app.io.status.listenPoint", {{"point", listen::pointText(afl)}}));
 }
 
 void IoView::chooseListenLevel(float db)
@@ -712,8 +717,8 @@ void IoView::tapInput(int channelIndex, int physical)
     const auto& ch = channels[static_cast<std::size_t>(channelIndex)];
     const bool has = patchHas(ch, physical, true);
     report(source_.setPatchInput(ch.id, physical, !has),
-           has ? utf8("Entrada quitada del canal ") + juce::String(channelIndex + 1)
-               : utf8("Entrada asignada al canal ") + juce::String(channelIndex + 1));
+           has ? tr("app.io.status.inputRemoved", {{"channel", channelIndex + 1}})
+               : tr("app.io.status.inputAdded", {{"channel", channelIndex + 1}}));
 }
 
 void IoView::tapOutput(int channelIndex, int physical)
@@ -725,24 +730,23 @@ void IoView::tapOutput(int channelIndex, int physical)
     if (patch_.outputs().isListenRow(physical)) // WS-252 (c): el motor lo rechazaría (`routing.listenOverlap`)
     {
         if (onStatus)
-            onStatus(utf8("Esa salida es de la escucha (auriculares): ningún canal sale por ella."),
-                     NoticeClass::CommandError);
+            onStatus(tr("app.io.status.listenOutputTaken"), NoticeClass::CommandError);
         return;
     }
     const bool has = patchHas(ch, physical, false);
     report(source_.setPatchOutput(ch.id, physical, !has),
-           has ? utf8("Salida quitada del canal ") + juce::String(channelIndex + 1)
-               : utf8("Salida asignada al canal ") + juce::String(channelIndex + 1));
+           has ? tr("app.io.status.outputRemoved", {{"channel", channelIndex + 1}})
+               : tr("app.io.status.outputAdded", {{"channel", channelIndex + 1}}));
 }
 
 void IoView::startLoopback()
 {
-    report(source_.startLoopback(), utf8("Midiendo la latencia real\xe2\x80\xa6"));
+    report(source_.startLoopback(), tr("app.io.status.measuring"));
 }
 
 void IoView::cancelLoopback()
 {
-    report(source_.cancelLoopback(), utf8("Medida cancelada"));
+    report(source_.cancelLoopback(), tr("app.io.status.measureCancelled"));
 }
 
 void IoView::resetXruns()
@@ -754,7 +758,7 @@ void IoView::resetXruns()
 
 void IoView::exportDiagnostics()
 {
-    report(source_.saveDiagnostics(std::nullopt), utf8("Guardando el informe de diagnóstico…"));
+    report(source_.saveDiagnostics(std::nullopt), tr("app.io.status.savingReport"));
 }
 
 void IoView::exportDiagnosticsAs()
@@ -803,7 +807,7 @@ void IoView::rebuildChips()
         help::set(*backendChips_[i], "io.backend");
         backendChips_[i]->setText(fromStd(name));
         backendChips_[i]->setSelected(name == browsedBackend_);
-        backendChips_[i]->setTitle(utf8("Tipo ") + fromStd(name));
+        backendChips_[i]->setTitle(tr("app.io.backend.a11y", {{"name", std::string_view(name)}}));
         backendChips_[i]->onClick = [this, name] { selectBackend(name); };
         setClippedAlpha(*backendChips_[i], showMode_ ? kDimmedAlpha : 1.0f);
     }
@@ -823,8 +827,9 @@ void IoView::rebuildChips()
     {
         auto summary = deviceSummaryText(info);
         if (summary.empty() && showRole)
-            summary = info.isInput && info.isOutput ? "entrada y salida"
-                                                    : (info.isInput ? "s\xC3\xB3lo entrada" : "s\xC3\xB3lo salida");
+            summary = info.isInput && info.isOutput
+                          ? i18n::tr("app.io.device.roleBoth")
+                          : (info.isInput ? i18n::tr("app.io.device.roleInput") : i18n::tr("app.io.device.roleOutput"));
         return summary;
     };
     const auto fill = [&](std::vector<std::unique_ptr<DeviceRow>>& rows, const std::vector<AudioDeviceInfo>& infos,
@@ -879,17 +884,15 @@ void IoView::rebuildChips()
     if (!devices.empty())
         deviceListInfo_ = {};
     else if (scanning())
-        deviceListInfo_ = utf8("Buscando\xe2\x80\xa6 ") + fromStd(scanner_->currentBackend());
+        deviceListInfo_ = tr("app.io.list.searching", {{"backend", scanner_->currentBackend()}});
     else if (scanner_ == nullptr)
-        deviceListInfo_ = utf8("Enumeraci\xc3\xb3n de dispositivos no disponible");
+        deviceListInfo_ = tr("app.io.list.unavailable");
     else if (!everScanned_)
-        deviceListInfo_ = showMode_ ? utf8("B\xc3\xbasqueda desactivada con el modo SHOW")
-                                    : utf8("Pulsa \xe2\x80\x9c"
-                                           "Buscar de nuevo\xe2\x80\x9d");
+        deviceListInfo_ = showMode_ ? tr("app.io.list.showOff") : tr("app.io.list.pressRescan");
     else if (!catalog_.error.empty())
         deviceListInfo_ = fromStd(catalog_.error);
     else
-        deviceListInfo_ = utf8("No se encontraron dispositivos de este tipo");
+        deviceListInfo_ = tr("app.io.list.none");
 
     // Tasa y buffer del dispositivo actual
     rateValues_ = st.io.sampleRates;
@@ -901,7 +904,7 @@ void IoView::rebuildChips()
         help::set(*rateChips_[i], "io.rate");
         rateChips_[i]->setText(fromStd(sampleRateText(rate)));
         rateChips_[i]->setSelected(rate == st.sampleRate);
-        rateChips_[i]->setTitle(utf8("Frecuencia ") + fromStd(sampleRateText(rate)));
+        rateChips_[i]->setTitle(tr("app.io.rate.a11y", {{"rate", sampleRateText(rate)}}));
         rateChips_[i]->onClick = [this, rate] { chooseSampleRate(rate); };
         setClippedAlpha(*rateChips_[i], showMode_ ? kDimmedAlpha : 1.0f);
     }
@@ -912,7 +915,7 @@ void IoView::rebuildChips()
         help::set(*bufferChips_[i], "io.buffer");
         bufferChips_[i]->setText(juce::String(frames));
         bufferChips_[i]->setSelected(frames == st.bufferSize);
-        bufferChips_[i]->setTitle(utf8("Buffer ") + juce::String(frames) + " muestras");
+        bufferChips_[i]->setTitle(tr("app.io.buffer.a11y", {{"count", frames}}));
         bufferChips_[i]->onClick = [this, frames] { chooseBufferSize(frames); };
         setClippedAlpha(*bufferChips_[i], showMode_ ? kDimmedAlpha : 1.0f);
     }
@@ -925,7 +928,7 @@ void IoView::rebuildChips()
         help::set(*budgetChips_[i], "io.budget");
         budgetChips_[i]->setText(fromStd(latencyBudgetChoiceText(value)));
         budgetChips_[i]->setSelected(value == st.latencyBudgetMs);
-        budgetChips_[i]->setTitle(utf8("Presupuesto de latencia: ") + fromStd(latencyBudgetChoiceText(value)));
+        budgetChips_[i]->setTitle(tr("app.io.budget.a11y", {{"budget", latencyBudgetChoiceText(value)}}));
         budgetChips_[i]->onClick = [this, value] { chooseLatencyBudget(value); };
         setClippedAlpha(*budgetChips_[i], showMode_ ? kDimmedAlpha : 1.0f);
     }
@@ -952,8 +955,7 @@ void IoView::rebuildChips()
         }
         listenSelect_.setOptions(std::move(options));
         listenSelect_.setText(fromStd(listen::selectedText(l)));
-        listenSelect_.setTitle(utf8("Salida de la escucha, ") + listenSelect_.text() +
-                               utf8(", abre la lista de salidas"));
+        listenSelect_.setTitle(tr("app.io.listen.selectOpen.a11y", {{"current", listenSelect_.text().toStdString()}}));
         listenPfl_.setSelected(!l.afl);
         listenAfl_.setSelected(l.afl);
         listenLevel_.setValueDb(l.levelDb);
@@ -977,7 +979,7 @@ void IoView::rebuildChips()
                                  : 1.0f);
     setClippedAlpha(loopback_, showMode_ || st.io.loopback.phase == LoopbackPhase::Measuring ? kDimmedAlpha : 1.0f);
     // WS-054 (b): el motivo del botón deshabilitado va también en su título.
-    loopback_.setTitle(showMode_ ? fromStd(loopbackShowText()) : juce::String("Medir latencia real con loopback"));
+    loopback_.setTitle(showMode_ ? fromStd(loopbackShowText()) : tr("app.io.loopback.a11y"));
     {
         auto summary = st.io.cuts; // WS-153 (c): se atenúa con la misma regla que «Poner a cero» del panel
         summary.total = st.io.xruns;
@@ -1004,9 +1006,11 @@ void IoView::refresh()
     lastScanning_ = scanning();
     rebuildChips();
     patch_.setData(st, showMode_);
-    headerTitle_ = embedded_ ? utf8("Dispositivo de audio y patch") : utf8("I/O y ajustes de audio");
-    headerStatus_ = utf8("\xe2\x97\x8f ") + fromStd(engineStateText(st.io.engine)) +
-                    (st.io.deviceName.empty() ? juce::String() : utf8("  \xc2\xb7  ") + fromStd(st.io.deviceName));
+    headerTitle_ = embedded_ ? tr("app.io.header.embedded") : tr("app.io.header.full");
+    headerStatus_ = st.io.deviceName.empty()
+                        ? tr("app.io.header.status", {{"state", engineStateText(st.io.engine)}})
+                        : tr("app.io.header.statusDevice", {{"state", engineStateText(st.io.engine)},
+                                                            {"device", std::string_view(st.io.deviceName)}});
     layoutLeft();
     layoutPatch();
     repaint();
@@ -1072,11 +1076,13 @@ void IoView::layoutLeft()
     };
 
     // 1. Dispositivo
-    heading(utf8("Dispositivo"));
-    keyValue("Estado", fromStd(engineStateText(st.io.engine)),
+    heading(tr("app.io.section.device"));
+    keyValue(tr("app.io.key.state"), fromStd(engineStateText(st.io.engine)),
              st.io.engine == EngineState::Running ? LabelKind::Value : LabelKind::Warning);
     if ((st.io.engine == EngineState::Error || st.io.engine == EngineState::DeviceLost) && !st.io.lastError.empty())
-        keyValue("Error", fromStd(st.io.lastError), LabelKind::Warning);
+        keyValue(
+            tr("app.io.key.error"), // WS-334 (3b): la causa del motor en el idioma de la interfaz; sin ella, su texto
+            fromStd(composeStatusText("audio.lastError", st.io.lastErrorCause, st.io.lastError)), LabelKind::Warning);
     if (const auto restored = restoredDeviceNotice(st.io); !restored.empty()) // WS-060 (b): se restauró el anterior
     {
         labels_.push_back({{x0, y, avail, 2 * lineH}, fromStd(restored), LabelKind::Warning});
@@ -1085,21 +1091,25 @@ void IoView::layoutLeft()
     if (!st.io.inputDevice.empty() && !st.io.outputDevice.empty() && st.io.inputDevice != st.io.outputDevice)
     {
         // Entrada y salida de dispositivos distintos (WASAPI, DirectSound): se ven por separado.
-        keyValue("Entrada", fromStd(st.io.inputDevice));
-        keyValue("Salida", fromStd(st.io.outputDevice));
-        keyValue("Tipo", fromStd(st.io.backend));
+        keyValue(tr("app.io.key.input"), fromStd(st.io.inputDevice));
+        keyValue(tr("app.io.key.output"), fromStd(st.io.outputDevice));
+        keyValue(tr("app.io.key.type"), fromStd(st.io.backend));
     }
     else
-        keyValue("Dispositivo", st.io.deviceName.empty()
-                                    ? utf8("(ninguno)")
-                                    : fromStd(st.io.deviceName) + utf8("  \xc2\xb7  ") + fromStd(st.io.backend));
-    for (const auto& warning : st.io.warnings)
-        info(fromStd(warning), LabelKind::Warning);
+        keyValue(tr("app.io.key.device"),
+                 st.io.deviceName.empty()
+                     ? tr("app.io.device.none")
+                     : tr("app.io.device.nameBackend", {{"name", std::string_view(st.io.deviceName)},
+                                                        {"backend", std::string_view(st.io.backend)}}));
+    for (std::size_t i = 0; i < st.io.warnings.size(); ++i) // WS-334 (4c): con su causa, si la hay
+        info(fromStd(composeStatusListItem("audio.deviceWarning", st.io.warningCauses, st.io.warnings, i)),
+             LabelKind::Warning);
     {
         const auto reported = fromStd(latencyMsText(st.io.reportedLatencyMs));
-        keyValue("Latencia reportada", reported, numeric(reported) ? LabelKind::Mono : LabelKind::Value);
-        const auto opened = st.io.openTimeMs > 0.0f ? fromStd(latencyMsText(st.io.openTimeMs)) : utf8("sin dato");
-        keyValue("Tiempo de open()", opened, numeric(opened) ? LabelKind::Mono : LabelKind::Value);
+        keyValue(tr("app.io.key.reportedLatency"), reported, numeric(reported) ? LabelKind::Mono : LabelKind::Value);
+        const auto opened =
+            st.io.openTimeMs > 0.0f ? fromStd(latencyMsText(st.io.openTimeMs)) : tr("app.io.latency.noData");
+        keyValue(tr("app.io.key.openTime"), opened, numeric(opened) ? LabelKind::Mono : LabelKind::Value);
     }
     // Lo que está pasando con la descripción del par (o del detalle de un tipo): arriba, sin desplazar la lista.
     const auto note = [&](const juce::String& text, LabelKind kind)
@@ -1109,8 +1119,8 @@ void IoView::layoutLeft()
     };
     if (const auto* entry = browsedEntry();
         entry != nullptr && scanning() && scanner_->currentBackend() == browsedBackend_)
-        note(utf8("Describiendo dispositivos\xe2\x80\xa6 ") + juce::String(entry->described) + " de " +
-                 juce::String(static_cast<int>(entry->devices.size())),
+        note(tr("app.io.describingProgress",
+                {{"done", std::to_string(entry->described)}, {"total", std::to_string(entry->devices.size())}}),
              LabelKind::Info);
     if (describeInfo_.isNotEmpty())
         note(describeInfo_, pendingId_ != 0 ? LabelKind::Info : LabelKind::Warning);
@@ -1121,16 +1131,16 @@ void IoView::layoutLeft()
         y += 2 * m.fontHeight + 16 + m.gap;
     }
 
-    caption(utf8("Tipo de dispositivo"));
+    caption(tr("app.io.caption.backend"));
     if (backendChips_.empty())
-        info(scanning() ? utf8("Buscando tipos\xe2\x80\xa6") : utf8("Sin tipos de dispositivo"));
+        info(scanning() ? tr("app.io.backends.searching") : tr("app.io.backends.none"));
     flow(backendChips_);
 
     {
         const int rescanW = rescan_.idealWidth();
         const int detailW = detail_.idealWidth();
         labels_.push_back({{x0, y, std::max(avail - rescanW - detailW - 2 * m.gap, 40), h},
-                           utf8("Dispositivos"),
+                           tr("app.io.caption.devices"),
                            LabelKind::Caption});
         rescan_.setBounds(x0 + avail - rescanW, y, rescanW, h);
         detail_.setBounds(x0 + avail - rescanW - m.gap - detailW, y, detailW, h);
@@ -1147,14 +1157,14 @@ void IoView::layoutLeft()
     };
     if (separateMode_)
     {
-        caption(utf8("Entrada"));
+        caption(tr("app.io.caption.input"));
         place(inputRows_);
         if (inputRows_.empty())
-            info(utf8("Sin entradas en este tipo"));
-        caption(utf8("Salida"));
+            info(tr("app.io.list.noInputs"));
+        caption(tr("app.io.caption.output"));
         place(outputRows_);
         if (outputRows_.empty())
-            info(utf8("Sin salidas en este tipo"));
+            info(tr("app.io.list.noOutputs"));
     }
     else
     {
@@ -1162,19 +1172,19 @@ void IoView::layoutLeft()
         if (deviceRows_.empty())
             info(deviceListInfo_);
     }
-    caption(utf8("Frecuencia de muestreo"));
+    caption(tr("app.io.caption.sampleRate"));
     if (rateChips_.empty())
-        info(utf8("Elige un dispositivo"));
+        info(tr("app.io.list.chooseDevice"));
     flow(rateChips_);
 
-    caption(utf8("Buffer (muestras)"));
+    caption(tr("app.io.caption.buffer"));
     if (bufferChips_.empty())
-        info(utf8("Elige un dispositivo"));
+        info(tr("app.io.list.chooseDevice"));
     flow(bufferChips_);
     if (!bufferChips_.empty())
     {
         const auto current = fromStd(bufferText(st.bufferSize, st.sampleRate));
-        keyValue("Buffer actual", current, numeric(current) ? LabelKind::Mono : LabelKind::Value);
+        keyValue(tr("app.io.key.currentBuffer"), current, numeric(current) ? LabelKind::Mono : LabelKind::Value);
         y += m.gap / 2;
     }
 
@@ -1243,29 +1253,27 @@ void IoView::layoutLeft()
     }
 
     // 3. Presupuesto de latencia (WS-048 b)
-    heading(utf8("Presupuesto de latencia"));
-    caption(utf8("Por canal, en ms"));
+    heading(tr("app.io.section.budget"));
+    caption(tr("app.io.caption.budgetUnit"));
     flow(budgetChips_);
-    labels_.push_back(
-        {{x0, y, avail, 2 * lineH},
-         st.latencyBudgetMs > 0.0f
-             ? utf8("Al a\xc3\xb1"
-                    "adir un plugin que supere ") +
-                   fromStd(latencyBudgetChoiceText(st.latencyBudgetMs)) +
-                   utf8(" en un canal, la app pide confirmaci\xc3\xb3n. El motor no lo aplica.")
-             : utf8("Sin presupuesto: no se avisa. Al ponerlo, la app pide confirmaci\xc3\xb3n al pasarse."),
-         LabelKind::Info});
+    labels_.push_back({{x0, y, avail, 2 * lineH},
+                       st.latencyBudgetMs > 0.0f
+                           ? tr("app.io.budget.on", {{"budget", latencyBudgetChoiceText(st.latencyBudgetMs)}})
+                           : tr("app.io.budget.off"),
+                       LabelKind::Info});
     y += 2 * lineH + m.gap;
 
     // 4. Diagnóstico
-    heading(utf8("Diagn\xc3\xb3stico"));
+    heading(tr("app.io.section.diagnostics"));
     {
         const int btnW = reset_.idealWidth();
         // WS-153 (c): el mismo rótulo y el mismo número que la barra superior y el panel de cortes.
-        auto xruns = juce::String::fromUTF8("Cortes de audio: ") + juce::String(static_cast<juce::int64>(st.io.xruns));
+        const std::string xrunCount = std::to_string(static_cast<juce::int64>(st.io.xruns));
+        auto xruns = tr("app.io.xruns", {{"count", std::string_view(xrunCount)}});
         if (st.io.cuts.since)
             if (const auto hhmm = cuts::clockOf(st.io.cuts.since->wallTime); !hhmm.empty())
-                xruns += juce::String::fromUTF8(" \xc2\xb7 desde las ") + fromStd(hhmm);
+                xruns =
+                    tr("app.io.xrunsSince", {{"count", std::string_view(xrunCount)}, {"time", std::string_view(hhmm)}});
         labels_.push_back(
             {{x0, y, avail - btnW - m.gap, h}, xruns, st.io.xruns > 0 ? LabelKind::Warning : LabelKind::Value});
         xrunZone_.setBounds(x0, y, avail - btnW - m.gap, h);
@@ -1297,15 +1305,12 @@ void IoView::layoutLeft()
             y += m.gap;
     }
     labels_.push_back({{x0, y, avail, 2 * lineH},
-                       showMode_ ? fromStd(loopbackShowText())
-                                 : utf8("Mide tu latencia real: conecta con un cable una salida del dispositivo a una "
-                                        "entrada. La cifra del driver es lo que declara; la del host, lo que a\xc3\xb1"
-                                        "ade la app."),
+                       showMode_ ? fromStd(loopbackShowText()) : tr("app.io.loopback.explain"),
                        LabelKind::Info});
     y += 2 * lineH + m.gap;
 
     // WS-051 (b): informe de diagnóstico exportable. Los dos botones comparten fila si caben; si no, se apilan.
-    caption(utf8("Informe de diagnóstico"));
+    caption(tr("app.io.caption.diagnosticReport"));
     {
         const int exportW = std::min(export_.idealWidth(), avail);
         const int asW = std::min(exportAs_.idealWidth(), avail);
@@ -1431,7 +1436,7 @@ void IoView::paint(juce::Graphics& g)
     g.setFont(t.uiFont(density()));
     g.drawFittedText(headerStatus_, header, juce::Justification::centredRight, 1);
 
-    console::drawHeader(g, t, density(), "Patch", patchHeadingArea_);
+    console::drawHeader(g, t, density(), tr("app.io.patch.title"), patchHeadingArea_);
     g.setColour(t.outline());
     g.fillRect(patchHeadingArea_.getX(), patchHeadingArea_.getBottom() - 1, patchHeadingArea_.getWidth(), 1);
 }

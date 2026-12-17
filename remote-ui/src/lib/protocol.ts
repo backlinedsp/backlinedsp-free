@@ -1,6 +1,7 @@
 // Conexión con el motor por el protocolo de docs/protocol.md: hello con token, welcome, state.full, deltas, result por
 // id, latido ping/pong cada 333 ms y reconexión (100 ms y luego 1, 2, 4… hasta 30 s). No toca el DOM: la UI recibe eventos.
 
+import { t } from './i18n';
 import type { ErrorInfo, NoticeMessage, PatchOp, ResultData, Welcome } from './types';
 
 /** Lo mínimo que se necesita de un WebSocket; el global del navegador y el de `ws` lo cumplen. */
@@ -67,6 +68,15 @@ interface Pending {
   timer: ReturnType<typeof setTimeout>;
 }
 
+/** WS-334: lectura tolerante de `args` (error o aviso): si no es un objeto se descarta y el mensaje cae en `message`. */
+function tolerantArgs<T extends object>(info: T): T {
+  if (!('args' in info)) return info;
+  const args = (info as { args?: unknown }).args;
+  if (typeof args === 'object' && args !== null && !Array.isArray(args)) return info;
+  const { args: _dropped, ...rest } = info as T & { args?: unknown };
+  return rest as T;
+}
+
 export class Connection {
   private socket: SocketLike | null = null;
   private status: ConnStatus = 'idle';
@@ -118,7 +128,7 @@ export class Connection {
       socket.onclose = null;
       socket.close();
     }
-    this.failPending(new Error('Desconectado'));
+    this.failPending(new Error(t('remote.error.disconnected')));
     this.setStatus('idle');
   }
 
@@ -137,13 +147,13 @@ export class Connection {
     return new Promise<ResultData>((resolve, reject) => {
       const socket = this.socket;
       if (!socket || !this.ready) {
-        reject(new Error('Sin conexión con el motor'));
+        reject(new Error(t('remote.error.noLink')));
         return;
       }
       const id = this.nextId++;
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error('El motor no respondió'));
+        reject(new Error(t('remote.error.noResponse')));
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
       try {
@@ -211,7 +221,7 @@ export class Connection {
     const wasReady = this.ready;
     this.ready = false;
     this.clearTimers(false);
-    this.failPending(new Error('Se cortó la conexión con el motor'));
+    this.failPending(new Error(t('remote.error.connectionLost')));
     if (this.stopped) return;
     if (this.status === 'rejected' || this.status === 'limit') return; // ya decidido por el error del handshake
     this.setStatus('reconnecting');
@@ -282,6 +292,7 @@ export class Connection {
         return;
       }
       case 'result': {
+        if (data.error && typeof data.error === 'object') data.error = tolerantArgs(data.error);
         const id = Number(message.id);
         const entry = this.pending.get(id);
         if (!entry) return;
@@ -294,10 +305,10 @@ export class Connection {
         this.onPong(data);
         return;
       case 'notice':
-        this.handlers.onNotice(data as unknown as NoticeMessage);
+        this.handlers.onNotice(tolerantArgs(data) as unknown as NoticeMessage);
         return;
       case 'error':
-        this.onEngineError(data as unknown as ErrorInfo);
+        this.onEngineError(tolerantArgs(data) as unknown as ErrorInfo);
         return;
       case 'meters':
         this.handlers.onMeters?.(data);

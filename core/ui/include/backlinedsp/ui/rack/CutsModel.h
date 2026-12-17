@@ -62,6 +62,9 @@ struct CutEntry
     std::int64_t wallTimeMs = 0; ///< ms desde 1970 UTC
     std::string wallTime;        ///< hora local legible («2026-11-12T21:07:44.123+01:00»)
     std::string backend, device, reason;
+    /// WS-334 (4c): `reason` con forma (JSON de `{"code","args"}`, `reasonCause` de `deviceLost`); vacío = sin forma.
+    /// Sólo compone el texto de la fila; `reason` sigue siendo el texto del motor.
+    std::string reasonCause;
     double sampleRate = 0.0;
     int bufferSize = 0;
     std::vector<CutProcess> topProcesses; ///< WS-159: los 3 más activos al registrar el corte (vacío = sin muestreador)

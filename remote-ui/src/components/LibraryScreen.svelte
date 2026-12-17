@@ -3,7 +3,9 @@
   // elige el canal y la posición, y se añade con plugin.load. Nada se carga con un solo toque (en directo, un toque
   // suelto no debe cargar un plugin); el modo SHOW lo bloquea y se ve atenuado.
   import { onMount } from 'svelte';
-  import { EMPTY_FILTER, catalogFormats, entryKey, filterCatalog, ioText, latencyDescription, latencyLabel, slotChoices } from '../lib/library';
+  import { formatPercent } from '../lib/format';
+  import { t } from '../lib/i18n';
+  import { EMPTY_FILTER, catalogFormats, entryKey, filterCatalog, ioText, latencyDescription, latencyLabel, slotChoices, slotInlineLabel } from '../lib/library';
   import { isLockedByShowMode } from '../lib/showPolicy';
   import type { Model, RemoteStore } from '../lib/store';
   import { FAMILY_NAMES } from '../lib/design';
@@ -59,7 +61,7 @@
     try {
       const nodeId = await store.loadPlugin(channel.id, selected, effectiveSlot);
       if (nodeId !== null) {
-        store.toast('info', `${selected.name} añadido a ${channel.name}.`);
+        store.toast('info', t('remote.library.added', { plugin: selected.name, channel: channel.name }));
         selectedKey = null;
         slot = null;
       }
@@ -69,22 +71,22 @@
   }
 
   function percent(): string {
-    return `${Math.round(scan.fraction * 100)} %`;
+    return formatPercent(Math.round(scan.fraction * 100) / 100);
   }
 </script>
 
-<section class="library" aria-label="Biblioteca de plugins">
+<section class="library" aria-label={t('remote.nav.library')}>
   <div class="scan">
     {#if scan.running}
       <div class="progress" role="status">
         <div class="line">
-          <strong>Escaneando…</strong>
-          <span class="mono">{scan.total > 0 ? `${scan.done} / ${scan.total} · ${percent()}` : 'buscando archivos'}</span>
+          <strong>{t('remote.library.scanning')}</strong>
+          <span class="mono">{scan.total > 0 ? `${scan.done} / ${scan.total} · ${percent()}` : t('remote.library.scan.searching')}</span>
         </div>
         <div
           class="bar"
           role="progressbar"
-          aria-label="Progreso del escaneo"
+          aria-label={t('remote.library.scan.progress.a11y')}
           aria-valuemin="0"
           aria-valuemax="100"
           aria-valuenow={Math.round(scan.fraction * 100)}
@@ -93,18 +95,18 @@
         </div>
         {#if scan.current}<small class="muted file">{scan.current}</small>{/if}
       </div>
-      <button class="danger" onclick={() => store.cancelScan()}>Cancelar escaneo</button>
+      <button class="danger" onclick={() => store.cancelScan()}>{t('remote.library.scan.cancel')}</button>
     {:else}
       <div class="line grow">
-        <span class="muted">{scan.summary || `${entries.length} plugins en el catálogo`}</span>
+        <span class="muted">{scan.summary || t('remote.library.count', { count: entries.length })}</span>
       </div>
-      <button onclick={() => store.startScan(false)}>Escanear plugins</button>
+      <button onclick={() => store.startScan(false)}>{t('remote.library.scan.start')}</button>
     {/if}
   </div>
 
   <div class="target">
-    <span class="muted">Añadir a</span>
-    <div class="chips" role="group" aria-label="Canal de destino">
+    <span class="muted">{t('remote.library.addTo')}</span>
+    <div class="chips" role="group" aria-label={t('remote.library.target.a11y')}>
       {#each model.rack.channels as candidate (candidate.id)}
         <button
           class="chip"
@@ -118,7 +120,7 @@
       {/each}
     </div>
     {#if channel}
-      <div class="chips" role="group" aria-label="Posición en la cadena">
+      <div class="chips" role="group" aria-label={t('remote.library.position.a11y')}>
         {#each slots as choice (choice.slot)}
           <button class="chip" class:selected={choice.slot === effectiveSlot} aria-pressed={choice.slot === effectiveSlot} onclick={() => (slot = choice.slot)}>
             {choice.label}
@@ -129,23 +131,23 @@
   </div>
 
   <div class="filters">
-    <input type="search" bind:value={query} placeholder="Buscar por nombre o fabricante" aria-label="Buscar plugins" autocomplete="off" />
-    <div class="chips" role="group" aria-label="Formato">
-      <button class="chip" class:selected={format === ''} aria-pressed={format === ''} onclick={() => (format = '')}>Todos</button>
+    <input type="search" bind:value={query} placeholder={t('remote.library.search.placeholder')} aria-label={t('remote.library.search.a11y')} autocomplete="off" />
+    <div class="chips" role="group" aria-label={t('remote.library.format.a11y')}>
+      <button class="chip" class:selected={format === ''} aria-pressed={format === ''} onclick={() => (format = '')}>{t('remote.library.all')}</button>
       {#each formats as option (option)}
         <button class="chip" class:selected={format === option} aria-pressed={format === option} onclick={() => (format = option)}>{option}</button>
       {/each}
-      <button class="chip" class:selected={effectsOnly} aria-pressed={effectsOnly} onclick={() => (effectsOnly = !effectsOnly)}>Sólo efectos</button>
+      <button class="chip" class:selected={effectsOnly} aria-pressed={effectsOnly} onclick={() => (effectsOnly = !effectsOnly)}>{t('remote.library.effectsOnly')}</button>
     </div>
   </div>
 
   {#if model.catalog === null}
     <p class="muted empty" role="status">
-      {#if model.catalogLoading}Pidiendo el catálogo al motor…{:else}No se pudo leer el catálogo.
-        <button onclick={() => store.loadCatalog()}>Reintentar</button>{/if}
+      {#if model.catalogLoading}{t('remote.library.loading')}{:else}{t('remote.library.loadFailed')}
+        <button onclick={() => store.loadCatalog()}>{t('remote.library.retry')}</button>{/if}
     </p>
   {:else}
-    <ul class="list" aria-label="Plugins">
+    <ul class="list" aria-label={t('remote.nav.plugins')}>
       {#each shown as entry (entryKey(entry))}
         <li class:selected={entryKey(entry) === selectedKey}>
           <button class="row" aria-pressed={entryKey(entry) === selectedKey} onclick={() => choose(entry)}>
@@ -160,40 +162,40 @@
                 {latencyLabel(entry)}{entry.latencyVariesWithBuffer ? '*' : ''}
               </span>
               <span class="badge">{ioText(entry)}</span>
-              {#if entry.isInstrument}<span class="badge">Instrumento</span>{/if}
-              {#if entry.sidechainChannels > 0}<span class="badge">Key</span>{/if}
+              {#if entry.isInstrument}<span class="badge">{t('remote.library.instrument')}</span>{/if}
+              {#if entry.sidechainChannels > 0}<span class="badge">{t('remote.library.key')}</span>{/if}
             </span>
           </button>
         </li>
       {:else}
         <li class="empty muted">
-          {entries.length === 0 ? 'El catálogo está vacío. Escanea para buscar plugins en esta máquina.' : 'Ningún plugin coincide con la búsqueda.'}
+          {entries.length === 0 ? t('remote.library.emptyCatalog') : t('remote.library.noMatch')}
         </li>
       {/each}
     </ul>
   {/if}
 
   {#if selected}
-    <div class="action" role="region" aria-label="Añadir el plugin elegido">
+    <div class="action" role="region" aria-label={t('remote.library.action.a11y')}>
       <div class="what">
         <strong>{selected.name}</strong>
         <small class="muted">{latencyDescription(selected)}</small>
         <small class="muted">
           {#if !channel}
-            Elige arriba el canal de destino.
+            {t('remote.library.hint.pickChannel')}
           {:else if locked}
-            Bloqueado por el modo SHOW: carga plugins al desactivarlo.
+            {t('remote.library.hint.locked')}
           {:else if full}
-            Límite de la edición: {pluginLimit.used} de {pluginLimit.max} plugins.
+            {t('remote.library.hint.full', { used: pluginLimit.used, max: pluginLimit.max ?? 0 })}
           {:else}
-            Va a {channel.name} · {slots[effectiveSlot]?.label.toLowerCase()}
+            {t('remote.library.hint.goesTo', { channel: channel.name, position: slotInlineLabel(channel.slots.length, effectiveSlot) })}
           {/if}
         </small>
       </div>
       <button class="primary" disabled={!channel || locked || full || busy} onclick={add}>
-        {busy ? 'Cargando…' : 'Añadir'}
+        {busy ? t('remote.library.loadingPlugin') : t('remote.library.add')}
       </button>
-      <button onclick={() => (selectedKey = null)}>Cancelar</button>
+      <button onclick={() => (selectedKey = null)}>{t('remote.library.cancel')}</button>
     </div>
   {/if}
 </section>

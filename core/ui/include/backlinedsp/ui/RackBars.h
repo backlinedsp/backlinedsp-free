@@ -295,7 +295,7 @@ private:
 
     int nextChanges_ = 0;
     bool previewHold_[2] = {false, false}, previewHover_[2] = {false, false}; ///< [0] anterior, [1] siguiente
-    juce::String showName_, rateText_, cpuText_ = "CPU 0 %";
+    juce::String showName_, rateText_, cpuText_; // `cpuText_` lo fija el constructor (WS-299)
     int xruns_ = 0;
     bool cutsVisible_ = false;
     AlertsState alerts_; // WS-253 (a), ronda 4: la parte de avisos del indicador
@@ -308,9 +308,8 @@ private:
     CutsCounter cuts_;                     // WS-153 (c): contador de cortes (botón con ayuda `topbar.xruns`)
     SoloIndicator solo_;                   // WS-252 (c): indicador de solo (botón con ayuda `topbar.solo-*`)
     juce::Rectangle<int> soloArea_;
-    ConfirmButton show_{"SHOW", true, "Modo SHOW"};
-    ConfirmButton panic_{juce::String::fromUTF8("PÁNICO"), false,
-                         juce::String::fromUTF8("Botón de pánico, desactivado")};
+    ConfirmButton show_;
+    ConfirmButton panic_; // los dos se construyen en el constructor con textos del catálogo (WS-299)
     PanicInfo panicInfo_;
     bool showMode_ = false;
     TopBarPlan plan_;

@@ -1,5 +1,7 @@
 #include "backlinedsp/ui/rack/LibraryDrawerLogic.h"
 
+#include "backlinedsp/i18n/I18n.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -28,7 +30,8 @@ int activeFilterCount(const LibraryFilter& filter) noexcept
 
 std::string filtersButtonText(int activeFilters)
 {
-    return activeFilters > 0 ? "Filtros (" + std::to_string(activeFilters) + ")" : std::string("Filtros");
+    return activeFilters > 0 ? i18n::tr("app.library.filters.labelCount", {{"active", activeFilters}})
+                             : i18n::tr("app.library.filters.label");
 }
 
 int filterChipsThatFit(std::span<const int> widths, int available, int gap, int moreWidth) noexcept
@@ -95,7 +98,7 @@ KeyChips previewKeyChips(const LibraryPrefs& prefs, const PluginKey& key, const 
         {
             if (static_cast<int>(out.labels.size()) >= kMaxKeyParams)
                 break;
-            out.labels.push_back("Parámetro " + toString(id));
+            out.labels.push_back(i18n::tr("app.library.preview.param", {{"id", std::string_view(toString(id))}}));
         }
     }
     return out;

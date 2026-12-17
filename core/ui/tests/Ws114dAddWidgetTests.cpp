@@ -338,8 +338,8 @@ TEST_CASE_METHOD(JuceFixture, "ws114d add widget: every other action reaches the
     CHECK(bs[3].action.step == -1);
     // Las cuatro filas están en la tabla con su texto
     CHECK(mv.rowViewById(bindingIdToString(bs[1].id))->row().actionText == "Bypass de plugin");
-    CHECK(mv.rowViewById(bindingIdToString(bs[2].id))->row().actionText == "Siguiente cue");
-    CHECK(mv.rowViewById(bindingIdToString(bs[3].id))->row().actionText == "Anterior cue");
+    CHECK(mv.rowViewById(bindingIdToString(bs[2].id))->row().actionText == "Cue siguiente");
+    CHECK(mv.rowViewById(bindingIdToString(bs[3].id))->row().actionText == "Cue anterior");
 }
 
 TEST_CASE_METHOD(JuceFixture, "ws114d add widget: a number out of range is refused and the panel says why",

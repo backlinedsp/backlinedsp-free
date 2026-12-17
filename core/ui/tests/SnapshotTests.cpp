@@ -51,8 +51,9 @@ TEST_CASE("Snapshots: guardar nuevo captura el estado actual, se vuelve activo y
     CHECK(st.snapshots.back().colourArgb != 0);
     CHECK(snapshotColourIndex(st.snapshots.back().colourArgb) < 8);
     // Lo capturado es lo que se ve ahora: ganancia -5 dB del canal 1 y el bypass del plugin 1.
-    CHECK(st.snapshots.back().channelLines.front().find("−5,0 dB") != std::string::npos);
-    CHECK(st.snapshots.back().pluginLines.front().find("BYPASS") != std::string::npos);
+    const auto lines = snapshotLines(st, st.snapshots.back()); // WS-317: las líneas se componen bajo demanda
+    CHECK(lines.channels.front().find("−5,0 dB") != std::string::npos);
+    CHECK(lines.plugins.front().find("BYPASS") != std::string::npos);
 
     CHECK(engine->saveSnapshot("Solo de guitarra") == CommandResult::Ok);
     CHECK(engine->state().snapshots.back().name == "Solo de guitarra");
@@ -200,7 +201,7 @@ TEST_CASE("Snapshots: con SHOW activo borrar esta bloqueado y el recall esta per
 
     CHECK(engine->deleteSnapshot(SnapshotId{2}) == CommandResult::Locked);
     CHECK(engine->state().snapshots.size() == count);
-    CHECK(describeResult(CommandResult::Locked) == "Bloqueado por modo show");
+    CHECK(describeResult(CommandResult::Locked) == "Bloqueado por el modo SHOW");
 
     CHECK(engine->recallSnapshot(SnapshotId{3}) == CommandResult::Ok);
     CHECK(engine->state().activeSnapshotIndex == 2);
@@ -216,14 +217,15 @@ TEST_CASE("Snapshots: con SHOW activo borrar esta bloqueado y el recall esta per
 TEST_CASE("Snapshots: el detalle lista los canales y plugins que incluye cada snapshot", "[ui][snapshots]")
 {
     auto engine = loadEngine();
-    const auto& sn = engine->state().snapshots[2]; // "Cancion 3 - cierre": +1 dB y bypass alterno
-    REQUIRE(sn.channelLines.size() == 5);
-    CHECK(sn.channelLines[0] == "1  Voz principal  +1,0 dB");
-    REQUIRE_FALSE(sn.pluginLines.empty());
-    CHECK(sn.pluginLines[0] == "EQ voz  activo");
-    CHECK(sn.pluginLines[1] == "Din\xC3\xA1mica voz  BYPASS");
+    const auto& sn = engine->state().snapshots[2];         // "Cancion 3 - cierre": +1 dB y bypass alterno
+    const auto lines = snapshotLines(engine->state(), sn); // WS-317: las líneas se componen bajo demanda
+    REQUIRE(lines.channels.size() == 5);
+    CHECK(lines.channels[0] == "1  Voz principal  +1,0 dB");
+    REQUIRE_FALSE(lines.plugins.empty());
+    CHECK(lines.plugins[0] == "EQ voz  activo");
+    CHECK(lines.plugins[1] == "Din\xC3\xA1mica voz  BYPASS");
     // Cada plugin de la sesion aparece una vez.
-    CHECK(sn.pluginLines.size() == engine->session().plugins.size());
+    CHECK(lines.plugins.size() == engine->session().plugins.size());
 }
 
 TEST_CASE("Snapshots: selector numerico sin dar la vuelta, nombres por defecto y paleta de colores",

@@ -1,3 +1,4 @@
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/DesignText.h"
 #include "backlinedsp/ui/rack/PluginScreenState.h"
 
@@ -40,11 +41,21 @@ PluginNeighbour neighbourAt(const RackState& rack, Located at, ChannelId from)
 }
 } // namespace
 
-std::string editorUnavailableText(bool hasEditor, const std::string& engineMessage)
+/// WS-347: los rechazos del motor cuyo texto ya es una frase completa («No se pudo crear el editor de pl3», «El plugin
+/// pl3 no tiene editor», «El motor se está cerrando…»): no llevan el prefijo «El motor no pudo abrir el editor:».
+namespace
+{
+bool isCompleteSentenceCode(std::string_view code)
+{
+    return code == "plugin.noEditor.createFailed" || code == "plugin.noEditor.noEditor" ||
+           code == "engine.busy.stopping";
+}
+} // namespace
+
+std::string editorUnavailableText(bool hasEditor, const std::string& engineMessage, std::string_view engineCode)
 {
     if (!hasEditor)
-        return "Este plugin no tiene editor propio (por ejemplo, un CLAP sin interfaz gráfica): usa la interfaz "
-               "genérica.";
+        return i18n::tr("app.plugin.editor.none");
     if (engineMessage.empty())
         return {};
     // Si el motivo ya es una frase completa («No se pudo…», «El plugin no respondió…») se muestra sin prefijo, para no
@@ -52,10 +63,15 @@ std::string editorUnavailableText(bool hasEditor, const std::string& engineMessa
     std::string reason = engineMessage;
     while (!reason.empty() && (reason.back() == '.' || reason.back() == ' '))
         reason.pop_back();
+    // WS-347: con el código del motor se decide por él (vale en cualquier idioma del texto); sin código (un motor
+    // anterior, los dobles de prueba) queda la heurística de siempre por los prefijos en español.
     const auto startsWith = [&](std::string_view p) { return reason.compare(0, p.size(), p) == 0; };
-    if (startsWith("No se pudo") || startsWith("El plugin") || startsWith("El motor"))
-        return reason + ". Sigue disponible la interfaz genérica.";
-    return "El motor no pudo abrir el editor: " + reason + ". Sigue disponible la interfaz genérica.";
+    // Un código que no figura en la lista no cambia nada respecto a antes: cae a la heurística de prefijos.
+    const bool full = isCompleteSentenceCode(engineCode) ||
+                      (startsWith("No se pudo") || startsWith("El plugin") || startsWith("El motor"));
+    if (full)
+        return i18n::tr("app.plugin.editor.reasonFull", {{"reason", reason}});
+    return i18n::tr("app.plugin.editor.failed", {{"reason", reason}});
 }
 
 SplitName splitParamName(std::string_view name)
@@ -194,6 +210,7 @@ PluginScreenState buildPluginScreenState(const RackState& rack, PluginId plugin,
     out.editorHandle = out.hasEditor ? detail.editorWindow : 0; // WS-092
     out.editorSize = detail.editorSize;                         // WS-115
     out.editorError = detail.editorError;
+    out.editorErrorCode = detail.editorErrorCode; // WS-347
     if (*self > 0)
         out.prev = neighbourAt(rack, order[*self - 1], ch.id);
     if (*self + 1 < order.size())

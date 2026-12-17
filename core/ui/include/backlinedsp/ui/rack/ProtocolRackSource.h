@@ -7,12 +7,14 @@
 // respuesta real del motor (límite, ciclo, sidechain...) llega después por setOutcomeListener, en update(). Sin JUCE.
 
 #include "backlinedsp/audio/AudioDevice.h"
+#include "backlinedsp/ui/rack/EngineText.h"
 #include "backlinedsp/ui/rack/PluginLibraryState.h"
 #include "backlinedsp/ui/rack/RackState.h"
 
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -43,6 +45,28 @@ struct CommandOutcome
     /// WS-260 (e5): orden de sendExtensionCommand (0 = otra). Un resultado con ticket no llega a setOutcomeListener: lo
     /// recoge la respuesta de esa orden. `errorCode` es el `moduleCode` si el motor lo trae, si no el de core.
     std::uint64_t ticket = 0;
+    /// WS-334 (1b, 2b): `notice.args` o `error.args` tal como llegó (JSON de texto; vacío = el motor no lo manda, o es
+    /// el error de un módulo, que conserva su texto). El hilo de red SÓLO lo copia: compone el hilo de mensajes
+    /// (`composeEngineText`, `errorTextOf`), ADR-0019 §2.
+    std::string args;
+};
+
+/// WS-334 (2b): el texto de un error de orden en el idioma de la interfaz: `message` compuesto con `error.args` y las
+/// claves `engine.error.*`. Sin `args`, sin clave en el catálogo o sin error, `message` tal cual (el español del
+/// motor). Sólo para MOSTRAR, en el hilo de mensajes: la identidad (deduplicación, claves de fila, comparaciones) sigue
+/// con `errorCode` y `message`. @thread message
+[[nodiscard]] inline std::string errorTextOf(const CommandOutcome& outcome)
+{
+    return composeEngineText(EngineTextKind::Error, outcome.errorCode, outcome.args, outcome.message);
+}
+
+/// WS-302: niveles fijos para capturas de test. Sólo para capturas de test (WS-302); el producto no lo llama.
+struct FrozenLevels
+{
+    std::function<ChannelMeters(ChannelId)> channel; ///< niveles de cada canal; vacío = `ChannelMeters{}`
+    std::vector<MeterLevels> outputs;                ///< salidas físicas
+    std::optional<MeterLevels> plugin;               ///< nivel que devuelve `pluginMeter` para cualquier plugin
+    float cpuPercent = 0.0f;
 };
 
 class ProtocolRackSource final : public IRackSource, public IPluginLibrarySource
@@ -94,6 +118,9 @@ public:
     std::optional<MeterLevels> pluginMeter(PluginId plugin) const override; // WS-080: punto `plugins` de `meters`
     std::optional<MeterLevels> listenMeter() const override;                // WS-252 (c): `meters.listen`
     float cpuPercent() const override;
+    /// Sólo para capturas de test (WS-302); el producto no lo llama. Con valor, `meters()`, `outputMeters()`,
+    /// `pluginMeter()` y `cpuPercent()` devuelven estos niveles; con `std::nullopt`, lo de siempre. Hilo de mensajes.
+    void setFrozenLevels(std::optional<FrozenLevels> levels);
     void update(double seconds) override;
     void setListener(std::function<void(const RackChange&)> listener) override;
     void setLinkObserver(std::function<void(const LinkEvent&)> observer) override; // WS-123 (UI)

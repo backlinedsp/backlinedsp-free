@@ -2,6 +2,8 @@
 
 #include "audio/SimulatedAudioEngine.h"
 
+#include "audio/DeviceFault.h" // WS-334 (3a)
+
 #include <algorithm>
 #include <charconv>
 #include <chrono>
@@ -55,7 +57,7 @@ int outputsOf(const SimulatedAudioOptions& options, std::string_view name) noexc
 
 /// Canales activos (físicos desde 0) a partir de los pedidos (desde 1). Vacío = los dos primeros. `error` si alguno no
 /// existe, con el mismo texto que el motor JUCE.
-std::vector<int> activeFrom(const std::vector<int>& oneBased, int available, const char* what, std::string& error)
+std::vector<int> activeFrom(const std::vector<int>& oneBased, int available, bool input, DeviceFault& error)
 {
     std::vector<int> result;
     if (oneBased.empty())
@@ -68,8 +70,7 @@ std::vector<int> activeFrom(const std::vector<int>& oneBased, int available, con
     {
         if (ch < 1 || ch > available)
         {
-            error = std::string("el dispositivo no tiene el canal de ") + what + " " + std::to_string(ch) + " (tiene " +
-                    std::to_string(available) + ")";
+            error = DeviceFault::of(engine_texts::causeDeviceNoChannel(input, ch, available));
             return {};
         }
         if (std::find(result.begin(), result.end(), ch - 1) == result.end())
@@ -317,8 +318,7 @@ AudioDeviceDescription SimulatedAudioEngine::describeSimulated(const AudioDevice
     AudioDeviceDescription d;
     d.backend = std::string(kSimulatedBackend);
     if (!setup.backend.empty() && setup.backend != kSimulatedBackend)
-        d.warnings.push_back("no existe el backend '" + setup.backend + "' en esta máquina: se usa '" +
-                             std::string(kSimulatedBackend) + "'");
+        addWarning(d, engine_texts::causeDeviceSimulated("backend", setup.backend, {}, kSimulatedBackend));
     const auto resolve = [&](const std::string& wanted, const char* side) -> std::string
     {
         if (wanted.empty() && setup.backend == kSimulatedBackend)
@@ -326,9 +326,8 @@ AudioDeviceDescription SimulatedAudioEngine::describeSimulated(const AudioDevice
         if (side == std::string_view("salida") && isSecondDevice(options_, wanted)) // WS-252 (a2)
             return std::string(kSimulatedDeviceB);
         if (!wanted.empty() && !isSimulatedDeviceName(wanted) && setup.backend == kSimulatedBackend)
-            d.warnings.push_back(std::string("no existe la ") + side + " '" + wanted + "' en " +
-                                 std::string(kSimulatedBackend) + " en esta máquina: se usa '" +
-                                 std::string(kSimulatedDevice) + "'");
+            addWarning(d, engine_texts::causeDeviceSimulated(side == std::string_view("entrada") ? "input" : "output",
+                                                             wanted, kSimulatedBackend, kSimulatedDevice));
         return std::string(kSimulatedDevice);
     };
     d.inputDevice = options_.inputs > 0 ? resolve(setup.inputDevice, "entrada") : std::string();
@@ -418,31 +417,31 @@ OpenResult SimulatedAudioEngine::open(const AudioDeviceSetup& setup)
     base_.state = EngineState::Starting;
     notify();
 
-    std::string error;
+    DeviceFault error;
     const auto isDevice = [](const std::string& name) { return name.empty() || isSimulatedDeviceName(name); };
     if (setup.backend != kSimulatedBackend)
-        error = "backend de audio no disponible: " + setup.backend;
+        error = DeviceFault::of(engine_texts::causeDeviceBackendUnavailable(setup.backend));
     else if (setup.inputDevice.empty() && setup.outputDevice.empty())
-        error = "no se indicó dispositivo de entrada ni de salida";
+        error = DeviceFault::of(engine_texts::causeDeviceNoneGiven());
     else if (!isDevice(setup.outputDevice) && !isSecondDevice(options_, setup.outputDevice)) // WS-252 (a2)
-        error = "no existe la salida '" + setup.outputDevice + "' en " + setup.backend;
+        error = DeviceFault::of(engine_texts::causeDeviceNoOutput(setup.outputDevice, setup.backend));
     else if (!isDevice(setup.inputDevice))
-        error = "no existe la entrada '" + setup.inputDevice + "' en " + setup.backend;
+        error = DeviceFault::of(engine_texts::causeDeviceNoInput(setup.inputDevice, setup.backend));
     else if (!openError_.empty())
-        error = openError_;
+        error = DeviceFault::unformedText(openError_); // inyectado por un test como si fuera del motor: sin forma
     else if (std::find(options_.sampleRates.begin(), options_.sampleRates.end(), setup.sampleRate) ==
              options_.sampleRates.end())
-        error = "el dispositivo no admite " + std::to_string(static_cast<int>(setup.sampleRate)) + " Hz";
+        error = DeviceFault::of(engine_texts::causeDeviceRateUnsupported(static_cast<int>(setup.sampleRate)));
     else if (setup.bufferSize < 1 || setup.bufferSize > kMaxSimulatedBlock)
-        error = "buffer no válido: " + std::to_string(setup.bufferSize);
+        error = DeviceFault::of(engine_texts::causeDeviceBufferInvalid(setup.bufferSize));
 
     std::vector<int> inputs;
     std::vector<int> outputs;
     if (error.empty() && !setup.inputDevice.empty())
-        inputs = activeFrom(setup.inputChannels, options_.inputs, "entrada", error);
+        inputs = activeFrom(setup.inputChannels, options_.inputs, true, error);
     const int availableOutputs = outputsOf(options_, setup.outputDevice); // WS-252 (a2)
     if (error.empty() && !setup.outputDevice.empty())
-        outputs = activeFrom(setup.outputChannels, availableOutputs, "salida", error);
+        outputs = activeFrom(setup.outputChannels, availableOutputs, false, error);
 
     if (!error.empty())
     {
@@ -454,10 +453,11 @@ OpenResult SimulatedAudioEngine::open(const AudioDeviceSetup& setup)
         base_.sampleRate = 0.0;
         base_.bufferSize = 0;
         base_.state = EngineState::Error;
-        base_.lastError = error;
+        base_.lastError = error.text;
+        base_.lastErrorCause = error.cause;
         notify();
         opening_.store(false, std::memory_order_release);
-        return OpenResult{false, error, status()};
+        return OpenResult{false, error.text, status(), error.cause};
     }
 
     setup_ = setup;

@@ -1,6 +1,8 @@
 #include "backlinedsp/ui/rack/CutsModel.h"
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/DesignText.h"
+#include "backlinedsp/ui/rack/EngineText.h"
 
 #include <algorithm>
 #include <array>
@@ -49,7 +51,7 @@ bool isClockAt(const std::string& s, std::size_t i, bool seconds)
 std::string counterText(std::uint64_t total)
 {
     const auto n = std::min(total, kBarCap);
-    return std::to_string(n) + (n == 1 ? " corte" : " cortes");
+    return i18n::tr("app.topbar.cuts.counter", {{"count", n}});
 }
 
 bool countsInTotal(CutKind kind) noexcept
@@ -72,9 +74,10 @@ CounterLook counterLook(const CutsSummary& s, std::int64_t nowWallMs) noexcept
 
 std::string counterAccessibleName(const CutsSummary& s, bool panelOpen)
 {
-    const auto name =
-        std::to_string(std::min(s.total, kBarCap)) + (s.total == 1 ? " corte de audio" : " cortes de audio");
-    return name + (panelOpen ? ". Cerrar el panel de cortes" : ". Abrir el panel de cortes");
+    const auto count = std::min(s.total, kBarCap);
+    if (panelOpen)
+        return i18n::tr("app.topbar.cuts.a11yOpen", {{"count", count}});
+    return i18n::tr("app.topbar.cuts.a11yClosed", {{"count", count}});
 }
 
 // ---- Tiempo ---------------------------------------------------------------------------------------------------------
@@ -83,27 +86,29 @@ std::string agoText(std::int64_t deltaMs)
 {
     const auto seconds = std::max<std::int64_t>(0, deltaMs / 1000);
     if (seconds < 60)
-        return "hace " + std::to_string(seconds) + " s";
+        return i18n::tr("app.cuts.ago.seconds", {{"n", seconds}});
     const auto minutes = seconds / 60;
     if (minutes < 60)
-        return "hace " + std::to_string(minutes) + " min";
-    return "hace " + std::to_string(minutes / 60) + " h";
+        return i18n::tr("app.cuts.ago.minutes", {{"n", minutes}});
+    return i18n::tr("app.cuts.ago.hours", {{"n", minutes / 60}});
 }
 
 std::string durationText(double ms)
 {
     const auto total = static_cast<std::int64_t>(std::llround(std::max(0.0, ms) / 1000.0));
     if (total < 60)
-        return std::to_string(total) + " s";
+        return i18n::tr("app.cuts.duration.seconds", {{"s", total}});
     if (total < 3600)
     {
         const auto m = total / 60;
-        const auto s = total % 60;
-        return std::to_string(m) + " min" + (s != 0 ? " " + std::to_string(s) + " s" : std::string());
+        const auto sec = total % 60;
+        return sec != 0 ? i18n::tr("app.cuts.duration.minutesSeconds", {{"m", m}, {"s", sec}})
+                        : i18n::tr("app.cuts.duration.minutes", {{"m", m}});
     }
     const auto h = total / 3600;
     const auto m = (total % 3600) / 60;
-    return std::to_string(h) + " h" + (m != 0 ? " " + std::to_string(m) + " min" : std::string());
+    return m != 0 ? i18n::tr("app.cuts.duration.hoursMinutes", {{"h", h}, {"m", m}})
+                  : i18n::tr("app.cuts.duration.hours", {{"h", h}});
 }
 
 std::string clockOf(const std::string& wallTime, bool seconds)
@@ -121,26 +126,28 @@ std::string clockOf(const std::string& wallTime, bool seconds)
 
 std::string sinceText(const CutsSince& since)
 {
+    // Una clave por forma (motivo × con o sin hora).
     const auto hhmm = clockOf(since.wallTime);
-    const std::string at = hhmm.empty() ? std::string() : ", a las " + hhmm;
+    const bool at = !hhmm.empty();
+    const std::string_view time = hhmm;
     switch (since.reason)
     {
     case SinceReason::User:
-        return "desde que lo pusiste a cero" + at;
+        return at ? i18n::tr("app.cuts.since.userAt", {{"time", time}}) : i18n::tr("app.cuts.since.user");
     case SinceReason::DeviceRestored:
-        return "desde que volvió la tarjeta de sonido" + at;
+        return at ? i18n::tr("app.cuts.since.restoredAt", {{"time", time}}) : i18n::tr("app.cuts.since.restored");
     case SinceReason::Open:
         break;
     }
-    return "desde que se abrió el audio" + at;
+    return at ? i18n::tr("app.cuts.since.openAt", {{"time", time}}) : i18n::tr("app.cuts.since.open");
 }
 
 std::string emptyText(const std::optional<CutsSince>& since)
 {
     const auto hhmm = since ? clockOf(since->wallTime) : std::string();
     if (hhmm.empty())
-        return "Sin cortes de audio. Todo bien.";
-    return "Sin cortes de audio desde las " + hhmm + ". Todo bien.";
+        return i18n::tr("app.cuts.empty");
+    return i18n::tr("app.cuts.emptySince", {{"time", std::string_view(hhmm)}});
 }
 
 bool resetEnabled(const CutsSummary& s) noexcept
@@ -152,7 +159,8 @@ bool resetEnabled(const CutsSummary& s) noexcept
 
 std::string resetDoneText(const std::string& hhmm)
 {
-    return hhmm.empty() ? "Contador a cero" : "Contador a cero · " + hhmm;
+    return hhmm.empty() ? i18n::tr("app.cuts.resetDone")
+                        : i18n::tr("app.cuts.resetDoneAt", {{"time", std::string_view(hhmm)}});
 }
 
 // ---- Causas ---------------------------------------------------------------------------------------------------------
@@ -200,11 +208,11 @@ std::string causeName(Cause c, bool mac)
     switch (c)
     {
     case Cause::Overload:
-        return "El equipo tardó en procesar";
+        return i18n::tr("app.cuts.cause.overload");
     case Cause::Late:
-        return mac ? "El sistema llamó tarde al audio" : "Windows llamó tarde al audio";
+        return mac ? i18n::tr("app.cuts.cause.lateMac") : i18n::tr("app.cuts.cause.lateWindows");
     case Cause::Driver:
-        return "La tarjeta o su driver avisó de un corte";
+        return i18n::tr("app.cuts.cause.driver");
     }
     return {};
 }
@@ -214,11 +222,11 @@ std::string causeSentence(Cause c, bool /*mac*/)
     switch (c)
     {
     case Cause::Overload:
-        return "Los plugins y el motor no terminaron a tiempo. Suele ser la CPU al límite o un plugin pesado.";
+        return i18n::tr("app.cuts.causeSentence.overload");
     case Cause::Late:
-        return "El sistema tardó en atender a BacklineDSP. Suele ser otro programa, un driver o el ahorro de energía.";
+        return i18n::tr("app.cuts.causeSentence.late");
     case Cause::Driver:
-        return "La tarjeta de sonido avisó de que perdió datos. Revisa el cable, el puerto USB y el driver.";
+        return i18n::tr("app.cuts.causeSentence.driver");
     }
     return {};
 }
@@ -228,15 +236,15 @@ std::string kindName(CutKind k, bool mac)
     switch (k)
     {
     case CutKind::Overload:
-        return "El equipo tardó en procesar";
+        return i18n::tr("app.cuts.kind.overload");
     case CutKind::Late:
-        return mac ? "El sistema llamó tarde" : "Windows llamó tarde";
+        return mac ? i18n::tr("app.cuts.kind.lateMac") : i18n::tr("app.cuts.kind.lateWindows");
     case CutKind::Driver:
-        return "La tarjeta avisó de un corte";
+        return i18n::tr("app.cuts.kind.driver");
     case CutKind::Startup:
-        return "Al arrancar el audio";
+        return i18n::tr("app.cuts.kind.startup");
     case CutKind::Interruption:
-        return "Parón del sistema";
+        return i18n::tr("app.cuts.kind.interruption");
     }
     return {};
 }
@@ -245,12 +253,20 @@ std::string kindName(CutKind k, bool mac)
 
 std::string lastText(const CutEntry& e, std::int64_t nowWallMs, bool mac)
 {
-    std::string text = "Último: " + agoText(nowWallMs - e.wallTimeMs) + " · " + kindName(e.kind, mac);
-    if (e.kind != CutKind::Driver && e.valueMs > 0.0)
-        text += " · " + msText(e.valueMs);
-    if (!countsInTotal(e.kind))
-        text += " (no cuenta)";
-    return text;
+    // Una clave por forma (con o sin duración × cuenta o no cuenta). Las piezas son el «hace…» y el tipo de corte.
+    const auto ago = agoText(nowWallMs - e.wallTimeMs);
+    const auto kind = kindName(e.kind, mac);
+    const bool withValue = e.kind != CutKind::Driver && e.valueMs > 0.0;
+    const bool counts = countsInTotal(e.kind);
+    const auto ms = withValue ? msText(e.valueMs) : std::string();
+    const std::string_view agoView = ago;
+    const std::string_view kindView = kind;
+    const std::string_view msView = ms;
+    if (withValue)
+        return counts ? i18n::tr("app.cuts.lastValue", {{"ago", agoView}, {"kind", kindView}, {"ms", msView}})
+                      : i18n::tr("app.cuts.lastValueNoCount", {{"ago", agoView}, {"kind", kindView}, {"ms", msView}});
+    return counts ? i18n::tr("app.cuts.last", {{"ago", agoView}, {"kind", kindView}})
+                  : i18n::tr("app.cuts.lastNoCount", {{"ago", agoView}, {"kind", kindView}});
 }
 
 std::string lastDetailText(const CutEntry& e, double sampleRate)
@@ -258,15 +274,20 @@ std::string lastDetailText(const CutEntry& e, double sampleRate)
     if (e.periodMs <= 0.0)
         return {};
     // El búfer del momento del corte, en muestras y en ms del mismo origen («128 muestras (2,7 ms)»).
-    std::string text = "Con un búfer de ";
+    const auto ms = msText(e.periodMs);
+    const bool running = e.msSinceStreamStart >= 0.0;
+    const auto duration = running ? durationText(e.msSinceStreamStart) : std::string();
+    const std::string_view msView = ms;
+    const std::string_view durationView = duration;
     if (sampleRate > 0.0)
-        text += std::to_string(static_cast<long>(std::lround(e.periodMs * sampleRate / 1000.0))) + " muestras (" +
-                msText(e.periodMs) + ")";
-    else
-        text += msText(e.periodMs);
-    if (e.msSinceStreamStart >= 0.0)
-        text += "; llevaba " + durationText(e.msSinceStreamStart) + " con el audio en marcha";
-    return text + ".";
+    {
+        const auto samples = static_cast<long>(std::lround(e.periodMs * sampleRate / 1000.0));
+        return running ? i18n::tr("app.cuts.detail.samplesRunning",
+                                  {{"count", samples}, {"ms", msView}, {"duration", durationView}})
+                       : i18n::tr("app.cuts.detail.samples", {{"count", samples}, {"ms", msView}});
+    }
+    return running ? i18n::tr("app.cuts.detail.msRunning", {{"ms", msView}, {"duration", durationView}})
+                   : i18n::tr("app.cuts.detail.ms", {{"ms", msView}});
 }
 
 // ---- Consejo --------------------------------------------------------------------------------------------------------
@@ -297,7 +318,7 @@ std::string backendKindName(BackendKind k)
     case BackendKind::WindowsShared:
         return "Windows Audio";
     case BackendKind::WindowsExclusive:
-        return "Windows Audio (exclusivo)";
+        return i18n::tr("app.cuts.backend.windowsExclusive");
     case BackendKind::Asio:
         return "ASIO";
     case BackendKind::DirectSound:
@@ -307,12 +328,11 @@ std::string backendKindName(BackendKind k)
     case BackendKind::Unknown:
         break;
     }
-    return "Desconocido";
+    return i18n::tr("app.cuts.backend.unknown");
 }
 
 std::string bufferStepText(const AdviceContext& ctx)
 {
-    std::string text = "Sube el búfer un escalón en Canales › Dispositivo";
     int next = 0;
     for (const auto size : ctx.bufferSizes)
         if (size > ctx.bufferSize && (next == 0 || size < next))
@@ -320,107 +340,139 @@ std::string bufferStepText(const AdviceContext& ctx)
     if (ctx.bufferSize > 0 && next > 0 && ctx.sampleRate > 0.0)
     {
         const auto ms = [&](int frames) { return formatNumberTrimText(1000.0 * frames / ctx.sampleRate, 1) + " ms"; };
-        text += " (de " + std::to_string(ctx.bufferSize) + " a " + std::to_string(next) + " muestras; de " +
-                ms(ctx.bufferSize) + " a " + ms(next) + " de latencia)";
+        const auto from = std::to_string(ctx.bufferSize);
+        const auto fromMs = ms(ctx.bufferSize);
+        const auto toMs = ms(next);
+        return i18n::tr("app.cuts.advice.bufferSizes", {{"from", std::string_view(from)},
+                                                        {"count", next},
+                                                        {"fromMs", std::string_view(fromMs)},
+                                                        {"toMs", std::string_view(toMs)}});
     }
-    return text + ".";
+    return i18n::tr("app.cuts.advice.buffer");
 }
 
 namespace
 {
-using Steps = std::vector<std::string_view>;
+/// Un paso del consejo: su clave del catálogo y si manda a cambiar el dispositivo. `Buffer` = «Sube el búfer…» con su
+/// consecuencia (`bufferStepText`).
+struct Step
+{
+    enum class Kind : std::uint8_t
+    {
+        Plain,
+        Buffer,
+        Device
+    };
+    std::string_view key;
+    Kind kind = Kind::Plain;
+};
+using Steps = std::vector<Step>;
 
-/// La tabla de la especificación (§2.6): causa x tipo de dispositivo. `{B}` = «Sube el búfer un escalón...» con su
-/// consecuencia. Nunca se aconseja subir el búfer con Windows Audio compartido: lo fija Windows. Los pasos que mandaban
-/// a la pestaña «Procesos» (aún no existe) se dicen sin ella.
+constexpr Step kBuffer{"", Step::Kind::Buffer};
+
+// i18n-keys: app.cuts.step.*
+// La tabla de la especificación (§2.6): causa x tipo de dispositivo. Nunca se aconseja subir el búfer con Windows Audio
+// compartido: lo fija Windows. Los pasos que mandaban a la pestaña «Procesos» (aún no existe) se dicen sin ella.
 Steps stepsFor(BackendKind b, Cause c)
 {
+    const Step lowerLoad{"app.cuts.step.lowerLoad"};
+    const Step closeUnusedBufferWindows{"app.cuts.step.closeUnusedBufferWindows"};
+    const Step closeOthers{"app.cuts.step.closeOthers"};
+    const Step powerPlugLaptop{"app.cuts.step.powerPlugLaptop"};
+    const Step switchToAsioLive{"app.cuts.step.switchToAsioLive"};
+    const Step checkCableUsbDirect{"app.cuts.step.checkCableUsbDirect"};
+    const Step updateCardDriver{"app.cuts.step.updateCardDriver"};
+    const Step tryAsioMode{"app.cuts.step.tryAsioMode"};
+    const Step removeHeavyPlugin{"app.cuts.step.removeHeavyPlugin"};
+    const Step powerPlanUsb{"app.cuts.step.powerPlanUsb"};
+    const Step checkCableUsbNoHub{"app.cuts.step.checkCableUsbNoHub"};
+    const Step updateDriver{"app.cuts.step.updateDriver"};
+    const Step powerPlanCloseOthers{"app.cuts.step.powerPlanCloseOthers"};
+    const Step updateAsioDriver{"app.cuts.step.updateAsioDriver"};
+    const Step raiseAsioPanel{"app.cuts.step.raiseAsioPanel"};
+    const Step checkCablePort{"app.cuts.step.checkCablePort"};
+    const Step directSoundHeavy{"app.cuts.step.directSoundHeavy", Step::Kind::Device};
+    const Step removeOnePlugin{"app.cuts.step.removeOnePlugin"};
+    const Step switchToAsioOrWindows{"app.cuts.step.switchToAsioOrWindows", Step::Kind::Device};
+    const Step closeOthersPowerPlan{"app.cuts.step.closeOthersPowerPlan"};
+    const Step disablePowerSaving{"app.cuts.step.disablePowerSaving"};
+    const Step checkDevice{"app.cuts.step.checkDevice", Step::Kind::Device};
+    const Step powerPlanHigh{"app.cuts.step.powerPlanHigh"};
     switch (b)
     {
     case BackendKind::WindowsShared:
         switch (c)
         {
         case Cause::Overload:
-            return {"Baja la carga: pon en bypass el plugin más pesado o quita uno (mira «CPU» en la barra).",
-                    "Cierra los programas que no uses. El búfer lo fija Windows: aquí no se puede cambiar."};
+            return {lowerLoad, closeUnusedBufferWindows};
         case Cause::Late:
-            return {"Cierra otros programas abiertos.",
-                    "Pon el plan de energía en «Alto rendimiento» y enchufa el portátil.",
-                    "Para directo, cambia a la API de baja latencia de tu tarjeta (ASIO)."};
+            return {closeOthers, powerPlugLaptop, switchToAsioLive};
         case Cause::Driver:
-            return {"Revisa el cable y el puerto USB (prueba otro puerto directo, sin concentrador).",
-                    "Actualiza el driver de la tarjeta.", "Si persiste, prueba el modo ASIO de la tarjeta."};
+            return {checkCableUsbDirect, updateCardDriver, tryAsioMode};
         }
         break;
     case BackendKind::WindowsExclusive:
         switch (c)
         {
         case Cause::Overload:
-            return {"{B}", "Quita o pon en bypass el plugin más pesado."};
+            return {kBuffer, removeHeavyPlugin};
         case Cause::Late:
-            return {"Cierra otros programas abiertos.",
-                    "Pon el plan de energía en «Alto rendimiento» y desactiva el ahorro de USB.", "{B}"};
+            return {closeOthers, powerPlanUsb, kBuffer};
         case Cause::Driver:
-            return {"Revisa el cable y el puerto USB, sin concentrador.", "{B}", "Actualiza el driver."};
+            return {checkCableUsbNoHub, kBuffer, updateDriver};
         }
         break;
     case BackendKind::Asio:
         switch (c)
         {
         case Cause::Overload:
-            return {"{B}", "Quita o pon en bypass el plugin más pesado."};
+            return {kBuffer, removeHeavyPlugin};
         case Cause::Late:
-            return {"{B}", "Pon el plan de energía en «Alto rendimiento» y cierra otros programas.",
-                    "Actualiza el driver ASIO."};
+            return {kBuffer, powerPlanCloseOthers, updateAsioDriver};
         case Cause::Driver:
-            return {"Sube el búfer en el panel de control del driver ASIO de la tarjeta (a veces es distinto al de "
-                    "BacklineDSP).",
-                    "Revisa el cable y el puerto.", "Actualiza el driver."};
+            return {raiseAsioPanel, checkCablePort, updateDriver};
         }
         break;
     case BackendKind::DirectSound:
         switch (c)
         {
         case Cause::Overload:
-            return {"Cambia a ASIO o a Windows Audio si tu tarjeta lo ofrece (DirectSound añade mucha latencia y no "
-                    "es fiable en directo).",
-                    "Quita un plugin pesado."};
+            return {directSoundHeavy, removeOnePlugin};
         case Cause::Late:
-            return {"Cambia a ASIO o a Windows Audio.",
-                    "Cierra otros programas y pon el plan de energía en «Alto rendimiento»."};
+            return {switchToAsioOrWindows, closeOthersPowerPlan};
         case Cause::Driver:
-            return {"Cambia a ASIO o a Windows Audio.", "Revisa el cable y el puerto."};
+            return {switchToAsioOrWindows, checkCablePort};
         }
         break;
     case BackendKind::CoreAudio:
         switch (c)
         {
         case Cause::Overload:
-            return {"{B}", "Quita o pon en bypass el plugin más pesado."};
+            return {kBuffer, removeHeavyPlugin};
         case Cause::Late:
-            return {"Cierra otros programas abiertos.", "Desactiva el «Ahorro de energía» del sistema.", "{B}"};
+            return {closeOthers, disablePowerSaving, kBuffer};
         case Cause::Driver:
-            return {"Revisa el cable y el puerto.", "{B}", "Actualiza el driver."};
+            return {checkCablePort, kBuffer, updateDriver};
         }
         break;
     case BackendKind::Unknown:
         switch (c)
         {
         case Cause::Overload:
-            return {"Quita o pon en bypass el plugin más pesado.", "Revisa el dispositivo en Canales › Dispositivo."};
+            return {removeHeavyPlugin, checkDevice};
         case Cause::Late:
-            return {"Cierra otros programas abiertos.", "Pon el plan de energía en «Alto rendimiento»."};
+            return {closeOthers, powerPlanHigh};
         case Cause::Driver:
-            return {"Revisa el cable y el puerto.", "Actualiza el driver."};
+            return {checkCablePort, updateDriver};
         }
         break;
     }
     return {};
 }
 
-bool changesDevice(std::string_view step)
+bool changesDevice(const Step& step)
 {
-    return step == "{B}" || step.rfind("Cambia a ASIO", 0) == 0 || step.rfind("Revisa el dispositivo", 0) == 0;
+    return step.kind == Step::Kind::Buffer || step.kind == Step::Kind::Device;
 }
 } // namespace
 
@@ -430,13 +482,13 @@ Advice adviceFor(const CutsSummary& s, BackendKind backend, const AdviceContext&
     if (s.total == 0)
     {
         advice.mode = Advice::Mode::Nothing;
-        advice.text = "No hace falta tocar nada.";
+        advice.text = i18n::tr("app.cuts.advice.nothing");
         return advice;
     }
     if (s.total < kMinCutsForAdvice)
     {
         advice.mode = Advice::Mode::Observe;
-        advice.text = "Con tan pocos cortes puede ser casual. Pon a cero y sigue observando antes de cambiar nada.";
+        advice.text = i18n::tr("app.cuts.advice.observe");
         return advice;
     }
     const auto ranked = rankedCauses(s);
@@ -444,7 +496,7 @@ Advice adviceFor(const CutsSummary& s, BackendKind backend, const AdviceContext&
     if (!dominant)
     {
         advice.mode = Advice::Mode::Nothing;
-        advice.text = "No hace falta tocar nada.";
+        advice.text = i18n::tr("app.cuts.advice.nothing");
         return advice;
     }
     std::vector<Cause> chosen{*dominant};
@@ -464,12 +516,13 @@ Advice adviceFor(const CutsSummary& s, BackendKind backend, const AdviceContext&
         bool first = true;
         for (const auto step : stepsFor(backend, cause))
         {
-            std::string text = step == "{B}" ? bufferStepText(ctx) : std::string(step);
+            // i18n-keys: app.cuts.step.*
+            std::string text = step.kind == Step::Kind::Buffer ? bufferStepText(ctx) : i18n::tr(step.key);
             if (changesDevice(step))
             {
                 advice.pointsToDevice = true;
-                if (ctx.showMode)
-                    text += " Con SHOW activo no puedes cambiarlo; hazlo en el descanso.";
+                if (ctx.showMode) // dos frases completas unidas por un espacio
+                    text += " " + i18n::tr("app.cuts.advice.showLocked");
             }
             if (first)
                 item.main = std::move(text);
@@ -502,43 +555,67 @@ HistoryRow rowFor(const CutEntry& e, bool mac, double sampleRate)
     {
         const bool counts = countsInTotal(e.kind);
         row.style = counts ? HistoryRow::Style::Cut : HistoryRow::Style::NoCount;
-        row.text = kindName(e.kind, mac);
-        if (e.kind == CutKind::Driver)
+        const auto kind = kindName(e.kind, mac);
+        const std::string_view kindView = kind;
+        // Una clave por forma: tipo, tipo · duración, tipo · N avisos, y las dos últimas con «(no cuenta)».
+        if (e.kind == CutKind::Driver && e.driverXruns > 1)
+            row.text = i18n::tr("app.cuts.row.reports", {{"kind", kindView}, {"count", e.driverXruns}});
+        else if (e.kind != CutKind::Driver && e.valueMs > 0.0)
         {
-            if (e.driverXruns > 1)
-                row.text += " · " + std::to_string(e.driverXruns) + " avisos";
+            const auto ms = msText(e.valueMs);
+            row.text = counts
+                           ? i18n::tr("app.cuts.row.value", {{"kind", kindView}, {"ms", std::string_view(ms)}})
+                           : i18n::tr("app.cuts.row.noCountValue", {{"kind", kindView}, {"ms", std::string_view(ms)}});
         }
-        else if (e.valueMs > 0.0)
-            row.text += " · " + msText(e.valueMs);
-        if (!counts)
-            row.text += " (no cuenta)";
+        else
+            row.text = counts ? kind : i18n::tr("app.cuts.row.noCount", {{"kind", kindView}});
         row.detail = lastDetailText(e, sampleRate);
         if (e.kind != CutKind::Driver && e.driverXruns > 0)
-            row.detail += std::string(row.detail.empty() ? "" : " ") + "La tarjeta también avisó (" +
-                          std::to_string(e.driverXruns) + ").";
+            row.detail += std::string(row.detail.empty() ? "" : " ") +
+                          i18n::tr("app.cuts.row.cardAlsoWarned", {{"n", e.driverXruns}});
         break;
     }
     case CutEntryType::Reset:
         row.style = HistoryRow::Style::Mark;
-        row.text = "Contador puesto a cero";
+        row.text = i18n::tr("app.cuts.row.reset");
         break;
     case CutEntryType::DeviceOpened:
         row.style = HistoryRow::Style::Mark;
-        row.text = "Se abrió «" + e.device + "»";
-        if (e.sampleRate > 0.0)
-            row.text += " · " + formatSampleRateText(e.sampleRate);
-        if (e.bufferSize > 0)
-            row.text += " · búfer " + std::to_string(e.bufferSize);
+        {
+            // Una clave por forma (con o sin tasa × con o sin búfer).
+            const std::string_view device = e.device;
+            const auto rate = e.sampleRate > 0.0 ? formatSampleRateText(e.sampleRate) : std::string();
+            const auto size = std::to_string(e.bufferSize);
+            const bool withRate = e.sampleRate > 0.0;
+            const bool withBuffer = e.bufferSize > 0;
+            if (withRate && withBuffer)
+                row.text =
+                    i18n::tr("app.cuts.row.openedRateBuffer",
+                             {{"device", device}, {"rate", std::string_view(rate)}, {"size", std::string_view(size)}});
+            else if (withRate)
+                row.text = i18n::tr("app.cuts.row.openedRate", {{"device", device}, {"rate", std::string_view(rate)}});
+            else if (withBuffer)
+                row.text =
+                    i18n::tr("app.cuts.row.openedBuffer", {{"device", device}, {"size", std::string_view(size)}});
+            else
+                row.text = i18n::tr("app.cuts.row.opened", {{"device", device}});
+        }
         break;
     case CutEntryType::DeviceLost:
         row.style = HistoryRow::Style::Mark;
-        row.text = "Se perdió «" + e.device + "»";
-        if (!e.reason.empty())
-            row.text += " (" + e.reason + ")";
+        if (e.reason.empty())
+            row.text = i18n::tr("app.cuts.row.lost", {{"device", std::string_view(e.device)}});
+        else
+        {
+            // WS-334 (4c): el motivo en el idioma de la interfaz si el motor mandó su causa; si no, el texto del motor.
+            const auto reason = composeStatusText("audio.lastError", e.reasonCause, e.reason);
+            row.text = i18n::tr("app.cuts.row.lostReason",
+                                {{"device", std::string_view(e.device)}, {"reason", std::string_view(reason)}});
+        }
         break;
     case CutEntryType::DeviceRestored:
         row.style = HistoryRow::Style::Mark;
-        row.text = "Volvió «" + e.device + "»; contador a cero";
+        row.text = i18n::tr("app.cuts.row.restored", {{"device", std::string_view(e.device)}});
         break;
     }
     return row;
@@ -600,7 +677,7 @@ void failLog(CutsLog& log, const std::string& error)
 {
     ++log.seq;
     log.ok = false;
-    log.error = error.empty() ? "No se pudo leer el historial." : error;
+    log.error = error.empty() ? i18n::tr("app.cuts.log.readFailed") : error;
 }
 
 std::uint64_t nextSinceSeq(const CutsLog& log) noexcept
@@ -617,26 +694,41 @@ bool logStale(const CutsSummary& s, const CutsLog& log) noexcept
 
 std::string summaryText(const CutsSummary& s, const std::string& backend, std::int64_t nowWallMs)
 {
+    // Texto que se copia al portapapeles: líneas completas unidas por saltos de línea.
     const bool mac = isMacBackend(backend);
-    std::string text = "Cortes de audio: " + std::to_string(s.total);
+    const auto total = std::to_string(s.total);
+    std::string text;
     if (s.since)
-        text += " (" + sinceText(*s.since) + ")";
+    {
+        const auto since = sinceText(*s.since);
+        text = i18n::tr("app.cuts.summary.totalSince",
+                        {{"total", std::string_view(total)}, {"since", std::string_view(since)}});
+    }
+    else
+        text = i18n::tr("app.cuts.summary.total", {{"total", std::string_view(total)}});
     text += "\n";
     if (!s.known)
     {
-        text += "Este motor no distingue la causa de los cortes.\n";
+        text += i18n::tr("app.cuts.summary.noCause") + "\n";
     }
     else
     {
         for (const auto c : {Cause::Overload, Cause::Late, Cause::Driver})
-            text += "- " + causeName(c, mac) + ": " + std::to_string(causeCount(s, c)) + "\n";
-        text += "No cuentan: " + std::to_string(s.startup) + " al arrancar, " + std::to_string(s.interruptions) +
-                " parones del sistema\n";
+        {
+            const auto cause = causeName(c, mac);
+            text +=
+                i18n::tr("app.cuts.summary.causeLine", {{"cause", std::string_view(cause)}, {"n", causeCount(s, c)}}) +
+                "\n";
+        }
+        const auto startup = std::to_string(s.startup);
+        text += i18n::tr("app.cuts.summary.excluded",
+                         {{"startup", std::string_view(startup)}, {"count", s.interruptions}}) +
+                "\n";
         if (s.last)
             text += lastText(*s.last, nowWallMs, mac) + "\n";
     }
     if (!backend.empty())
-        text += "Dispositivo: " + backend + "\n";
+        text += i18n::tr("app.cuts.summary.device", {{"backend", std::string_view(backend)}}) + "\n";
     return text;
 }
 } // namespace backlinedsp::ui::cuts

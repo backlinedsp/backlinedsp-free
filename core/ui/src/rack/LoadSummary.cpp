@@ -1,5 +1,8 @@
 #include "backlinedsp/ui/rack/LoadSummary.h"
 
+#include "backlinedsp/i18n/I18n.h"
+#include "backlinedsp/ui/rack/EngineText.h"
+
 #include <algorithm>
 
 namespace backlinedsp::ui
@@ -8,47 +11,35 @@ namespace
 {
 constexpr const char* kForeignCode = "session.foreignDataKept";
 
-std::string sessionLabel(const LoadReport& r)
+/// WS-334 (4c): el texto de una línea, en el idioma de la interfaz si el aviso trae `args`; si no, el del motor.
+/// Se compone siempre con la clave de AVISO (`engine.notice.<code>`), también en las líneas de nivel Error: el motor
+/// sólo manda `args` en los avisos (`reportLoadIssues`: un error es un motivo y no los lleva), así que hoy no tiene
+/// efecto; si un día un error llevara `args`, habría que componerlo con la rama de causa (y mientras tanto sale el
+/// texto del motor).
+std::string textOf(const LoadNotice& n)
 {
-    return r.sessionName.empty() ? std::string("la sesión") : "«" + r.sessionName + "»";
+    return composeEngineText(EngineTextKind::Notice, n.code, n.args, n.message);
 }
 
-/// «Al abrir «X»» / «Al abrir la sesión»: la frase siempre empieza por «Al abrir».
-std::string openingLabel(const LoadReport& r)
-{
-    return "Al abrir " + sessionLabel(r);
-}
-
-const char* labelOf(DetailKind kind)
+/// Etiqueta de lo que PASÓ con una línea del detalle («ERROR», «FALTA», «CORREGIDO»…), en el idioma actual.
+std::string labelOf(DetailKind kind)
 {
     switch (kind)
     {
     case DetailKind::Error:
-        return "ERROR";
+        return i18n::tr("app.shell.loadSummary.tag.error");
     case DetailKind::Missing:
-        return "FALTA";
+        return i18n::tr("app.shell.loadSummary.tag.missing");
     case DetailKind::Discarded:
-        return "DESCARTADO";
+        return i18n::tr("app.shell.loadSummary.tag.discarded");
     case DetailKind::Kept:
-        return "CONSERVADO";
+        return i18n::tr("app.shell.loadSummary.tag.kept");
     case DetailKind::OtherVersion:
-        return "OTRA VERSIÓN";
+        return i18n::tr("app.shell.loadSummary.tag.otherVersion");
     case DetailKind::Corrected:
         break;
     }
-    return "CORREGIDO";
-}
-
-std::string joinParts(const std::vector<std::string>& parts)
-{
-    std::string out;
-    for (std::size_t i = 0; i < parts.size(); ++i)
-    {
-        if (i > 0)
-            out += i + 1 == parts.size() ? " y " : ", ";
-        out += parts[i];
-    }
-    return out;
+    return i18n::tr("app.shell.loadSummary.tag.corrected");
 }
 } // namespace
 
@@ -73,33 +64,45 @@ DetailKind outcomeOf(const std::string& code)
 
 std::string summaryText(const LoadReport& r)
 {
+    // Cada parte lleva su plural por `count`; la lista («A, B y C» / «A, B and C») la une la biblioteca.
     std::vector<std::string> parts;
     if (r.corrected > 0)
-        parts.push_back(r.corrected == 1 ? "se corrigió 1 cosa"
-                                         : "se corrigieron " + std::to_string(r.corrected) + " cosas");
+        parts.push_back(i18n::tr("app.shell.loadSummary.corrected", {{"count", r.corrected}}));
     if (r.missing > 0)
-        parts.push_back(r.missing == 1 ? "falta 1 plugin" : "faltan " + std::to_string(r.missing) + " plugins");
+        parts.push_back(i18n::tr("app.shell.loadSummary.missing", {{"count", r.missing}}));
     if (r.errors > 0)
-        parts.push_back(r.errors == 1 ? "hay 1 error" : "hay " + std::to_string(r.errors) + " errores");
+        parts.push_back(i18n::tr("app.shell.loadSummary.errors", {{"count", r.errors}}));
+    const auto name = std::string_view(r.sessionName);
     if (parts.empty() && !r.foreign)
         return {};
     if (parts.empty())
-        return openingLabel(r) + " hay cosas de otra versión.";
+        return r.sessionName.empty() ? i18n::tr("app.shell.loadSummary.summary.foreignOnly.generic")
+                                     : i18n::tr("app.shell.loadSummary.summary.foreignOnly.named", {{"name", name}});
     if (r.foreign)
-        parts.push_back("trae cosas de otra versión");
-    return openingLabel(r) + " " + joinParts(parts) + ".";
+        parts.push_back(i18n::tr("app.shell.loadSummary.foreign"));
+    const auto list = i18n::list(parts);
+    return r.sessionName.empty()
+               ? i18n::tr("app.shell.loadSummary.summary.generic", {{"parts", std::string_view(list)}})
+               : i18n::tr("app.shell.loadSummary.summary.named", {{"name", name}, {"parts", std::string_view(list)}});
 }
 
 std::string detailsTitle(const LoadReport& r)
 {
-    return openingLabel(r);
+    return r.sessionName.empty()
+               ? i18n::tr("app.shell.loadSummary.opening.generic")
+               : i18n::tr("app.shell.loadSummary.opening.named", {{"name", std::string_view(r.sessionName)}});
 }
 
 std::string copyText(const LoadReport& r, const std::string& dateText)
 {
-    std::string out = detailsTitle(r) + " · " + dateText + "\n";
+    const auto title = detailsTitle(r);
+    std::string out = i18n::tr("app.shell.loadSummary.copy.header",
+                               {{"title", std::string_view(title)}, {"date", std::string_view(dateText)}}) +
+                      "\n";
     for (const auto& line : r.lines)
-        out += line.label + ": " + line.text + "\n";
+        out += i18n::tr("app.shell.loadSummary.copy.line",
+                        {{"label", std::string_view(line.label)}, {"text", std::string_view(line.text)}}) +
+               "\n";
     return out;
 }
 
@@ -175,19 +178,21 @@ void LoadTracker::rebuild()
     report_.sessionName = name;
     for (const auto& n : notices_) // los errores van los primeros
         if (n.error)
-            report_.lines.push_back({DetailKind::Error, "ERROR", n.message});
+            report_.lines.push_back({DetailKind::Error, labelOf(DetailKind::Error), textOf(n)});
     for (const auto& m : missing_)
-        report_.lines.push_back({DetailKind::Missing, "FALTA",
-                                 "Falta " + m.name + " (" + m.format + "); se conservan su estado y sus parámetros"});
+        report_.lines.push_back(
+            {DetailKind::Missing, labelOf(DetailKind::Missing),
+             i18n::tr("app.shell.loadSummary.missingLine",
+                      {{"name", std::string_view(m.name)}, {"format", std::string_view(m.format)}})});
     for (const auto& n : notices_)
         if (n.code != kForeignCode && !n.error)
         {
             const auto kind = outcomeOf(n.code);
-            report_.lines.push_back({kind, labelOf(kind), n.message});
+            report_.lines.push_back({kind, labelOf(kind), textOf(n)});
         }
     for (const auto& n : notices_)
         if (n.code == kForeignCode)
-            report_.lines.push_back({DetailKind::OtherVersion, "OTRA VERSIÓN", n.message});
+            report_.lines.push_back({DetailKind::OtherVersion, labelOf(DetailKind::OtherVersion), textOf(n)});
     for (const auto& l : report_.lines)
     {
         report_.errors += l.kind == DetailKind::Error ? 1 : 0;

@@ -6,6 +6,7 @@
 // la lógica vive en `rack/OverviewLogic`. Cada ficha es un componente propio (nombre accesible y toque), y sólo se
 // repinta la que cambia.
 
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/WsButton.h"
 #include "backlinedsp/ui/rack/OverviewLogic.h"
 
@@ -126,7 +127,7 @@ private:
 
     std::vector<OverviewTile> tiles_;
     std::vector<std::unique_ptr<OverviewTileView>> views_;
-    WsButton clear_{juce::String::fromUTF8("Borrar picos")};
+    WsButton clear_{tr("app.overview.clear")};
     juce::Viewport list_;
     Holder holder_;
     juce::String heading_;

@@ -4,6 +4,8 @@
 
 import { formatDbUnit, formatMsValue, formatSampleRate } from './format';
 import { clockOf, cutsView, type CutsView } from './cuts';
+import { composeStatusText } from './engineText';
+import { t } from './i18n';
 import { xrunCount } from './projection';
 import type { StateDoc } from './types';
 
@@ -23,9 +25,10 @@ export function portsText(ports: readonly number[]): string {
 /** «Ent 1 · Sal 1-2», «sin entrada · Sal 1», «Bus · Sal 5-6». */
 export function patchSummary(channel: { bus: boolean; inputs: readonly number[]; outputs: readonly number[] }): string {
   const out = portsText(channel.outputs);
-  if (channel.bus) return out ? `Bus · Sal ${out}` : 'Bus · sin salida';
+  const outText = out ? t('remote.channels.patch.out', { ports: out }) : t('remote.channels.patch.noOut');
+  if (channel.bus) return `${t('remote.channels.patch.bus')} · ${outText}`;
   const input = portsText(channel.inputs);
-  return `${input ? `Ent ${input}` : 'sin entrada'} · ${out ? `Sal ${out}` : 'sin salida'}`;
+  return `${input ? t('remote.channels.patch.in', { ports: input }) : t('remote.channels.patch.noIn')} · ${outText}`;
 }
 
 /** «+1,5 dB», «+0,0 dB», «−3,0 dB» (formato único, como el escritorio). */
@@ -56,14 +59,25 @@ export interface DeviceView {
   lastError: string;
 }
 
-const STATE_TEXT: Record<string, string> = {
-  running: 'En marcha',
-  closed: 'Cerrado',
-  starting: 'Abriendo…',
-  stopped: 'Detenido',
-  deviceLost: 'Dispositivo perdido',
-  error: 'Error'
-};
+/** Texto del estado del dispositivo; un estado que el remoto no conoce se enseña tal como lo publica el motor. */
+function stateTextOf(state: string): string {
+  switch (state) {
+    case 'running':
+      return t('remote.channels.device.state.running');
+    case 'closed':
+      return t('remote.channels.device.state.closed');
+    case 'starting':
+      return t('remote.channels.device.state.starting');
+    case 'stopped':
+      return t('remote.channels.device.state.stopped');
+    case 'deviceLost':
+      return t('remote.channels.device.state.deviceLost');
+    case 'error':
+      return t('remote.channels.device.state.error');
+    default:
+      return state;
+  }
+}
 
 function text(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
@@ -84,7 +98,7 @@ export function projectDevice(doc: StateDoc | null): DeviceView | null {
   const reportedSamples = num(audio.inputLatencySamples) + num(audio.outputLatencySamples);
   return {
     state,
-    stateText: STATE_TEXT[state] ?? state,
+    stateText: stateTextOf(state),
     backend: text(audio.backend),
     deviceName: text(audio.deviceName),
     inputDevice: text(audio.inputDevice),
@@ -98,7 +112,8 @@ export function projectDevice(doc: StateDoc | null): DeviceView | null {
     cuts: cutsView(audio, xrunCount(audio)),
     inputNames: names(device.inputNames),
     outputNames: names(device.outputNames),
-    lastError: text(audio.lastError)
+    // WS-334 (3b): la causa del motor en el idioma del remoto (al derivar, para que siga el idioma en caliente); sin ella, su texto
+    lastError: composeStatusText('audio.lastError', audio.lastErrorCode, audio.lastErrorArgs, text(audio.lastError))
   };
 }
 
@@ -110,19 +125,23 @@ export function sampleRateText(hz: number): string {
 
 /** «64 muestras (1,3 ms)». */
 export function bufferText(view: Pick<DeviceView, 'bufferSize' | 'bufferMs'>): string {
-  if (!(view.bufferSize > 0)) return 'sin dato';
-  const ms = view.bufferMs > 0 ? ` (${formatMsValue(view.bufferMs)})` : '';
-  return `${view.bufferSize} muestras${ms}`;
+  if (!(view.bufferSize > 0)) return t('remote.channels.device.noData');
+  if (view.bufferMs > 0) return t('remote.channels.device.bufferMs', { size: view.bufferSize, ms: formatMsValue(view.bufferMs) });
+  return t('remote.channels.device.buffer', { size: view.bufferSize });
 }
 
 /** «Sobrecarga 1 · Llamada tardía 2 · Tarjeta 0»: el desglose resumido de la ficha de Dispositivo. */
 export function cutsSummaryLine(cuts: CutsView): string {
   if (!cuts.known) return '';
-  return [`Sobrecarga ${cuts.overload}`, `Llamada tardía ${cuts.late}`, `Tarjeta ${cuts.driver}`].join(' · ');
+  return [
+    t('remote.channels.cause.overload', { n: cuts.overload }),
+    t('remote.channels.cause.late', { n: cuts.late }),
+    t('remote.channels.cause.driver', { n: cuts.driver })
+  ].join(' · ');
 }
 
 /** « · desde las 21:04» para el número de la ficha de Dispositivo; vacío si el motor no dice desde cuándo. */
 export function cutsSinceSuffix(cuts: CutsView): string {
   const since = cuts.since ? clockOf(cuts.since.wallTime) : '';
-  return since ? ` · desde las ${since}` : '';
+  return since ? ` · ${t('remote.channels.device.since', { time: since })}` : '';
 }

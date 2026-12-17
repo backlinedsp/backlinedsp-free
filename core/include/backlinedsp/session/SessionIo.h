@@ -30,6 +30,15 @@ struct SessionIssue
     std::string code;    ///< "session.pluginStateHash", "session.newerSchema"…
     std::string message; ///< texto para el usuario
     std::string pointer; ///< "/plugins/1/state"
+    /// WS-334 (2a3): forma de la causa en `engine.cause.<code>` si el aviso la tiene («open»/«read» en
+    /// `session.fileUnreadable`); vacío = sin forma (el cliente enseña `message`).
+    std::string causeForm = {};
+    /// WS-334 (fase 4ab, C3): los `args` (JSON de un objeto, con su `form` si la forma lo lleva) con los que el cliente
+    /// recompone `message` en su idioma: como aviso, `engine.notice.<code>`; si la incidencia es un error (el motivo de
+    /// que la sesión no abra), `engine.cause.<code>`. Los sujetos van como piezas (causas `session.label.*`...). Vacío
+    /// = sin forma (el cliente enseña `message`). Último miembro: los sitios que inicializan por posición siguen
+    /// valiendo.
+    std::string args = {};
 };
 
 /// Resultado de leer una sesión. @thread any @owner valor @blocking no
@@ -84,7 +93,10 @@ SessionParseResult loadSessionFile(const std::filesystem::path& file);
 struct SessionWriteResult
 {
     bool ok = false;
-    std::string error;
+    std::string error; ///< el motivo en español
+    /// WS-334 (2a3): el motivo con forma (ver `AtomicWriteResult`); vacíos si no lo tiene.
+    std::string causeCode = {};
+    std::string causeDetail = {};
 };
 
 /// Escribe de forma atómica (`.tmp` + flush + rename, ReplaceFileW en Windows). `keepBackup` deja `.bak` del anterior.

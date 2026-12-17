@@ -49,8 +49,8 @@ Cuando una tarjeta del Rack tiene el foco:
 - **Tecla de disparo de un cue**: se asigna desde la pantalla de Cues (botón «Tecla», ver el capítulo de Cues) y se guarda en la sesión, por ejemplo `F1`, `ctrl+1` o `shift+F5`. Mayúsculas y espacios no importan.
 - **Teclas reservadas**: la pantalla de Cues rechaza, con el motivo, las teclas que usa la app (`1` a `6`, `Ctrl`+`,`, `PageUp`, `PageDown`, `[`, `]`, `Ctrl`+`K`, `Ctrl`+`S`, `Ctrl`+`N`, `Ctrl`+`O`, `Ctrl`+`Mayús`+`S`, `Ctrl`+`Z`, `Ctrl`+`Espacio`, `Esc` y las de navegación). Si un cue (o una sesión escrita a mano) trae `Ctrl`+`K`, `Ctrl`+`S`, `Ctrl`+`N`, `Ctrl`+`O`, `Ctrl`+`Mayús`+`S` o `Esc`, esa tecla se ignora y BacklineDSP lo avisa una vez, diciendo qué cue la perdió. El aviso se queda hasta que lo cierre con «✕».
 - **Teclados no estadounidenses**: `[` y `]` pueden necesitar `AltGr`. `PageUp` y `PageDown` son la opción más segura.
-- **Sin enlace con el motor**: si la aplicación no está conectada al motor, las vistas y la paleta funcionan. El recall y
-  guardar avisan "Sin enlace con el motor".
+- **Sin conexión con el motor**: si la aplicación no está conectada al motor, las vistas y la paleta funcionan. El recall y
+  guardar avisan "Sin conexión con el motor".
 
 ## Paleta de comandos
 
@@ -58,11 +58,11 @@ Abra la paleta con `Ctrl`+`K` o con el botón "⌘" de la franja de modos. Es un
 
 - Escriba para buscar. Cada palabra debe aparecer en el comando. No importan las tildes ni las mayúsculas.
 - Las flechas eligen, `Intro` ejecuta y `Esc` cierra.
-- Comandos: Rack, Cadena, Cues, Plugins, I/O, "Activar modo show", Guardar sesión, "Guardar sesión como…", "Nueva sesión",
+- Comandos: Rack, Cadena, Cues, Plugins, I/O, "Activar modo SHOW", Guardar sesión, "Guardar sesión como…", "Nueva sesión",
   "Abrir sesión…", "Abrir reciente: <nombre>", "Volver a la versión guardada" (sólo con una sesión recuperada), cue anterior y
   siguiente, "Recall cue <nombre>", "Ir a canal <n> · <nombre>", "Pánico: activar" y "Pánico: desactivar".
 - En modo SHOW siguen todos los modos (Rack, Cadena, Cues, Canales, Mapping e I/O) y el pánico. No aparecen Plugins (la biblioteca no se abre con SHOW), ni la opción de activar el modo SHOW, ni Nueva sesión, Abrir, Abrir reciente y Volver a la versión guardada (bloqueadas con SHOW); Guardar y Guardar como… sí.
-- "Activar modo show" aparece sólo con el modo desactivado. Para salir del modo SHOW use el interruptor de la barra superior, no la paleta.
+- "Activar modo SHOW" aparece sólo con el modo desactivado. Para salir del modo SHOW use el interruptor de la barra superior, no la paleta.
 - "Emparejar una tablet" abre el emparejamiento del remoto (capítulo 15).
 
 ## Arrancar con opciones

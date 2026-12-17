@@ -99,7 +99,7 @@ TEST_CASE_METHOD(JuceFixture, "Show: la vista Rack activa SHOW, pide confirmacio
     CHECK(engine->state().showMode);
     // El interruptor refleja el estado y los controles de routing se rechazan con el mensaje de bloqueo.
     CHECK(view.topBar().showSwitch().isLatched());
-    CHECK(view.runAction("move:pl1:ch2:0") == "Bloqueado por modo show");
+    CHECK(view.runAction("move:pl1:ch2:0") == "Bloqueado por el modo SHOW");
 
     // Primer toque: no desactiva. Segundo toque: desactiva.
     view.runAction("showoff:arm");

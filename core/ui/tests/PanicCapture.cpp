@@ -5,6 +5,10 @@
 //
 // Uso: backlinedsp-panic-capture <directorio-de-salida>
 
+#include "CaptureLanguage.h" // WS-328
+#include "CaptureSamples.h"
+#include "CaptureSession.h" // WS-333
+#include "CaptureSource.h"  // WS-333
 #include "backlinedsp/ui/AppShell.h"
 #include "backlinedsp/ui/rack/MockEngine.h"
 
@@ -44,6 +48,7 @@ const char* themeTag(ThemeMode t)
 struct Session
 {
     std::unique_ptr<MockEngine> engine;
+    std::unique_ptr<backlinedsp::ui::capture_lang::CaptureSourceHolder> source; // WS-333
     std::unique_ptr<AppShell> shell;
     juce::uint32 now = 1000;
 
@@ -61,7 +66,8 @@ Session open(Density density, ThemeMode theme, int w, int h)
 {
     Session s;
     std::string error;
-    if (!MockEngine::loadFile(BACKLINEDSP_RACK_FIXTURE, MockScenario::Demo, kReferenceLimits, s.engine, error))
+    if (!backlinedsp::ui::capture_lang::loadMockEngine(BACKLINEDSP_RACK_FIXTURE, MockScenario::Demo, kReferenceLimits,
+                                                       s.engine, error))
     {
         std::cerr << "no se pudo cargar el fixture: " << error << "\n";
         return s;
@@ -71,7 +77,8 @@ Session open(Density density, ThemeMode theme, int w, int h)
     options.theme = theme;
     options.animate = false;
     options.autoRefresh = false;
-    s.shell = std::make_unique<AppShell>(*s.engine, options);
+    s.source = std::make_unique<backlinedsp::ui::capture_lang::CaptureSourceHolder>(*s.engine);
+    s.shell = std::make_unique<AppShell>(s.source->get(), options);
     s.shell->setSize(w, h);
     s.tick();
     return s;
@@ -86,6 +93,7 @@ int main(int argc, char** argv)
         return 2;
     }
     juce::ScopedJuceInitialiser_GUI init;
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-328: BACKLINEDSP_TEST_LANG (sin ella, español)
     const juce::File out(juce::String::fromUTF8(argv[1]));
 
     for (const auto density : {Density::Normal, Density::Touch})
@@ -163,7 +171,8 @@ int main(int argc, char** argv)
         if (!s.shell)
             return 1;
         s.shell->openPalette();
-        s.shell->palette().setQuery("panico");
+        s.shell->palette().setQuery(
+            backlinedsp::ui::capture_lang::sample("panico", "panic")); // WS-328: lo que se teclea en el idioma
         s.tick();
         save(*s.shell, out.getChildFile("05-panic-palette-normal-dark.png"));
     }

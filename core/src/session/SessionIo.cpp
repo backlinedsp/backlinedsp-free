@@ -5,7 +5,8 @@
 #include "backlinedsp/session/RoutingControls.h" // WS-164
 #include "backlinedsp/session/StripBridge.h"
 #include "control/ControlJson.h"
-#include "graph/GainRange.h" // WS-188
+#include "graph/GainRange.h"      // WS-188
+#include "protocol/EngineTexts.h" // WS-334 (2a3)
 #include "session/AtomicFile.h"
 #include "session/BlobCodec.h"
 
@@ -33,6 +34,8 @@ namespace
 {
 using json = nlohmann::ordered_json;
 namespace sd = session_detail;
+namespace et = engine_texts;
+using Cause = engine_texts::Cause;
 
 /// Error de lectura con la ruta JSON Pointer del dato afectado.
 struct ParseError
@@ -40,6 +43,8 @@ struct ParseError
     std::string code;
     std::string message;
     std::string pointer;
+    /// WS-334 (fase 4ab, C3): los `args` del motivo (con su `form`) que recompone el cliente; vacío = sin forma.
+    std::string args = {};
 };
 
 // --- Escritura ---------------------------------------------------------------------------------------------------
@@ -404,36 +409,38 @@ std::string child(const std::string& pointer, std::size_t index)
     return pointer + "/" + std::to_string(index);
 }
 
-const char* typeName(const json& value)
+/// El nombre del tipo de `value` para `engine.cause.session.type.actual.*`.
+const char* typeForm(const json& value)
 {
     if (value.is_null())
         return "null";
     if (value.is_boolean())
-        return "booleano";
+        return "boolean";
     if (value.is_number())
-        return "número";
+        return "number";
     if (value.is_string())
-        return "texto";
+        return "string";
     if (value.is_array())
-        return "lista";
-    return "objeto";
+        return "array";
+    return "object";
 }
 
-[[noreturn]] void fail(std::string_view code, std::string message, const std::string& pointer)
+[[noreturn]] void fail(std::string_view code, const et::EngineText& text, const std::string& pointer)
 {
-    throw ParseError{std::string(code), std::move(message), pointer};
+    throw ParseError{std::string(code), text.message, pointer, text.args};
 }
 
+/// `expected` = «object», «array», «string», «boolean», «number» o «integer» (`engine.cause.session.type.expected.*`).
 [[noreturn]] void failType(const json& value, const char* expected, const std::string& pointer)
 {
-    fail("session.invalidType", std::string("se esperaba ") + expected + " y hay " + typeName(value), pointer);
+    fail("session.invalidType", et::sessionInvalidType(expected, typeForm(value)), pointer);
 }
 
 const json& requireKey(const json& object, std::string_view key, const std::string& pointer)
 {
     if (const auto it = object.find(std::string(key)); it != object.end())
         return *it;
-    fail("session.missingField", "falta el campo \"" + std::string(key) + "\"", pointer);
+    fail("session.missingField", et::sessionMissingField(key), pointer);
 }
 
 const json* optionalKey(const json& object, std::string_view key)
@@ -445,55 +452,55 @@ const json* optionalKey(const json& object, std::string_view key)
 const json& asObject(const json& value, const std::string& pointer)
 {
     if (!value.is_object())
-        failType(value, "un objeto", pointer);
+        failType(value, "object", pointer);
     return value;
 }
 
 const json& asArray(const json& value, const std::string& pointer)
 {
     if (!value.is_array())
-        failType(value, "una lista", pointer);
+        failType(value, "array", pointer);
     return value;
 }
 
 std::string asString(const json& value, const std::string& pointer)
 {
     if (!value.is_string())
-        failType(value, "texto", pointer);
+        failType(value, "string", pointer);
     return value.get<std::string>();
 }
 
 bool asBool(const json& value, const std::string& pointer)
 {
     if (!value.is_boolean())
-        failType(value, "un booleano", pointer);
+        failType(value, "boolean", pointer);
     return value.get<bool>();
 }
 
 double asNumber(const json& value, const std::string& pointer)
 {
     if (!value.is_number())
-        failType(value, "un número", pointer);
+        failType(value, "number", pointer);
     return value.get<double>();
 }
 
 int asInt(const json& value, const std::string& pointer)
 {
     if (!value.is_number_integer())
-        failType(value, "un entero", pointer);
+        failType(value, "integer", pointer);
     const auto v = value.get<std::int64_t>();
     if (v < -2147483647 || v > 2147483647)
-        fail("session.outOfRange", "entero fuera de rango", pointer);
+        fail("session.outOfRange", et::sessionOutOfRange(et::OutOfRange::Integer), pointer);
     return static_cast<int>(v);
 }
 
 std::uint32_t asCounter(const json& value, const std::string& pointer)
 {
     if (!value.is_number_integer())
-        failType(value, "un entero", pointer);
+        failType(value, "integer", pointer);
     const auto v = value.get<std::int64_t>();
     if (v < 1 || v > 0xFFFFFFFFll)
-        fail("session.outOfRange", "el contador debe estar entre 1 y 4294967295", pointer);
+        fail("session.outOfRange", et::sessionOutOfRange(et::OutOfRange::Counter), pointer);
     return static_cast<std::uint32_t>(v);
 }
 
@@ -510,8 +517,6 @@ std::string shortNumber(double value)
     const auto [end, ec] = std::to_chars(buffer, buffer + sizeof(buffer), value);
     return ec == std::errc{} ? std::string(buffer, end) : std::string("?");
 }
-
-std::string signedDbText(double db); // más abajo
 
 // --- WS-232: nombres que el usuario ve, para los avisos de carga (nunca ids internos: nd7, ch2, sn1, pl3) ---
 /// Recorta un nombre del usuario a 40 caracteres (no bytes) con «…» para que el aviso entero no pase de ~300, y cambia
@@ -538,18 +543,34 @@ std::string shownName(const std::string& name)
     return out;
 }
 
+// --- WS-334 (fase 4ab, C3): los sujetos de los avisos son PIEZAS que el cliente traduce (`engine_texts`) ---
+/// Una incidencia con el texto en español y los `args` de una función de `engine_texts`.
+SessionIssue issueOf(IssueSeverity severity, std::string code, const et::EngineText& text, std::string pointer)
+{
+    return SessionIssue{severity, std::move(code), text.message, std::move(pointer), {}, text.args};
+}
+
+/// Los ids internos para diagnóstico, unidos con «, » (los vacíos no cuentan): el final « (nd7, pl9).» del aviso.
+std::string joinIds(const std::vector<std::string>& ids)
+{
+    std::string joined;
+    for (const auto& id : ids)
+        if (!id.empty())
+            joined += (joined.empty() ? "" : ", ") + id;
+    return joined;
+}
+
 /// «Canal 2 · Guitarra» (o «Canal 2» sin nombre); con `lower`, «canal 2 · Guitarra» para ir dentro de una frase.
 /// `number` es el que ve el usuario: la POSICIÓN del canal en la sesión, empezando en 1 (la regla de la interfaz:
 /// `ChannelsLogic.cpp`, `channelPosition` en `ChainState.cpp`), NO su id interno (con ch3 y sin ch2, el ch3 es el
 /// «Canal 2»).
-std::string channelText(std::size_t number, const std::string& name, bool lower = false)
+Cause channelLabel(std::size_t number, const std::string& name, bool lower = false)
 {
-    return std::string(lower ? "canal " : "Canal ") + std::to_string(number) +
-           (name.empty() ? "" : " \xC2\xB7 " + shownName(name));
+    return et::sessionChannelLabel(number, shownName(name), lower);
 }
 
 /// Igual, calculando la posición de `channel` dentro de `channels` (la lista ya leída de la sesión).
-std::string channelText(const ChannelModel& channel, const std::vector<ChannelModel>& channels, bool lower = false)
+Cause channelLabel(const ChannelModel& channel, const std::vector<ChannelModel>& channels, bool lower = false)
 {
     std::size_t number = 0;
     for (std::size_t i = 0; i < channels.size(); ++i)
@@ -558,87 +579,71 @@ std::string channelText(const ChannelModel& channel, const std::vector<ChannelMo
             number = i + 1;
             break;
         }
-    return channelText(number, channel.name, lower);
+    return channelLabel(number, channel.name, lower);
 }
 
-/// El canal `id` si ya se leyó; si no existe, «un canal que no existe» (su id va al final del aviso, con `withIds`).
-std::string channelTextOf(ChannelId id, const std::vector<ChannelModel>& channels, bool lower = false)
+/// El canal `id` si ya se leyó; si no existe, «un canal que no existe» (su id va al final del aviso, con los ids).
+Cause channelLabelOf(ChannelId id, const std::vector<ChannelModel>& channels, bool lower = false)
 {
     for (const auto& channel : channels)
         if (channel.id == id)
-            return (lower ? "el " : "") + channelText(channel, channels, lower);
-    return "un canal que no existe";
-}
-
-/// Contracciones del español al componer: «de» + «el plugin» = «del plugin»; «a» + «el plugin» = «al plugin».
-std::string de(const std::string& text)
-{
-    return text.rfind("el ", 0) == 0 ? "del " + text.substr(3) : "de " + text;
-}
-std::string aA(const std::string& text)
-{
-    return text.rfind("el ", 0) == 0 ? "al " + text.substr(3) : "a " + text;
-}
-
-/// Cierra un aviso con los ids internos, para diagnóstico: «…; se descarta el envío (nd7, pl9).». Quita el punto final
-/// del texto, ignora los ids vacíos y no añade nada si no queda ninguno.
-std::string withIds(std::string text, const std::vector<std::string>& ids)
-{
-    std::string joined;
-    for (const auto& id : ids)
-        if (!id.empty())
-            joined += (joined.empty() ? "" : ", ") + id;
-    if (joined.empty())
-        return text;
-    if (!text.empty() && text.back() == '.')
-        text.pop_back();
-    return text + " (" + joined + ").";
+            return channelLabel(channel, channels, lower);
+    return et::sessionChannelMissing();
 }
 
 /// «Cue 4 · Canción 4» (o «Cue 4» sin nombre). `number` es la posición del cue en la sesión (la que enseña la interfaz,
 /// `cueLabel(index + 1, ...)`), no su id interno.
-std::string cueText(std::size_t number, const Snapshot& snapshot)
+Cause cueLabel(std::size_t number, const Snapshot& snapshot)
 {
-    return "Cue " + std::to_string(number) + (snapshot.name.empty() ? "" : " \xC2\xB7 " + shownName(snapshot.name));
+    return et::sessionCueLabel(number, shownName(snapshot.name));
 }
 
-/// «Plugin «Comp bajo» (canal 3 · Bajo)»; sin canal que lo use, sólo «Plugin «Comp bajo»».
-std::string pluginText(const PluginModel& plugin, const std::vector<ChannelModel>& channels, bool lower = false)
+/// «Plugin «Comp bajo» (canal 3 · Bajo)»; sin canal que lo use, sólo «Plugin «Comp bajo»». Nunca el uid interno: sin
+/// nombre, «Plugin sin nombre (VST3)».
+Cause pluginLabel(const PluginModel& plugin, const std::vector<ChannelModel>& channels, bool lower = false)
 {
-    // Nunca el uid interno: sin nombre, «plugin sin nombre (VST3)».
     const auto& name = !plugin.label.empty() ? plugin.label : plugin.ref.name;
-    std::string text = std::string(lower ? "el plugin " : "Plugin ") +
-                       (name.empty() ? "sin nombre (" + std::string(toString(plugin.ref.format)) + ")"
-                                     : "\xC2\xAB" + shownName(name) + "\xC2\xBB");
-    for (const auto& channel : channels)
-        if (std::find(channel.chain.begin(), channel.chain.end(), plugin.id) != channel.chain.end())
-            return text + " (" + channelText(channel, channels, true) + ")";
-    return text;
+    const std::string format(toString(plugin.ref.format));
+    for (std::size_t i = 0; i < channels.size(); ++i)
+        if (std::find(channels[i].chain.begin(), channels[i].chain.end(), plugin.id) != channels[i].chain.end())
+            return et::sessionPluginLabel(shownName(name), format, i + 1, shownName(channels[i].name), lower);
+    return et::sessionPluginLabel(shownName(name), format, 0, {}, lower);
 }
 
-/// Un extremo de conexión o una toma con palabras («la entrada del canal», «Plugin «EQ» (canal 2 · Guitarra)», «un nodo
-/// interno (nd5)»). `session` ya trae canales y plugins leídos.
-std::string endpointText(const Endpoint& endpoint, const SessionModel& session)
+/// «del plugin «Comp» (canal 3)»: la contracción de «de» + «el plugin».
+Cause ofPlugin(const PluginModel& plugin, const std::vector<ChannelModel>& channels)
+{
+    return et::sessionOfPlugin(pluginLabel(plugin, channels, true));
+}
+
+/// Un extremo de conexión o una toma con palabras («de su entrada», «a la entrada del canal 2 · Guitarra», «del plugin
+/// «EQ» (canal 2 · Guitarra)», «a un nodo interno»). `to` elige «a»/«al» en lugar de «de»/«del». `session` ya trae
+/// canales y plugins leídos.
+Cause endpointPiece(bool to, const Endpoint& endpoint, const SessionModel& session)
 {
     switch (endpoint.kind)
     {
     case EndpointKind::In:
-        return "su entrada";
+        return et::sessionEndpoint(to, et::EndpointShape::In);
     case EndpointKind::Pre:
-        return "su salida antes del fader";
+        return et::sessionEndpoint(to, et::EndpointShape::Pre);
     case EndpointKind::Trim:
-        return "su salida tras el fader";
+        return et::sessionEndpoint(to, et::EndpointShape::Trim);
     case EndpointKind::OtherIn:
-        return "la entrada " + de(channelTextOf(ChannelId{endpoint.number}, session.channels, true));
+        for (const auto& channel : session.channels)
+            if (channel.id == ChannelId{endpoint.number})
+                return et::sessionEndpoint(to, et::EndpointShape::OtherIn,
+                                           channelLabel(channel, session.channels, true));
+        return et::sessionEndpoint(to, et::EndpointShape::OtherInMissing);
     case EndpointKind::Plugin:
         for (const auto& plugin : session.plugins)
             if (plugin.id.value == endpoint.number)
-                return pluginText(plugin, session.channels, true);
-        return "un plugin que no existe";
+                return et::sessionEndpoint(to, et::EndpointShape::Plugin, pluginLabel(plugin, session.channels, true));
+        return et::sessionEndpoint(to, et::EndpointShape::PluginMissing);
     case EndpointKind::Node:
-        return "un nodo interno";
+        return et::sessionEndpoint(to, et::EndpointShape::Node);
     }
-    return "un punto del canal";
+    return et::sessionEndpoint(to, et::EndpointShape::Other);
 }
 
 /// El id interno de un extremo (para el final del aviso): «pl9», «nd5», «ch2»; vacío si no lleva.
@@ -657,68 +662,33 @@ std::string endpointId(const Endpoint& endpoint)
     }
 }
 
-/// Un envío con palabras: «un envío al bus Canal 4 · Bus FX» o «un envío a la key del plugin «Gate» ...».
-std::string sendText(const SendModel& send, const SessionModel& session)
+/// La incidencia de un elemento de ruteo (envío, nodo o conexión) que no se pudo leer: se descarta, sin nombres de
+/// claves. `list` = «sends», «nodes» o «routing».
+et::EngineText routingElementText(const Cause& channel, std::string_view list, const ParseError& error)
 {
-    if (send.toSidechain.isValid())
-        return "un env\xC3\xADo a la entrada de sidechain " +
-               de(endpointText(Endpoint{EndpointKind::Plugin, send.toSidechain.value}, session));
-    return "un env\xC3\xADo al bus " + channelTextOf(send.toBus, session.channels);
-}
-
-/// Texto de un error de lectura de un elemento del ruteo (envío, nodo o conexión) que se descarta: sin nombres de
-/// claves.
-std::string routingErrorText(const std::string& where, const std::string& what, const std::string& code,
-                             const std::string& message, const std::string& pointer)
-{
-    const auto lastSegment = [](const std::string& text)
-    { return text.substr(text.find_last_of('/') == std::string::npos ? 0 : text.find_last_of('/') + 1); };
-    const auto fieldWord = [](const std::string& key) -> std::string
+    const auto part = list == "sends"   ? et::SessionPart::Send
+                      : list == "nodes" ? et::SessionPart::Node
+                                        : et::SessionPart::Connection;
+    std::string key;
+    if (error.code == "session.missingField")
     {
-        if (key == "id")
-            return "su identificador interno";
-        if (key == "to")
-            return "su destino";
-        if (key == "from")
-            return "su origen";
-        if (key == "kind")
-            return "su tipo";
-        if (key == "pre")
-            return "si sale antes del fader";
-        if (key == "gainDb")
-            return "su nivel";
-        if (key == "mute")
-            return "su mute";
-        if (key == "port")
-            return "su puerto";
-        return "uno de sus datos";
-    };
-    if (code == "session.missingField")
-    {
-        const auto first = message.find('"');
-        const auto second = first == std::string::npos ? first : message.find('"', first + 1);
-        const auto key = second == std::string::npos ? std::string() : message.substr(first + 1, second - first - 1);
-        return where + ": " + what + " no trae " + fieldWord(key) + "; se descarta.";
+        const auto args = json::parse(error.args, nullptr, false);
+        if (args.is_object())
+            key = args.value("field", std::string());
     }
-    if (code == "session.invalidType")
-    {
-        const auto key = lastSegment(pointer);
-        const bool element =
-            !key.empty() && std::all_of(key.begin(), key.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
-        return element ? where + ": " + what + " no tiene el formato esperado; se descarta."
-                       : where + ": " + what + " tiene " + fieldWord(key) +
-                             " con un valor que no corresponde; se descarta.";
-    }
-    if (code == "session.invalidId")
-        return where + ": " + what + " tiene un identificador interno que no vale; se descarta.";
-    return where + ": " + what + " no es v\xC3\xA1lido; se descarta.";
+    else
+        key = error.pointer.substr(
+            error.pointer.find_last_of('/') == std::string::npos ? 0 : error.pointer.find_last_of('/') + 1);
+    const bool element = error.code == "session.invalidType" && !key.empty() &&
+                         std::all_of(key.begin(), key.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+    return et::sessionRoutingElement(error.code, channel, et::sessionPart(part), et::sessionField(key), element);
 }
 
 /// `gainDb` guardado de un canal, un envío o un valor de snapshot. Lo que el editor de sesión no aceptaría por
 /// protocolo (por encima de +6 dB, o un número que no cabe en un float) se carga saturado
 /// (graph_detail::saturateGainDb) con un aviso `session.gainOutOfRange`: la sesión no se rechaza. `where` dice dónde
-/// («Canal 2 · Guitarra») y `what` qué nivel es («el nivel del fader»); WS-232: sin ids internos.
-float readGainDb(const json& value, const std::string& pointer, const std::string& where, const std::string& what,
+/// (el canal o el cue) y `what` qué nivel es (el fader, un envío, un canal de un cue); WS-232: sin ids internos.
+float readGainDb(const json& value, const std::string& pointer, const Cause& where, const Cause& what,
                  std::vector<SessionIssue>& issues, const std::string& diag = {})
 {
     const double saved = asNumber(value, pointer);
@@ -726,44 +696,21 @@ float readGainDb(const json& value, const std::string& pointer, const std::strin
     if (gain.saturated)
     {
         const bool above = saved > static_cast<double>(graph_detail::kMaxGainDb);
-        issues.push_back({IssueSeverity::Warning, "session.gainOutOfRange",
-                          where + ": " + what + " guardado (" + signedDbText(saved) + ") " +
-                              (above ? "pasa del m\xC3\xA1ximo permitido (" + signedDbText(graph_detail::kMaxGainDb) +
-                                           "); se carga en " + signedDbText(gain.value)
-                                     : std::string("no es un valor v\xC3\xA1lido; se carga como silencio (") +
-                                           signedDbText(gain.value) + ")") +
-                              (diag.empty() ? "" : " (" + diag + ")") + ".",
-                          pointer});
+        const auto text = above ? et::sessionGainAbove(where, what, saved, graph_detail::kMaxGainDb, gain.value, diag)
+                                : et::sessionGainInvalid(where, what, saved, gain.value, diag);
+        issues.push_back(issueOf(IssueSeverity::Warning, "session.gainOutOfRange", text, pointer));
     }
     return gain.value;
 }
 // --- fin WS-188 ---
 
-/// «−3,0 dB», «+2,5 dB» (un decimal, coma decimal y signo menos tipográfico U+2212) para los avisos de ganancia. Un
-/// valor de 1e6 o más (o no finito) sale como número corto.
-std::string signedDbText(double db)
-{
-    std::string amount;
-    if (std::abs(db) < 1.0e6)
-    {
-        char buffer[32];
-        std::snprintf(buffer, sizeof(buffer), "%.1f", std::abs(db));
-        amount = buffer;
-        std::replace(amount.begin(), amount.end(), '.', ',');
-    }
-    else
-        amount = shortNumber(std::abs(db));
-    const std::string sign = db < 0.0 ? "\xE2\x88\x92" : "+"; // U+2212 MINUS SIGN
-    return sign + amount + " dB";
-}
-
 // --- WS-211 (ADR-0017) ---
 /// WS-229 (b): una ganancia de entrada guardada POR ENCIMA del tope nuevo (+12 dB; la beta.20 llegaba a +24) que hay
-/// que avisar: canal, cantidad («+18,0 dB») y su puntero.
+/// que avisar: canal (nombre guardado o id), cantidad y su puntero.
 struct ClampedInputGain
 {
     std::string channel;
-    std::string amount;
+    double amountDb = 0.0;
     std::string pointer;
 };
 
@@ -772,52 +719,47 @@ struct ClampedInputGain
 /// sesión no se rechaza. Por debajo del mínimo (o NaN) avisa con `session.gainOutOfRange`, uno por valor, como el
 /// fader; por ENCIMA del tope se anota en `clamped` y parseSession da UN solo aviso `session.inputGainClamped` con
 /// todos los canales (WS-229 b). Un valor que no es un número sí rechaza la sesión, como `gainDb`.
-float readStageGainDb(const json& value, const std::string& pointer, const std::string& where,
-                      const std::string& channelName, std::vector<SessionIssue>& issues,
-                      std::vector<ClampedInputGain>& clamped)
+float readStageGainDb(const json& value, const std::string& pointer, const Cause& where, const std::string& channelName,
+                      std::vector<SessionIssue>& issues, std::vector<ClampedInputGain>& clamped)
 {
     const double saved = asNumber(value, pointer);
     const auto gain = graph_detail::saturateStageGainDb(saved);
     if (gain.saturated && (saved > static_cast<double>(graph_detail::kStageGainMaxDb)))
     {
-        clamped.push_back({channelName, signedDbText(saved), pointer});
+        clamped.push_back({channelName, saved, pointer});
         return gain.value;
     }
     if (gain.saturated)
-        issues.push_back({IssueSeverity::Warning, "session.gainOutOfRange",
-                          where + ": " +
-                              (std::isnan(saved)
-                                   ? std::string("la ganancia de entrada guardada no es un n\xC3\xBAmero v\xC3\xA1lido")
-                                   : "la ganancia de entrada guardada (" + signedDbText(saved) +
-                                         ") est\xC3\xA1 fuera del rango permitido (de " +
-                                         signedDbText(graph_detail::kStageGainMinDb) + " a " +
-                                         signedDbText(graph_detail::kStageGainMaxDb) + ")") +
-                              "; se carga en " + signedDbText(gain.value) + ".",
-                          pointer});
+        issues.push_back(issueOf(IssueSeverity::Warning, "session.gainOutOfRange",
+                                 std::isnan(saved)
+                                     ? et::sessionGainInputNotNumber(where, gain.value)
+                                     : et::sessionGainInputRange(where, saved, graph_detail::kStageGainMinDb,
+                                                                 graph_detail::kStageGainMaxDb, gain.value),
+                                 pointer));
     return gain.value;
 }
 // --- fin WS-211 ---
 
 // --- WS-215 ---
-/// Un "chainOutGainDb" guardado (beta.17 o beta.18) que hay que avisar: canal, cantidad («−3,0 dB») y su puntero.
+/// Un "chainOutGainDb" guardado (beta.17 o beta.18) que hay que avisar: canal (nombre guardado o id), cantidad en dB y
+/// su puntero.
 struct RetiredChainOutGain
 {
     std::string channel;
-    std::string amount;
+    double amountDb = 0.0;
     std::string pointer;
 };
 
-/// Cantidad del aviso para un "chainOutGainDb" guardado: «−3,0 dB», «+2,5 dB» (un decimal, coma decimal y signo menos
-/// tipográfico). nullopt si no hay nada que avisar: 0 dB (no cambiaba nada) o un valor que no es un número finito
-/// (tampoco sonaba). En los dos casos la clave también se descarta.
-std::optional<std::string> retiredChainOutGainAmount(const json& value)
+/// Cantidad del aviso para un "chainOutGainDb" guardado. nullopt si no hay nada que avisar: 0 dB (no cambiaba nada) o
+/// un valor que no es un número finito (tampoco sonaba). En los dos casos la clave también se descarta.
+std::optional<double> retiredChainOutGainAmount(const json& value)
 {
     if (!value.is_number())
         return std::nullopt;
     const double db = value.get<double>();
     if (!std::isfinite(db) || db == 0.0)
         return std::nullopt;
-    return signedDbText(db);
+    return db;
 }
 
 /// UN aviso `session.chainOutGainRetired` por sesión con todos los canales afectados (la interfaz enseña un aviso
@@ -826,17 +768,11 @@ std::optional<std::string> retiredChainOutGainAmount(const json& value)
 /// Varios: «Voz (−3,0 dB), Bajo (+2,0 dB): la ganancia de salida de la cadena ya no existe y no se aplica. …».
 SessionIssue retiredChainOutGainIssue(const std::vector<RetiredChainOutGain>& retired)
 {
-    const std::string tail = " ya no existe y no se aplica. Ajusta el fader si hace falta; al guardar la sesión, este "
-                             "aviso desaparece.";
-    if (retired.size() == 1)
-        return {IssueSeverity::Warning, "session.chainOutGainRetired",
-                retired[0].channel + ": la ganancia de salida de la cadena (" + retired[0].amount + ")" + tail,
-                retired[0].pointer};
-    std::string channels;
+    std::vector<et::ChannelAmount> channels;
     for (const auto& r : retired)
-        channels += (channels.empty() ? "" : ", ") + r.channel + " (" + r.amount + ")";
-    return {IssueSeverity::Warning, "session.chainOutGainRetired",
-            channels + ": la ganancia de salida de la cadena" + tail, "/channels"};
+        channels.push_back({r.channel, r.amountDb});
+    return issueOf(IssueSeverity::Warning, "session.chainOutGainRetired", et::sessionChainOutGainRetired(channels),
+                   retired.size() == 1 ? retired[0].pointer : std::string("/channels"));
 }
 // --- fin WS-215 ---
 
@@ -847,14 +783,12 @@ SessionIssue retiredChainOutGainIssue(const std::vector<RetiredChainOutGain>& re
 /// (+18,0 dB), Bajo (+24,0 dB): …».
 SessionIssue clampedInputGainIssue(const std::vector<ClampedInputGain>& clamped)
 {
-    std::string channels;
+    std::vector<et::ChannelAmount> channels;
     for (const auto& c : clamped)
-        channels += (channels.empty() ? "" : ", ") + c.channel + " (" + c.amount + ")";
-    const auto top = shortNumber(graph_detail::kStageGainMaxDb);
-    return {IssueSeverity::Warning, "session.inputGainClamped",
-            channels + ": la ganancia de entrada llega ahora hasta +" + top + " dB; se carga en +" + top +
-                " dB. Al guardar la sesión queda así y este aviso desaparece.",
-            clamped.size() == 1 ? clamped[0].pointer : std::string("/channels")};
+        channels.push_back({c.channel, c.amountDb});
+    return issueOf(IssueSeverity::Warning, "session.inputGainClamped",
+                   et::sessionInputGainClamped(channels, shortNumber(graph_detail::kStageGainMaxDb)),
+                   clamped.size() == 1 ? clamped[0].pointer : std::string("/channels"));
 }
 // --- fin WS-229 (b) ---
 
@@ -864,7 +798,7 @@ Id asId(const json& value, const std::string& pointer, Parser parser, const char
     const auto text = asString(value, pointer);
     if (const auto id = parser(text))
         return *id;
-    fail("session.invalidId", "identificador no válido \"" + text + "\" (formato esperado: " + example + ")", pointer);
+    fail("session.invalidId", et::sessionInvalidId(et::IdKind::Generic, text, example), pointer);
 }
 
 UnknownKeys collectUnknown(const json& object, const std::set<std::string, std::less<>>& known)
@@ -896,21 +830,21 @@ ChannelModel readChannel(const json& value, const std::string& pointer, std::siz
             {
                 const int port = asInt(list[i], child(child(pointer, key), i));
                 if (port < 1)
-                    fail("session.outOfRange", "las entradas y salidas se numeran desde 1",
+                    fail("session.outOfRange", et::sessionOutOfRange(et::OutOfRange::Ports),
                          child(child(pointer, key), i));
                 target.push_back(port);
             }
         }
     }
     if (const auto* v = optionalKey(object, "gainDb"))
-        channel.gainDb = readGainDb(*v, child(pointer, "gainDb"), channelText(index + 1, channel.name),
-                                    "el nivel del fader", issues);
+        channel.gainDb = readGainDb(*v, child(pointer, "gainDb"), channelLabel(index + 1, channel.name),
+                                    et::sessionPartFaderLevel(), issues);
     if (const auto* v = optionalKey(object, "mute"))
         channel.mute = asBool(*v, child(pointer, "mute"));
     // WS-211: ganancia de entrada (sin la clave, 0 dB).
     if (const auto* v = optionalKey(object, "inputGainDb"))
         channel.inputGainDb =
-            readStageGainDb(*v, child(pointer, "inputGainDb"), channelText(index + 1, channel.name),
+            readStageGainDb(*v, child(pointer, "inputGainDb"), channelLabel(index + 1, channel.name),
                             channel.name.empty() ? toString(channel.id) : channel.name, issues, clamped);
     // WS-215: la ganancia de salida de la cadena ya no existe. Si la sesión la trae distinta de 0 no se aplica (no se
     // pliega en el fader: el envío pre-fader la llevaba) y se avisa, con un solo aviso para toda la sesión (lo junta
@@ -938,11 +872,10 @@ ChannelModel readChannel(const json& value, const std::string& pointer, std::siz
         {
             // WS-195: el texto desconocido se conserva (clave desconocida `kind`) y el canal actúa como de entrada.
             keepKind = true;
-            issues.push_back({IssueSeverity::Warning, "session.unknownChannelKind",
-                              channelText(index + 1, channel.name) +
-                                  ": es de un tipo que esta versi\xC3\xB3n no conoce (\xC2\xAB" + kind +
-                                  "\xC2\xBB); funciona como un canal de entrada y se conserva al guardar.",
-                              child(pointer, "kind")});
+            issues.push_back(issueOf(
+                IssueSeverity::Warning, "session.unknownChannelKind",
+                et::sessionChannelIssue(et::ChannelIssue::UnknownKind, channelLabel(index + 1, channel.name), kind),
+                child(pointer, "kind")));
         }
     }
     if (const auto* v = optionalKey(object, "busWidth"))
@@ -951,18 +884,17 @@ ChannelModel readChannel(const json& value, const std::string& pointer, std::siz
         if (width == 1 || width == 2)
             channel.busWidth = width;
         else
-            issues.push_back(
-                {IssueSeverity::Warning, "session.invalidBusWidth",
-                 channelText(index + 1, channel.name) +
-                     ": el ancho guardado del bus no es v\xC3\xA1lido (mono o est\xC3\xA9reo); se usa est\xC3\xA9reo.",
-                 child(pointer, "busWidth")});
+            issues.push_back(issueOf(
+                IssueSeverity::Warning, "session.invalidBusWidth",
+                et::sessionChannelIssue(et::ChannelIssue::InvalidBusWidth, channelLabel(index + 1, channel.name)),
+                child(pointer, "busWidth")));
     }
     if (channel.kind == ChannelKind::Bus && !channel.in.empty())
     {
-        issues.push_back({IssueSeverity::Warning, "session.busHasInput",
-                          channelText(index + 1, channel.name) +
-                              ": es un bus y no puede tener entradas f\xC3\xADsicas; se quitan las que traía.",
-                          child(pointer, "in")});
+        issues.push_back(
+            issueOf(IssueSeverity::Warning, "session.busHasInput",
+                    et::sessionChannelIssue(et::ChannelIssue::BusHasInput, channelLabel(index + 1, channel.name)),
+                    child(pointer, "in")));
         channel.in.clear();
     }
     std::set<std::string, std::less<>> known{"id",     "name", "color", "kind",  "busWidth", "in",      "out",
@@ -986,20 +918,19 @@ ChannelModel readChannel(const json& value, const std::string& pointer, std::siz
         {
             known.insert("busRole");
             if (role == "group" && channel.kind != ChannelKind::Bus)
-                issues.push_back({IssueSeverity::Warning, "session.invalidBusRole",
-                                  channelText(index + 1, channel.name) +
-                                      ": no es un bus, as\xC3\xAD que no puede ser un grupo; se ignora.",
-                                  child(pointer, "busRole")});
+                issues.push_back(issueOf(
+                    IssueSeverity::Warning, "session.invalidBusRole",
+                    et::sessionChannelIssue(et::ChannelIssue::InvalidBusRole, channelLabel(index + 1, channel.name)),
+                    child(pointer, "busRole")));
             else if (role == "group")
                 channel.busRole = BusRole::Group;
         }
         else // valor de una versión futura: se conserva tal cual (clave desconocida) y el bus queda como de efecto
-            issues.push_back({IssueSeverity::Warning, "session.unknownBusRole",
-                              channelText(index + 1, channel.name) +
-                                  ": tiene un papel de bus que esta versi\xC3\xB3n no conoce (\xC2\xAB" +
-                                  (v->is_string() ? v->get<std::string>() : v->dump()) +
-                                  "\xC2\xBB); se trata como un bus de efecto y se conserva al guardar.",
-                              child(pointer, "busRole")});
+            issues.push_back(
+                issueOf(IssueSeverity::Warning, "session.unknownBusRole",
+                        et::sessionChannelIssue(et::ChannelIssue::UnknownBusRole, channelLabel(index + 1, channel.name),
+                                                v->is_string() ? v->get<std::string>() : v->dump()),
+                        child(pointer, "busRole")));
     }
     if (const auto* v = optionalKey(object, "outBus"))
     {
@@ -1018,11 +949,10 @@ ChannelModel readChannel(const json& value, const std::string& pointer, std::siz
                               child(pointer, "outBus")});
         }
         else
-            issues.push_back({IssueSeverity::Warning, "session.invalidRouting",
-                              channelText(index + 1, channel.name) +
-                                  ": su salida a otro bus no es v\xC3\xA1lida; se ignora y sale "
-                                  "s\xC3\xB3lo por sus salidas f\xC3\xADsicas.",
-                              child(pointer, "outBus")});
+            issues.push_back(
+                issueOf(IssueSeverity::Warning, "session.invalidRouting",
+                        et::sessionChannelIssue(et::ChannelIssue::InvalidOutBus, channelLabel(index + 1, channel.name)),
+                        child(pointer, "outBus")));
     }
     // --- fin WS-164 ---
     if (keepOutBus)
@@ -1036,15 +966,13 @@ std::uint32_t parseHostNumber(const json& object, const std::string& pointer)
     const auto idText = asString(requireKey(object, "id", pointer), child(pointer, "id"));
     const auto id = parseHostNodeId(idText);
     if (!id)
-        fail("session.invalidId", "identificador de nodo no válido \"" + idText + "\" (formato esperado: nd1)",
-             child(pointer, "id"));
+        fail("session.invalidId", et::sessionInvalidId(et::IdKind::Node, idText), child(pointer, "id"));
     return id->value;
 }
 
 /// Lee un elemento de `sends[]`; lanza ParseError si no es legible. WS-188: un `gainDb` fuera de rango se satura y
 /// avisa en `issues`.
-SendModel readSend(const json& value, const std::string& pointer, const std::string& where,
-                   std::vector<SessionIssue>& issues)
+SendModel readSend(const json& value, const std::string& pointer, const Cause& where, std::vector<SessionIssue>& issues)
 {
     const auto& object = asObject(value, pointer);
     SendModel send;
@@ -1058,12 +986,13 @@ SendModel readSend(const json& value, const std::string& pointer, const std::str
              parsePluginId(view.substr(0, view.size() - suffix.size())))
         send.toSidechain = *parsePluginId(view.substr(0, view.size() - suffix.size()));
     else
-        fail("session.invalidSendTarget", "destino de envío no válido \"" + target + "\" (ch4 o pl9:sidechain)",
+        fail("session.invalidSendTarget",
+             et::EngineText{"destino de envío no válido \"" + target + "\" (ch4 o pl9:sidechain)", {}},
              child(pointer, "to"));
     if (const auto* v = optionalKey(object, "pre"))
         send.pre = asBool(*v, child(pointer, "pre"));
     if (const auto* v = optionalKey(object, "gainDb"))
-        send.gainDb = readGainDb(*v, child(pointer, "gainDb"), where, "el nivel de un env\xC3\xADo", issues,
+        send.gainDb = readGainDb(*v, child(pointer, "gainDb"), where, et::sessionPartSendLevel(), issues,
                                  hostNodeToString(send.id));
     if (const auto* v = optionalKey(object, "mute"))
         send.mute = asBool(*v, child(pointer, "mute"));
@@ -1080,10 +1009,9 @@ SendModel readSend(const json& value, const std::string& pointer, const std::str
                                   " no es de esta versión; el envío sale de su toma clásica y el texto se conserva.",
                               child(pointer, "from")});
         else if (!endpoint)
-            issues.push_back({IssueSeverity::Warning, "session.invalidRouting",
-                              where + ": un env\xC3\xADo tiene una toma que no es v\xC3\xA1lida (" + v->dump() +
-                                  "); sale de su toma normal (" + hostNodeToString(send.id) + ").",
-                              child(pointer, "from")});
+            issues.push_back(issueOf(IssueSeverity::Warning, "session.invalidRouting",
+                                     et::sessionInvalidSendTap(where, v->dump(), hostNodeToString(send.id)),
+                                     child(pointer, "from")));
         else if (endpoint->kind == EndpointKind::Pre || endpoint->kind == EndpointKind::Trim)
             send.pre = endpoint->kind == EndpointKind::Pre;
         else
@@ -1103,7 +1031,8 @@ HostNodeModel readHostNode(const json& value, const std::string& pointer)
     else if (kind == "send")
         node.kind = HostNodeKind::Send;
     else
-        fail("session.invalidNodeKind", "tipo de nodo no válido \"" + kind + "\" (sum o send)", child(pointer, "kind"));
+        fail("session.invalidNodeKind", et::EngineText{"tipo de nodo no válido \"" + kind + "\" (sum o send)", {}},
+             child(pointer, "kind"));
     return node;
 }
 
@@ -1116,7 +1045,8 @@ ConnectionModel readConnection(const json& value, const std::string& pointer)
         const auto text = asString(requireKey(object, key, pointer), child(pointer, key));
         const auto endpoint = parseEndpoint(text);
         if (!endpoint)
-            fail("session.invalidEndpoint", "extremo de conexión no válido \"" + text + "\"", child(pointer, key));
+            fail("session.invalidEndpoint", et::EngineText{"extremo de conexión no válido \"" + text + "\"", {}},
+                 child(pointer, key));
         (std::string_view(key) == "from" ? connection.from : connection.to) = *endpoint;
     }
     if (const auto* v = optionalKey(object, "port"))
@@ -1125,7 +1055,8 @@ ConnectionModel readConnection(const json& value, const std::string& pointer)
         if (port == "sidechain")
             connection.port = InputPort::Sidechain;
         else if (port != "main")
-            fail("session.invalidPort", "puerto no válido \"" + port + "\" (main o sidechain)", child(pointer, "port"));
+            fail("session.invalidPort", et::EngineText{"puerto no válido \"" + port + "\" (main o sidechain)", {}},
+                 child(pointer, "port"));
     }
     return connection;
 }
@@ -1136,8 +1067,8 @@ void readChannelRouting(const json& channelJson, const std::string& pointer, Cha
                         const SessionModel& session, std::set<std::uint32_t>& usedNodes,
                         std::vector<SessionIssue>& issues)
 {
-    const auto warn = [&](std::string code, std::string message, std::string at)
-    { issues.push_back({IssueSeverity::Warning, std::move(code), std::move(message), std::move(at)}); };
+    const auto warn = [&](std::string code, const et::EngineText& text, std::string at)
+    { issues.push_back(issueOf(IssueSeverity::Warning, std::move(code), text, std::move(at))); };
     const auto findChannel = [&](ChannelId id) -> const ChannelModel*
     {
         for (const auto& c : session.channels)
@@ -1159,12 +1090,8 @@ void readChannelRouting(const json& channelJson, const std::string& pointer, Cha
     // elemento es de una versión posterior: ya se guardó tal cual, fuera del modelo vivo, y la lectura sigue con el
     // siguiente.
     std::map<std::string, std::function<bool(const json&, const std::string&)>, std::less<>> foreignPieceOf;
-    // WS-232: «Canal 2 · Guitarra» y cómo llamar a cada lista en una frase.
-    const std::string me = channelText(channel, session.channels);
-    const auto listWord = [](std::string_view key)
-    { return key == "sends" ? "un env\xC3\xADo" : (key == "nodes" ? "un nodo interno" : "una conexi\xC3\xB3n"); };
-    const auto listPlural = [](std::string_view key)
-    { return key == "sends" ? "env\xC3\xADos" : (key == "nodes" ? "nodos internos" : "conexiones"); };
+    // WS-232: «Canal 2 · Guitarra» (una pieza que el cliente traduce).
+    const Cause me = channelLabel(channel, session.channels);
     const auto readList = [&](const char* key, auto reader, auto accept)
     {
         const auto* list = optionalKey(channelJson, key);
@@ -1173,7 +1100,11 @@ void readChannelRouting(const json& channelJson, const std::string& pointer, Cha
         const auto listPointer = child(pointer, key);
         if (!list->is_array())
         {
-            warn("session.invalidRouting", me + ": la lista de " + listPlural(key) + " no es v\xC3\xA1lida; se ignora.",
+            warn("session.invalidRouting",
+                 et::sessionChannelIssue(std::string_view(key) == "sends"   ? et::ChannelIssue::InvalidSends
+                                         : std::string_view(key) == "nodes" ? et::ChannelIssue::InvalidNodes
+                                                                            : et::ChannelIssue::InvalidRouting,
+                                         me),
                  listPointer);
             return;
         }
@@ -1189,7 +1120,7 @@ void readChannelRouting(const json& channelJson, const std::string& pointer, Cha
             }
             catch (const ParseError& e)
             {
-                warn(e.code, routingErrorText(me, listWord(key), e.code, e.message, e.pointer), e.pointer);
+                warn(e.code, routingElementText(me, key, e), e.pointer);
             }
         }
     };
@@ -1198,11 +1129,7 @@ void readChannelRouting(const json& channelJson, const std::string& pointer, Cha
         if (usedNodes.insert(nodeNumber(id)).second)
             return true;
         warn("session.duplicateNode",
-             withIds(me + ": hay dos " +
-                         (at.find("/sends/") != std::string::npos ? "env\xC3\xADos" : "nodos internos") +
-                         " con el mismo identificador interno; se descarta el segundo.",
-                     {hostNodeToString(id)}),
-             at);
+             et::sessionDuplicateNode(at.find("/sends/") != std::string::npos, me, hostNodeToString(id)), at);
         return false;
     };
 
@@ -1261,13 +1188,10 @@ void readChannelRouting(const json& channelJson, const std::string& pointer, Cha
         if (bus == nullptr || bus->kind != ChannelKind::Bus || channel.outBus == channel.id)
         {
             warn("session.danglingReference",
-                 withIds(me + ": su salida a otro bus apunta a " +
-                             (channel.outBus == channel.id
-                                  ? std::string("s\xC3\xAD mismo")
-                                  : (bus == nullptr ? channelTextOf(channel.outBus, session.channels)
-                                                    : channelText(*bus, session.channels) + ", que no es un bus")) +
-                             "; sale s\xC3\xB3lo por sus salidas f\xC3\xADsicas.",
-                         {bus == nullptr ? toString(channel.outBus) : std::string()}),
+                 channel.outBus == channel.id ? et::sessionDangling(et::Dangling::OutBusSelf, me, {}, {})
+                 : bus == nullptr
+                     ? et::sessionDangling(et::Dangling::OutBusMissing, me, {}, toString(channel.outBus))
+                     : et::sessionDangling(et::Dangling::OutBusNotBus, me, channelLabel(*bus, session.channels), {}),
                  child(pointer, "outBus"));
             channel.outBus = ChannelId{};
         }
@@ -1296,7 +1220,7 @@ void readChannelRouting(const json& channelJson, const std::string& pointer, Cha
     };
     // --- fin WS-164 ---
     const auto readSendWarning = [&](const json& item, const std::string& at)
-    { return readSend(item, at, channelText(channel, session.channels), issues); };
+    { return readSend(item, at, me, issues); };
     foreignPieceOf["sends"] = [&](const json& item, const std::string& at)
     {
         // Un envío cuyo destino `to` es un texto sin forma `chN` ni `plN:sidechain`, con id legible.
@@ -1338,14 +1262,8 @@ void readChannelRouting(const json& channelJson, const std::string& pointer, Cha
             else if (send.from && !validTap(*send.from)) // WS-164
             {
                 warn("session.danglingReference",
-                     withIds(me +
-                                 ": un env\xC3\xADo toma la se\xC3\xB1"
-                                 "al " +
-                                 de(endpointText(*send.from, session)) +
-                                 ", que no es la entrada, un plugin ni un punto donde se juntan ramas de este canal; "
-                                 "sale de su "
-                                 "toma normal.",
-                             {hostNodeToString(send.id), endpointId(*send.from)}),
+                     et::sessionDangling(et::Dangling::SendTap, me, endpointPiece(false, *send.from, session),
+                                         joinIds({hostNodeToString(send.id), endpointId(*send.from)})),
                      child(at, "from"));
                 send.from.reset();
             }
@@ -1356,30 +1274,28 @@ void readChannelRouting(const json& channelJson, const std::string& pointer, Cha
                 const auto* target = findPlugin(send.toSidechain);
                 if (target == nullptr)
                     return warn("session.danglingReference",
-                                withIds(me + ": un env\xC3\xADo iba a la entrada de sidechain de un plugin que no "
-                                             "existe; se descarta el "
-                                             "env\xC3\xADo.",
-                                        {hostNodeToString(send.id), toString(send.toSidechain)}),
+                                et::sessionDangling(et::Dangling::SendKeyMissing, me, {},
+                                                    joinIds({hostNodeToString(send.id), toString(send.toSidechain)})),
                                 child(at, "to"));
                 if (!hasKeyPort(*target))
                     return warn("session.sidechainPort",
-                                withIds(me + ": un env\xC3\xADo va a la entrada de sidechain " +
-                                            de(pluginText(*target, session.channels, true)) +
-                                            ", que no tiene entrada de sidechain; se descarta el env\xC3\xADo.",
-                                        {hostNodeToString(send.id)}),
+                                et::sessionSidechainPort(et::SidechainProblem::Send, me,
+                                                         ofPlugin(*target, session.channels),
+                                                         hostNodeToString(send.id)),
                                 child(at, "to"));
             }
             else
             {
                 const auto* bus = findChannel(send.toBus);
                 if (bus == nullptr || bus->kind != ChannelKind::Bus)
-                    return warn(
-                        "session.danglingReference",
-                        withIds(me + ": un env\xC3\xADo iba a " + channelTextOf(send.toBus, session.channels) +
-                                    (bus == nullptr ? std::string() : std::string(", que no es un bus")) +
-                                    "; se descarta el env\xC3\xADo.",
-                                {hostNodeToString(send.id), bus == nullptr ? toString(send.toBus) : std::string()}),
-                        child(at, "to"));
+                    return warn("session.danglingReference",
+                                bus == nullptr
+                                    ? et::sessionDangling(et::Dangling::SendBusMissing, me, {},
+                                                          joinIds({hostNodeToString(send.id), toString(send.toBus)}))
+                                    : et::sessionDangling(et::Dangling::SendNotBus, me,
+                                                          channelLabel(*bus, session.channels),
+                                                          hostNodeToString(send.id)),
+                                child(at, "to"));
             }
             if (claimNode(send.id, at))
             {
@@ -1423,68 +1339,56 @@ void readChannelRouting(const json& channelJson, const std::string& pointer, Cha
                  at);
         return true;
     };
-    readList(
-        "routing", readConnection,
-        [&](const ConnectionModel& c, const std::string& at, const json& item)
-        {
-            const auto nodeKnown = [&](const Endpoint& e)
-            {
-                return std::any_of(channel.nodes.begin(), channel.nodes.end(),
-                                   [&](const HostNodeModel& n) { return nodeNumber(n.id) == e.number; });
-            };
-            for (const auto* e : {&c.from, &c.to})
-            {
-                const auto side = child(at, e == &c.from ? "from" : "to");
-                if (e->kind == EndpointKind::Plugin && findPlugin(PluginId{e->number}) == nullptr)
-                    return warn(
-                        "session.danglingReference",
-                        withIds(
-                            me + ": una conexi\xC3\xB3n usa un plugin que no existe; se descarta la conexi\xC3\xB3n.",
-                            {toString(PluginId{e->number})}),
-                        side);
-                if (e->kind == EndpointKind::OtherIn && findChannel(ChannelId{e->number}) == nullptr)
-                    return warn(
-                        "session.danglingReference",
-                        withIds(me + ": una conexi\xC3\xB3n usa la entrada de un canal que no existe; se descarta la "
-                                     "conexi\xC3\xB3n.",
-                                {toString(ChannelId{e->number})}),
-                        side);
-                if (e->kind == EndpointKind::Node && !nodeKnown(*e))
-                    return warn(
-                        "session.danglingReference",
-                        withIds(me + ": una conexi\xC3\xB3n usa un nodo interno que no es de este canal; se descarta "
-                                     "la conexi\xC3\xB3n.",
-                                {endpointId(*e)}),
-                        side);
-            }
-            const bool fromOk = c.from.kind == EndpointKind::In || c.from.kind == EndpointKind::OtherIn ||
-                                c.from.kind == EndpointKind::Plugin || c.from.kind == EndpointKind::Node;
-            const bool toOk =
-                c.to.kind == EndpointKind::Pre || c.to.kind == EndpointKind::Plugin || c.to.kind == EndpointKind::Node;
-            if (!fromOk || !toOk)
-                return warn("session.invalidConnection",
-                            me + ": una conexi\xC3\xB3n " + de(endpointText(c.from, session)) + " " +
-                                aA(endpointText(c.to, session)) + " no tiene sentido en un canal; se descarta.",
-                            at);
-            if (c.port == InputPort::Sidechain)
-            {
-                if (c.to.kind != EndpointKind::Plugin)
-                    return warn("session.sidechainPort",
-                                me + ": una conexi\xC3\xB3n a la entrada de sidechain va a algo que no es un plugin "
-                                     "(s\xC3\xB3lo los plugins "
-                                     "tienen entrada de sidechain); se descarta.",
-                                child(at, "port"));
-                const auto* target = findPlugin(PluginId{c.to.number});
-                if (target != nullptr && !hasKeyPort(*target))
-                    return warn("session.sidechainPort",
-                                me + ": una conexi\xC3\xB3n va a la entrada de sidechain " +
-                                    de(pluginText(*target, session.channels, true)) +
-                                    ", que no tiene entrada de sidechain; se descarta la conexi\xC3\xB3n.",
-                                child(at, "port"));
-            }
-            channel.routing.push_back(c);
-            keepKeys(connectionKey(c), item, {"from", "to", "port"});
-        });
+    readList("routing", readConnection,
+             [&](const ConnectionModel& c, const std::string& at, const json& item)
+             {
+                 const auto nodeKnown = [&](const Endpoint& e)
+                 {
+                     return std::any_of(channel.nodes.begin(), channel.nodes.end(),
+                                        [&](const HostNodeModel& n) { return nodeNumber(n.id) == e.number; });
+                 };
+                 for (const auto* e : {&c.from, &c.to})
+                 {
+                     const auto side = child(at, e == &c.from ? "from" : "to");
+                     if (e->kind == EndpointKind::Plugin && findPlugin(PluginId{e->number}) == nullptr)
+                         return warn(
+                             "session.danglingReference",
+                             et::sessionDangling(et::Dangling::ConnectionPlugin, me, {}, toString(PluginId{e->number})),
+                             side);
+                     if (e->kind == EndpointKind::OtherIn && findChannel(ChannelId{e->number}) == nullptr)
+                         return warn("session.danglingReference",
+                                     et::sessionDangling(et::Dangling::ConnectionChannel, me, {},
+                                                         toString(ChannelId{e->number})),
+                                     side);
+                     if (e->kind == EndpointKind::Node && !nodeKnown(*e))
+                         return warn("session.danglingReference",
+                                     et::sessionDangling(et::Dangling::ConnectionNode, me, {}, endpointId(*e)), side);
+                 }
+                 const bool fromOk = c.from.kind == EndpointKind::In || c.from.kind == EndpointKind::OtherIn ||
+                                     c.from.kind == EndpointKind::Plugin || c.from.kind == EndpointKind::Node;
+                 const bool toOk = c.to.kind == EndpointKind::Pre || c.to.kind == EndpointKind::Plugin ||
+                                   c.to.kind == EndpointKind::Node;
+                 if (!fromOk || !toOk)
+                     return warn("session.invalidConnection",
+                                 et::sessionInvalidConnection(me, endpointPiece(false, c.from, session),
+                                                              endpointPiece(true, c.to, session)),
+                                 at);
+                 if (c.port == InputPort::Sidechain)
+                 {
+                     if (c.to.kind != EndpointKind::Plugin)
+                         return warn("session.sidechainPort",
+                                     et::sessionSidechainPort(et::SidechainProblem::ConnectionNotPlugin, me, {}, {}),
+                                     child(at, "port"));
+                     const auto* target = findPlugin(PluginId{c.to.number});
+                     if (target != nullptr && !hasKeyPort(*target))
+                         return warn("session.sidechainPort",
+                                     et::sessionSidechainPort(et::SidechainProblem::Connection, me,
+                                                              ofPlugin(*target, session.channels), {}),
+                                     child(at, "port"));
+                 }
+                 channel.routing.push_back(c);
+                 keepKeys(connectionKey(c), item, {"from", "to", "port"});
+             });
 }
 
 // --- WS-164 ---
@@ -1519,6 +1423,12 @@ bool reaches(const GraphDescription& graph, NodeId from, NodeId to)
     return false;
 }
 
+/// ¿Ya se leyó el canal `id`? (para decidir si un aviso lleva su id).
+bool findChannelById(const std::vector<ChannelModel>& channels, ChannelId id)
+{
+    return std::any_of(channels.begin(), channels.end(), [&](const ChannelModel& c) { return c.id == id; });
+}
+
 /// Una sesión editada a mano puede cerrar un bucle con una salida a bus (Bus A sale a B y B sale a A) o con una toma
 /// (Reverb envía a sí misma desde su propio plugin). Se vacían con aviso `session.routingCycle` primero los `outBus`
 /// cuya conexión trim -> entrada del bus está en un ciclo y, si aún queda alguno, las tomas cuya conexión toma -> Send
@@ -1540,15 +1450,12 @@ void breakRoutingCycles(SessionModel& session, std::vector<SessionIssue>& issues
     for (const auto c : loopedOutputs)
     {
         auto& channel = session.channels[c];
-        issues.push_back({IssueSeverity::Warning, "session.routingCycle",
-                          withIds(channelText(channel, session.channels) + ": su salida a otro bus (" +
-                                      channelTextOf(channel.outBus, session.channels) +
-                                      ") cerrar\xC3\xAD"
-                                      "a un bucle; sale s\xC3\xB3lo por sus salidas f\xC3\xADsicas.",
-                                  {channelTextOf(channel.outBus, session.channels).rfind("un canal", 0) == 0
-                                       ? toString(channel.outBus)
-                                       : std::string()}),
-                          child(child("/channels", c), "outBus")});
+        issues.push_back(
+            issueOf(IssueSeverity::Warning, "session.routingCycle",
+                    et::sessionRoutingCycleOutBus(
+                        channelLabel(channel, session.channels), channelLabelOf(channel.outBus, session.channels),
+                        findChannelById(session.channels, channel.outBus) ? std::string() : toString(channel.outBus)),
+                    child(child("/channels", c), "outBus")));
         channel.outBus = ChannelId{};
     }
     graph = describeSession(session);
@@ -1564,15 +1471,12 @@ void breakRoutingCycles(SessionModel& session, std::vector<SessionIssue>& issues
             const NodeId tap = strip.sends[k].tap;
             if (!hasIntermediateTap(send) || !reaches(graph, send.id, tap))
                 continue;
-            issues.push_back({IssueSeverity::Warning, "session.routingCycle",
-                              withIds(channelText(channel, session.channels) +
-                                          ": un env\xC3\xADo que toma la se\xC3\xB1"
-                                          "al " +
-                                          de(endpointText(*send.from, session)) +
-                                          " cerrar\xC3\xAD"
-                                          "a un bucle; sale de su toma normal.",
-                                      {hostNodeToString(send.id), endpointId(*send.from)}),
-                              child(child("/channels", c), "sends")});
+            issues.push_back(
+                issueOf(IssueSeverity::Warning, "session.routingCycle",
+                        et::sessionRoutingCycleSendTap(channelLabel(channel, session.channels),
+                                                       endpointPiece(false, *send.from, session),
+                                                       joinIds({hostNodeToString(send.id), endpointId(*send.from)})),
+                        child(child("/channels", c), "sends")));
             send.from.reset();
         }
     }
@@ -1596,9 +1500,7 @@ PluginModel readPlugin(const json& value, const std::string& pointer, std::vecto
     const auto formatText = asString(requireKey(ref, "format", refPointer), child(refPointer, "format"));
     const auto format = parsePluginFormat(formatText);
     if (!format)
-        fail("session.unknownFormat",
-             pluginText(plugin, channels) + ": usa un formato de plugin que esta versi\xC3\xB3n no conoce (\xC2\xAB" +
-                 formatText + "\xC2\xBB); la sesi\xC3\xB3n no se puede abrir.",
+        fail("session.unknownFormat", et::sessionUnknownFormat(pluginLabel(plugin, channels), formatText),
              child(refPointer, "format"));
     plugin.ref.format = *format;
     plugin.ref.uid = asString(requireKey(ref, "uid", refPointer), child(refPointer, "uid"));
@@ -1614,7 +1516,8 @@ PluginModel readPlugin(const json& value, const std::string& pointer, std::vecto
     {
         const int width = asInt(*v, child(pointer, "sidechainChannels"));
         if (width < 0 || width > 2)
-            fail("session.outOfRange", "sidechainChannels debe estar entre 0 y 2", child(pointer, "sidechainChannels"));
+            fail("session.outOfRange", et::sessionOutOfRange(et::OutOfRange::SidechainChannels),
+                 child(pointer, "sidechainChannels"));
         plugin.sidechainChannels = width;
     }
 
@@ -1629,18 +1532,14 @@ PluginModel readPlugin(const json& value, const std::string& pointer, std::vecto
         auto bytes = sd::base64Decode(text);
         if (!bytes)
         {
-            issues.push_back({IssueSeverity::Warning, "session.pluginStateEncoding",
-                              pluginText(plugin, channels) + ": su estado guardado est\xC3\xA1 da\xC3\xB1"
-                                                             "ado (no se puede leer); se carga sin estado.",
-                              child(statePointer, "base64")});
+            issues.push_back(issueOf(IssueSeverity::Warning, "session.pluginStateEncoding",
+                                     et::sessionPluginState(false, pluginLabel(plugin, channels)),
+                                     child(statePointer, "base64")));
         }
         else if (sd::sha256Hex(*bytes) != digest)
         {
-            issues.push_back({IssueSeverity::Warning, "session.pluginStateHash",
-                              pluginText(plugin, channels) + ": su estado guardado est\xC3\xA1 da\xC3\xB1"
-                                                             "ado (no coincide con lo que se guard\xC3\xB3); "
-                                                             "se carga sin estado.",
-                              statePointer});
+            issues.push_back(issueOf(IssueSeverity::Warning, "session.pluginStateHash",
+                                     et::sessionPluginState(true, pluginLabel(plugin, channels)), statePointer));
         }
         else
         {
@@ -1661,7 +1560,7 @@ PluginModel readPlugin(const json& value, const std::string& pointer, std::vecto
             const auto idText = asString(requireKey(item, "id", p), child(p, "id"));
             const auto id = parseParamId(idText);
             if (!id)
-                fail("session.invalidId", "identificador de parámetro no válido \"" + idText + "\"", child(p, "id"));
+                fail("session.invalidId", et::sessionInvalidId(et::IdKind::Param, idText), child(p, "id"));
             param.id = *id;
             if (const auto* n = optionalKey(item, "name"))
                 param.name = asString(*n, child(p, "name"));
@@ -1689,12 +1588,9 @@ Snapshot readSnapshot(const json& value, const std::string& pointer, std::size_t
         if (scope != "all")
         {
             snapshot.unknownScope = scope; // WS-192: también "" se conserva al guardar
-            issues.push_back(
-                {IssueSeverity::Warning, "session.unknownScope",
-                 cueText(index + 1, snapshot) +
-                     ": su alcance es de una versi\xC3\xB3n que esta no conoce; se usa el alcance normal (todo) y se "
-                     "conserva al guardar.",
-                 child(pointer, "scope")});
+            issues.push_back(issueOf(IssueSeverity::Warning, "session.unknownScope",
+                                     et::sessionCueIssue(et::CueIssue::UnknownScope, cueLabel(index + 1, snapshot)),
+                                     child(pointer, "scope")));
         }
     }
     if (const auto* v = optionalKey(object, "color"))
@@ -1706,10 +1602,10 @@ Snapshot readSnapshot(const json& value, const std::string& pointer, std::size_t
         if (valid || color.empty())
             snapshot.color = color;
         else
-            issues.push_back({IssueSeverity::Warning, "session.invalidColor",
-                              cueText(index + 1, snapshot) + ": su color (\xC2\xAB" + shownName(color) +
-                                  "\xC2\xBB) no es v\xC3\xA1lido (se espera algo como #E04040); se ignora.",
-                              child(pointer, "color")});
+            issues.push_back(issueOf(
+                IssueSeverity::Warning, "session.invalidColor",
+                et::sessionCueIssue(et::CueIssue::InvalidColor, cueLabel(index + 1, snapshot), shownName(color)),
+                child(pointer, "color")));
     }
     if (const auto* v = optionalKey(object, "keyTrigger"))
         snapshot.keyTrigger = asString(*v, child(pointer, "keyTrigger"));
@@ -1730,12 +1626,9 @@ Snapshot readSnapshot(const json& value, const std::string& pointer, std::size_t
                 // conserva entero para reescribirlo idéntico.
                 snapshot.triggerForeignMidi = midi.dump();
                 issues.push_back(
-                    {IssueSeverity::Warning, "session.unknownTrigger",
-                     cueText(index + 1, snapshot) +
-                         ": su disparo MIDI es de un tipo que esta versi\xC3\xB3n no conoce; el cue no se dispara "
-                         "con \xC3\xA9l y "
-                         "se conserva al guardar.",
-                     child(midiPointer, "type")});
+                    issueOf(IssueSeverity::Warning, "session.unknownTrigger",
+                            et::sessionCueIssue(et::CueIssue::UnknownTrigger, cueLabel(index + 1, snapshot)),
+                            child(midiPointer, "type")));
             }
             else
             {
@@ -1743,9 +1636,10 @@ Snapshot readSnapshot(const json& value, const std::string& pointer, std::size_t
                 pc.channel = asInt(requireKey(midi, "channel", midiPointer), child(midiPointer, "channel"));
                 pc.program = asInt(requireKey(midi, "program", midiPointer), child(midiPointer, "program"));
                 if (pc.channel < 1 || pc.channel > 16)
-                    fail("session.outOfRange", "el canal MIDI debe estar entre 1 y 16", child(midiPointer, "channel"));
+                    fail("session.outOfRange", et::sessionOutOfRange(et::OutOfRange::MidiChannel),
+                         child(midiPointer, "channel"));
                 if (pc.program < 0 || pc.program > 127)
-                    fail("session.outOfRange", "el programa MIDI debe estar entre 0 y 127",
+                    fail("session.outOfRange", et::sessionOutOfRange(et::OutOfRange::MidiProgram),
                          child(midiPointer, "program"));
                 snapshot.trigger = pc;
                 snapshot.triggerMidiUnknown = collectUnknown(midi, {"type", "channel", "program"});
@@ -1761,13 +1655,13 @@ Snapshot readSnapshot(const json& value, const std::string& pointer, std::size_t
             const auto p = child(channelsPointer, key);
             const auto id = parseChannelId(key);
             if (!id)
-                fail("session.invalidId", "identificador de canal no válido \"" + key + "\"", p);
+                fail("session.invalidId", et::sessionInvalidId(et::IdKind::Channel, key), p);
             const auto& c = asObject(item, p);
             SnapshotChannel channel;
             channel.channel = *id;
             if (const auto* g = optionalKey(c, "gainDb"))
-                channel.gainDb = readGainDb(*g, child(p, "gainDb"), cueText(index + 1, snapshot),
-                                            "el nivel de " + channelTextOf(*id, channels), issues);
+                channel.gainDb = readGainDb(*g, child(p, "gainDb"), cueLabel(index + 1, snapshot),
+                                            et::sessionPartChannelLevel(channelLabelOf(*id, channels)), issues);
             if (const auto* m = optionalKey(c, "mute"))
                 channel.mute = asBool(*m, child(p, "mute"));
             channel.unknown = collectUnknown(c, {"gainDb", "mute"});
@@ -1782,7 +1676,7 @@ Snapshot readSnapshot(const json& value, const std::string& pointer, std::size_t
             const auto p = child(pluginsPointer, key);
             const auto id = parsePluginId(key);
             if (!id)
-                fail("session.invalidId", "identificador de plugin no válido \"" + key + "\"", p);
+                fail("session.invalidId", et::sessionInvalidId(et::IdKind::Plugin, key), p);
             const auto& o = asObject(item, p);
             SnapshotPlugin plugin;
             plugin.plugin = *id;
@@ -1796,7 +1690,7 @@ Snapshot readSnapshot(const json& value, const std::string& pointer, std::size_t
                     const auto pp = child(paramsPointer, paramKey);
                     const auto paramId = parseParamId(paramKey);
                     if (!paramId)
-                        fail("session.invalidId", "identificador de parámetro no válido \"" + paramKey + "\"", pp);
+                        fail("session.invalidId", et::sessionInvalidId(et::IdKind::Param, paramKey), pp);
                     plugin.params.push_back({*paramId, asFloat(paramValue, pp)});
                 }
             }
@@ -1812,13 +1706,13 @@ Snapshot readSnapshot(const json& value, const std::string& pointer, std::size_t
             const auto p = child(sendsPointer, key);
             const auto id = parseHostNodeId(key);
             if (!id)
-                fail("session.invalidId", "identificador de nodo no válido \"" + key + "\"", p);
+                fail("session.invalidId", et::sessionInvalidId(et::IdKind::NodeKey, key), p);
             const auto& o = asObject(item, p);
             SnapshotSend send;
             send.node = *id;
             if (const auto* g = optionalKey(o, "gainDb"))
-                send.gainDb = readGainDb(*g, child(p, "gainDb"), cueText(index + 1, snapshot),
-                                         "el nivel de un env\xC3\xADo", issues, key);
+                send.gainDb = readGainDb(*g, child(p, "gainDb"), cueLabel(index + 1, snapshot),
+                                         et::sessionPartSendLevel(), issues, key);
             if (const auto* m = optionalKey(o, "mute"))
                 send.mute = asBool(*m, child(p, "mute"));
             send.unknown = collectUnknown(o, {"gainDb", "mute"});
@@ -1836,7 +1730,7 @@ void requireUniqueIds(const Items& items, GetId getId, const char* listName)
     std::set<std::uint32_t> seen;
     for (std::size_t i = 0; i < items.size(); ++i)
         if (!seen.insert(getId(items[i]).value).second)
-            fail("session.duplicateId", "identificador repetido " + toString(getId(items[i])),
+            fail("session.duplicateId", et::sessionDuplicateId(toString(getId(items[i]))),
                  std::string("/") + listName + "/" + std::to_string(i) + "/id");
 }
 
@@ -1912,13 +1806,19 @@ SessionModel readSession(const json& root, std::vector<SessionIssue>& issues)
         // WS-018: lo que no es válido se omite con un aviso; un binding de una versión futura no impide abrir la
         // sesión.
         std::vector<std::string> problems;
+        std::vector<std::string> problemArgs;                  // WS-334 (4ab, C3): paralela a `problems`
         std::vector<std::pair<std::size_t, std::string>> kept; // WS-195: asignaciones de una versión posterior
-        session.control = controlFromJson(*v, problems, &kept);
+        session.control = controlFromJson(*v, problems, &kept, &problemArgs);
         for (const auto& [index, message] : kept)
             issues.push_back(
                 {IssueSeverity::Info, "session.foreignKept", message, child(child("/control", "bindings"), index)});
-        for (const auto& problem : problems)
-            issues.push_back({IssueSeverity::Warning, "session.invalidControl", problem, "/control"});
+        for (std::size_t i = 0; i < problems.size(); ++i)
+            issues.push_back({IssueSeverity::Warning,
+                              "session.invalidControl",
+                              problems[i],
+                              "/control",
+                              {},
+                              i < problemArgs.size() ? problemArgs[i] : std::string()});
     }
 
     // Routing libre (WS-024): necesita todos los canales y plugins ya leídos.
@@ -1943,13 +1843,11 @@ SessionModel readSession(const json& root, std::vector<SessionIssue>& issues)
     for (std::size_t c = 0; c < session.channels.size(); ++c)
         for (std::size_t i = 0; i < session.channels[c].chain.size(); ++i)
             if (!pluginIds.contains(session.channels[c].chain[i].value))
-                issues.push_back({IssueSeverity::Warning, "session.danglingReference",
-                                  withIds(channelText(session.channels[c], session.channels) +
-                                              ": su cadena menciona un plugin que no est\xC3\xA1 "
-                                              "guardado en la sesi\xC3\xB3n; ese hueco "
-                                              "queda vac\xC3\xADo y se conserva al guardar.",
-                                          {toString(session.channels[c].chain[i])}),
-                                  child(child(child("/channels", c), "chain"), i)});
+                issues.push_back(issueOf(IssueSeverity::Warning, "session.danglingReference",
+                                         et::sessionDangling(et::Dangling::ChainHole,
+                                                             channelLabel(session.channels[c], session.channels), {},
+                                                             toString(session.channels[c].chain[i])),
+                                         child(child(child("/channels", c), "chain"), i)));
 
     // WS-195 (e): los niveles de cue de envíos y nodos DESCONOCIDOS salen de `snapshot.sends` (ni el recall ni el
     // estado los ven) y se guardan tal cual en el canal dueño, por cue.
@@ -1995,11 +1893,10 @@ SessionModel readSession(const json& root, std::vector<SessionIssue>& issues)
                 continue;
             }
             issues.push_back(
-                {IssueSeverity::Warning, "session.danglingReference",
-                 withIds(cueText(i + 1, session.snapshots[i]) +
-                             ": guarda el nivel de un env\xC3\xADo que ya no existe; se descarta ese nivel.",
-                         {hostNodeToString(sends[k].node)}),
-                 child(child("/snapshots", i), "sends")});
+                issueOf(IssueSeverity::Warning, "session.danglingReference",
+                        et::sessionDangling(et::Dangling::CueSendLevel, cueLabel(i + 1, session.snapshots[i]), {},
+                                            hostNodeToString(sends[k].node)),
+                        child(child("/snapshots", i), "sends")));
             sends.erase(sends.begin() + static_cast<std::ptrdiff_t>(k));
         }
     }
@@ -2027,13 +1924,8 @@ SessionModel readSession(const json& root, std::vector<SessionIssue>& issues)
         {
             const auto declared = asCounter(*n, "/nextId/nd");
             if (maxNd >= declared)
-                issues.push_back(
-                    {IssueSeverity::Warning, "session.ndAboveNext",
-                     withIds("El contador de identificadores de env\xC3\xADos y nodos de la sesi\xC3\xB3n estaba por "
-                             "debajo de los que "
-                             "hay; se corrige y no cambia nada de lo que suena.",
-                             {"nd" + std::to_string(maxNd)}),
-                     "/nextId/nd"});
+                issues.push_back(issueOf(IssueSeverity::Warning, "session.ndAboveNext",
+                                         et::sessionNdAboveNext("nd" + std::to_string(maxNd)), "/nextId/nd"));
             session.nextId.nd = std::max(session.nextId.nd, declared);
         }
         session.nextIdUnknown = collectUnknown(next, {"ch", "pl", "sn", "nd"}); // WS-195
@@ -2046,10 +1938,8 @@ SessionModel readSession(const json& root, std::vector<SessionIssue>& issues)
         if (v->is_number() && v->get<double>() >= 0.0 && v->get<double>() <= 1000.0)
             session.latencyBudgetMs = v->get<float>();
         else
-            issues.push_back(
-                {IssueSeverity::Warning, "session.badLatencyBudget",
-                 "El presupuesto de latencia guardado no es v\xC3\xA1lido (debe estar entre 0 y 1000 ms); se ignora.",
-                 "/latencyBudgetMs"});
+            issues.push_back(issueOf(IssueSeverity::Warning, "session.badLatencyBudget", et::sessionBadLatencyBudget(),
+                                     "/latencyBudgetMs"));
     }
 
     // WS-252 (b): bus de escucha. Tolerante: una escucha mal formada se ignora con aviso y la sesión carga sin ella
@@ -2095,10 +1985,7 @@ SessionModel readSession(const json& root, std::vector<SessionIssue>& issues)
             session.listen = std::move(listen);
         }
         else
-            issues.push_back({IssueSeverity::Warning, "session.badListen",
-                              "La escucha guardada no es v\xC3\xA1lida (1 o 2 salidas desde 1, punto pfl o afl, nivel "
-                              "hasta +6 dB); se ignora.",
-                              "/listen"});
+            issues.push_back(issueOf(IssueSeverity::Warning, "session.badListen", et::sessionBadListen(), "/listen"));
     }
 
     session.unknown =
@@ -2107,10 +1994,13 @@ SessionModel readSession(const json& root, std::vector<SessionIssue>& issues)
     return session;
 }
 
-SessionParseResult errorResult(std::string code, std::string message, std::string pointer)
+/// Un error que impide abrir la sesión: `text` lleva el español y los `args` del motivo (`engine.cause.<código>`).
+SessionParseResult errorResult(std::string code, const et::EngineText& text, std::string pointer,
+                               std::string causeForm = {})
 {
     SessionParseResult result;
-    result.issues.push_back({IssueSeverity::Error, std::move(code), std::move(message), std::move(pointer)});
+    result.issues.push_back(
+        {IssueSeverity::Error, std::move(code), text.message, std::move(pointer), std::move(causeForm), text.args});
     return result;
 }
 } // namespace
@@ -2159,34 +2049,6 @@ bool hasOtherUnknown(const SessionModel& session)
     return false;
 }
 
-/// «1 pieza de ruteo» / «3 piezas de ruteo».
-std::string countText(std::size_t n, const char* one, const char* many)
-{
-    return std::to_string(n) + " " + (n == 1 ? one : many);
-}
-
-/// El texto de D1 (aprobado, 2026-11-18). Cada categoría sólo si es mayor que 0; la segunda frase sólo si
-/// hay piezas de ruteo. Es el ÚNICO sitio donde se compone: el escritorio y el remoto enseñan `message` tal cual.
-std::string foreignDataMessage(std::size_t controlAssignments, std::size_t routingPieces, bool otherSettings)
-{
-    std::vector<std::string> items;
-    if (controlAssignments > 0)
-        items.push_back(countText(controlAssignments, "asignación de control", "asignaciones de control"));
-    if (routingPieces > 0)
-        items.push_back(countText(routingPieces, "pieza de ruteo", "piezas de ruteo"));
-    if (otherSettings)
-        items.push_back("otros ajustes");
-    std::string list;
-    for (std::size_t i = 0; i < items.size(); ++i)
-        list += (i == 0 ? "" : (i + 1 == items.size() ? " y " : ", ")) + items[i];
-    std::string message =
-        "Esta sesión trae cosas de otra versión de BacklineDSP (más nueva, o la Pro) que esta no usa: " + list +
-        ". No se aplican, pero se guardan tal cual.";
-    if (routingPieces > 0)
-        message += " Si cambias el ruteo de un canal que las tiene, las de ese canal se pierden.";
-    return message;
-}
-
 /// UN aviso `session.foreignDataKept` (Warning) por carga si la sesión trae algo de una versión posterior; ninguno si
 /// no.
 std::optional<SessionIssue> foreignDataIssue(const SessionModel& session)
@@ -2198,8 +2060,25 @@ std::optional<SessionIssue> foreignDataIssue(const SessionModel& session)
     const bool other = hasOtherUnknown(session);
     if (controlAssignments == 0 && routingPieces == 0 && !other)
         return std::nullopt;
-    return SessionIssue{IssueSeverity::Warning, "session.foreignDataKept",
-                        foreignDataMessage(controlAssignments, routingPieces, other), ""};
+    return issueOf(IssueSeverity::Warning, "session.foreignDataKept",
+                   et::sessionForeignDataKept(controlAssignments, routingPieces, other), "");
+}
+} // namespace
+
+namespace
+{
+/// `session.newerSchema`: un esquema que no cabe en un `int` (absurdo) sale con su número y sin `args`.
+et::EngineText newerSchemaText(std::int64_t schemaVersion)
+{
+    constexpr std::int64_t kMax = 2147483647;
+    if (schemaVersion <= kMax)
+        return et::sessionNewerSchema(static_cast<int>(schemaVersion), kSessionSchemaVersion);
+    auto text = et::sessionNewerSchema(static_cast<int>(kMax), kSessionSchemaVersion);
+    const auto at = text.message.find(std::to_string(kMax));
+    if (at != std::string::npos)
+        text.message.replace(at, std::to_string(kMax).size(), std::to_string(schemaVersion));
+    text.args.clear();
+    return text;
 }
 } // namespace
 
@@ -2216,42 +2095,33 @@ SessionParseResult parseSession(std::string_view text)
     }
     catch (const json::exception& e) // WS-188: también out_of_range (un número que desborda, p. ej. 1e400)
     {
-        return errorResult("session.invalidJson", std::string("El archivo no es JSON válido: ") + e.what(), "");
+        return errorResult("session.invalidJson", et::sessionInvalidJsonSyntax(e.what()), "");
     }
 
     try
     {
         if (!root.is_object())
-            return errorResult("session.invalidJson", "La raíz del archivo debe ser un objeto JSON.", "");
+            return errorResult("session.invalidJson", et::sessionInvalidJsonRoot(), "");
 
         const auto* format = optionalKey(root, "format");
         if (format == nullptr || !format->is_string() || !isReadableSessionFormat(format->get<std::string>()))
-            return errorResult("session.notASession",
-                               "No es una sesión de BacklineDSP (falta \"format\": \"backlinedsp.session\").",
-                               "/format");
+            return errorResult("session.notASession", et::sessionNotASession(), "/format");
 
         const auto* version = optionalKey(root, "schemaVersion");
         if (version == nullptr || !version->is_number_integer())
-            return errorResult("session.invalidSchemaVersion", "Falta \"schemaVersion\" o no es un número entero.",
+            return errorResult("session.invalidSchemaVersion", et::sessionInvalidSchemaVersion(false),
                                "/schemaVersion");
         const auto schemaVersion = version->get<std::int64_t>();
         if (schemaVersion < 1)
-            return errorResult("session.invalidSchemaVersion", "\"schemaVersion\" debe ser 1 o mayor.",
-                               "/schemaVersion");
+            return errorResult("session.invalidSchemaVersion", et::sessionInvalidSchemaVersion(true), "/schemaVersion");
 
         SessionParseResult result;
         result.importedLegacyFormat = format->get<std::string>() == kLegacySessionFormat; // WS-230 (b)
         if (schemaVersion > kSessionSchemaVersion)
         {
             result.readOnly = true;
-            result.issues.push_back(
-                {IssueSeverity::Warning, "session.newerSchema",
-                 "Esta sesi\xC3\xB3n se guard\xC3\xB3 con una versi\xC3\xB3n m\xC3\xA1s nueva de BacklineDSP. Se abre "
-                 "en "
-                 "s\xC3\xB3lo lectura: usa \xC2\xABGuardar como\xC2\xBB para conservarla (esquema " +
-                     std::to_string(schemaVersion) + "; esta versi\xC3\xB3n entiende hasta " +
-                     std::to_string(kSessionSchemaVersion) + ").",
-                 "/schemaVersion"});
+            result.issues.push_back(issueOf(IssueSeverity::Warning, "session.newerSchema",
+                                            newerSchemaText(schemaVersion), "/schemaVersion"));
         }
         // Migraciones: hoy sólo existe el esquema 1. Cada salto futuro se aplica aquí, en orden.
 
@@ -2265,11 +2135,11 @@ SessionParseResult parseSession(std::string_view text)
     }
     catch (const ParseError& e)
     {
-        return errorResult(e.code, e.message, e.pointer);
+        return errorResult(e.code, et::EngineText{e.message, e.args}, e.pointer);
     }
     catch (const json::exception& e)
     {
-        return errorResult("session.invalid", std::string("Sesión no válida: ") + e.what(), "");
+        return errorResult("session.invalid", et::sessionInvalidDetail(e.what()), "");
     }
 }
 
@@ -2475,17 +2345,21 @@ SessionParseResult loadSessionFile(const std::filesystem::path& file)
 {
     std::ifstream in(file, std::ios::binary);
     if (!in)
-        return errorResult("session.fileUnreadable", "No se pudo abrir el archivo de sesión.", "");
+        return errorResult("session.fileUnreadable",
+                           et::EngineText{engine_texts::causeMessage(engine_texts::causeSessionFile("open")), {}}, "",
+                           "open");
     std::ostringstream buffer;
     buffer << in.rdbuf();
     if (in.bad())
-        return errorResult("session.fileUnreadable", "Error al leer el archivo de sesión.", "");
+        return errorResult("session.fileUnreadable",
+                           et::EngineText{engine_texts::causeMessage(engine_texts::causeSessionFile("read")), {}}, "",
+                           "read");
     return parseSession(buffer.str());
 }
 
 SessionWriteResult saveSessionFile(const std::filesystem::path& file, const SessionModel& session, bool keepBackup)
 {
     const auto result = sd::writeFileAtomic(file, serializeSession(session), keepBackup);
-    return {result.ok, result.error};
+    return {result.ok, result.error, result.causeCode, result.causeDetail};
 }
 } // namespace backlinedsp

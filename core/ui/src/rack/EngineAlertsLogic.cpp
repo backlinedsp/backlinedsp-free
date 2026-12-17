@@ -1,5 +1,8 @@
 #include "backlinedsp/ui/rack/EngineAlertsLogic.h"
 
+#include "backlinedsp/i18n/I18n.h"
+#include "backlinedsp/ui/rack/EngineText.h"
+
 #include <algorithm>
 #include <array>
 #include <string_view>
@@ -20,45 +23,36 @@ struct Row
     bool affectsSound;
     bool sessionScoped;
     Scope scope;
-    std::string_view fallback; ///< texto si el motor no mandó ninguno
 };
 
 // Los avisos que se enseñan. Ver WS-253 b (destino, vigencia y motivo de cada
 // uno).
 constexpr std::array<Row, 20> kRows{{
     // --- rojo mientras sigan vigentes (afectan al sonido) ---
-    {"audio.deviceLost", true, false, Scope::Fixed, "Se perdió el dispositivo de audio. El motor lo reintenta."},
-    {"audio.deviceFailed", true, false, Scope::Fixed, "No se pudo abrir el dispositivo de audio."},
-    {"audio.deviceMissing", true, false, Scope::Fixed,
-     "El dispositivo de audio de la sesión no existe en esta máquina: se usa otro."},
-    {"audio.channelRejected", true, true, Scope::Instance, "Un canal no suena: no se pudo montar en el motor."},
-    {"plugin.loadFailed", true, true, Scope::Instance, "Un plugin no se pudo cargar. Suena en seco."},
-    {"plugin.notInCatalog", true, true, Scope::Instance, "Un plugin no está en el catálogo. Suena en seco."},
-    {"session.pluginMissing", true, true, Scope::Instance, "Falta un plugin de la sesión. Suena en seco."},
-    {"plugin.stateRejected", true, true, Scope::Instance,
-     "Un plugin rechazó su estado guardado: arranca con sus valores por defecto."},
-    {"plugin.nonFinite", true, true, Scope::Instance,
-     "Un plugin entrega muestras NaN o infinitas: el motor las silencia."},
-    {"license.overLimit", true, true, Scope::Fixed,
-     "La sesión pasa de los límites de la edición: lo que sobra no suena."},
+    {"audio.deviceLost", true, false, Scope::Fixed},
+    {"audio.deviceFailed", true, false, Scope::Fixed},
+    {"audio.deviceMissing", true, false, Scope::Fixed},
+    {"audio.channelRejected", true, true, Scope::Instance},
+    {"plugin.loadFailed", true, true, Scope::Instance},
+    {"plugin.notInCatalog", true, true, Scope::Instance},
+    {"session.pluginMissing", true, true, Scope::Instance},
+    {"plugin.stateRejected", true, true, Scope::Instance},
+    {"plugin.nonFinite", true, true, Scope::Instance},
+    {"license.overLimit", true, true, Scope::Fixed},
     // --- ámbar (no afectan al sonido: sucesos que conviene saber) ---
-    {"plugin.latencyDiffers", false, true, Scope::Fixed, "La latencia real de un plugin difiere de la del catálogo."},
-    {"plugin.noState", false, true, Scope::Instance, "Un plugin no entregó su estado: se conserva el último conocido."},
-    {"channel.listenExpired", false, true, Scope::Instance,
-     "«Escuchar entrada» se soltó: la interfaz dejó de confirmarlo."},
-    {"plugin.listenExpired", false, true, Scope::Instance,
-     "«Escuchar sin plugin» se soltó: la interfaz dejó de confirmarlo."},
-    {"network.lanFailed", false, false, Scope::Fixed, "No se pudo abrir la red local."},
-    {"listen.unavailable", false, false, Scope::Fixed, "La escucha no está disponible."},
-    {"session.originalCopyFailed", false, true, Scope::Fixed,
-     "No se pudo guardar una copia del archivo original; la sesión se guardó igualmente."},
-    {"channel.chainOutGainRetired", false, true, Scope::Instance,
-     "La ganancia de salida de la cadena ya no existe: ajusta el fader si hace falta."},
+    {"plugin.latencyDiffers", false, true, Scope::Fixed},
+    {"plugin.noState", false, true, Scope::Instance},
+    {"channel.listenExpired", false, true, Scope::Instance},
+    {"plugin.listenExpired", false, true, Scope::Instance},
+    {"network.lanFailed", false, false, Scope::Fixed},
+    {"listen.unavailable", false, false, Scope::Fixed},
+    {"session.originalCopyFailed", false, true, Scope::Fixed},
+    {"channel.chainOutGainRetired", false, true, Scope::Instance},
     // WS-264 (c2): el motor avisa de un error interno de un plugin (el texto nombra el plugin; el `reason`, la
     // operación: una fila por plugin y operación) o de una etapa del motor (habla del motor, no de la sesión: una sola
     // fila).
-    {"plugin.exception", false, true, Scope::Instance, "Un plugin dio un error interno: el motor sigue."},
-    {"engine.internalError", false, false, Scope::Fixed, "El motor tuvo un error interno y sigue funcionando."},
+    {"plugin.exception", false, true, Scope::Instance},
+    {"engine.internalError", false, false, Scope::Fixed},
 }};
 
 const Row* find(const std::string& code)
@@ -198,7 +192,7 @@ bool advanceSubjectWatch(SubjectWatch& watch, const std::string& code, const Rac
 }
 
 EngineAlertPlan planEngineAlert(const std::string& code, const std::string& level, const std::string& message,
-                                const std::string& subject, const std::string& reason)
+                                const std::string& subject, const std::string& reason, std::string_view args)
 {
     EngineAlertPlan plan;
     if (code == "audio.deviceRestored")
@@ -214,7 +208,11 @@ EngineAlertPlan planEngineAlert(const std::string& code, const std::string& leve
     plan.key = engineAlertKey(code, message, subject, reason);
     if (isSubjectTrackedCode(code))
         plan.trackedSubject = subject;
-    plan.text = message.empty() ? std::string(row->fallback) : message;
+    // WS-334 (1b): el texto sale compuesto con el catálogo del motor si llegaron `args`; si no, `message`. Sólo si ni
+    // uno ni otro dan texto se usa la reserva de la interfaz (`app.notice.engine.<código>`, el mismo español de antes).
+    plan.text = composeEngineText(EngineTextKind::Notice, code, args, message);
+    if (plan.text.empty())
+        plan.text = i18n::tr("app.notice.engine." + code); // i18n-keys: app.notice.engine.*
     plan.warning = level != "info";
     plan.affectsSound = row->affectsSound;
     plan.sessionScoped = row->sessionScoped;

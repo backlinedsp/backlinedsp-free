@@ -15,6 +15,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace backlinedsp::ui
@@ -394,6 +395,9 @@ struct CableLabelCandidate
 
 /// Texto del selector de la Entrada («Ent 2»; con el puerto que el dispositivo no tiene, «Ent 3 · no disponible»).
 [[nodiscard]] std::string inputSelectorText(const ChainNodeView& input);
+/// WS-308 (X5): las formas del rótulo del selector de la Entrada, de la más completa a la más corta («Ent 3 · no
+/// disponible», «Ent 3»); cada una sale de su clave, la celda elige la primera que cabe sin recortar ninguna.
+[[nodiscard]] std::vector<std::string> inputSelectorForms(const ChainNodeView& input);
 
 /// Motivo de lo atenuado por el modo SHOW en la Cadena (el mismo de la key y de «Va a»).
 [[nodiscard]] std::string routingShowReason();
@@ -697,10 +701,33 @@ struct ChainWidthSplit
 /// Latencia de la ruta que llega al nodo seleccionado, o la del canal si no hay selección. Si el motor no publica la
 /// latencia por ruta (`pathLatencyKnown == false`) sólo da lo que sí informa y dice "sin dato del motor" en lo demás.
 [[nodiscard]] std::string routeLatencyText(const ChainState& state, NodeId selected);
+/// WS-308 (X5): «rótulo: valor (aclaración)» con las piezas por separado, cada una de su clave, para que la vista pinte
+/// el rótulo y la aclaración en la fuente de la interfaz y el valor en la monoespaciada sin buscar «: » ni « (» en un
+/// texto ya traducido. Sin `label` es una frase llana (todo en `value`).
+struct LabelValueText
+{
+    std::string label; ///< sin los dos puntos
+    std::string colon; ///< el signo que separa rótulo y valor en el idioma («:»); el espacio lo pone el código
+    std::string value;
+    std::string note; ///< «(motor)», «(estimada)»…, con lo que le siga; vacía si no hay
+
+    [[nodiscard]] bool hasLabel() const noexcept
+    {
+        return !label.empty();
+    }
+    /// La frase entera: «rótulo: valor aclaración» (o sólo `value` sin rótulo).
+    [[nodiscard]] std::string text() const;
+};
+/// `routeLatencyText` por piezas (`routeLatencyText(...) == routeLatencyLine(...).text()`).
+[[nodiscard]] LabelValueText routeLatencyLine(const ChainState& state, NodeId selected);
 /// "pre-fader" o "post-fader".
 [[nodiscard]] std::string tapText(bool pre);
 /// Nombre de tipo de nodo para la segunda línea: "ENTRADA", "PLUGIN", "UNION", "ENVIO", "PRE", "FADER", "SALIDA".
 [[nodiscard]] std::string kindText(ChainNodeKind kind);
+
+/// WS-301: une dos trozos de texto con la plantilla `app.chain.join` («{a} · {b}» en es). Es la única forma de pegar
+/// textos de la Cadena (X5): el traductor controla el separador.
+[[nodiscard]] std::string joinText(const std::string& a, const std::string& b);
 
 // ---- Cadena v2 (WS-080) ---------------------------------------------------------------------------------------------
 
@@ -799,6 +826,9 @@ struct NodeStatus
 {
     NodeChip chip = NodeChip::None;
     std::string text; ///< "BYPASS · FALTA · SC <- ch1"; vacío si no hay nada que decir
+    /// WS-301: lo mismo sin BYPASS ni FALTA (que ya dicen el LED y el nombre tachado): la insignia de la key, MUTE, las
+    /// ramas. Se construye por piezas, sin trocear `text`.
+    std::string detail;
 };
 /// Estado en texto de un nodo; el color lo elige quien pinta según `chip` (la palabra va siempre: el color nunca es el
 /// único canal).
@@ -806,6 +836,18 @@ struct NodeStatus
 /// Segunda línea del nodo: "VST3 · 1.3 ms" (+ " · ruta 2.1 ms" con la ruta del motor) en un plugin; "ENVIO · post-fader
 /// · +0.0 dB" en un envío; el tipo en el resto.
 [[nodiscard]] std::string nodeMetaText(const ChainState& state, const ChainNodeView& node);
+/// WS-301: la meta del nodo por piezas, para que la vista no trocee texto ya traducido. `full` es `nodeMetaText`;
+/// `withoutRoute` y `withoutUnit` son las variantes más cortas de un plugin («VST3 · 1,3 ms», «VST3 · 1,3»; iguales a
+/// `full` en el resto); `detail` es la meta sin la palabra del tipo (la banda ya la lleva).
+struct NodeMeta
+{
+    std::string full, withoutRoute, withoutUnit, detail;
+};
+[[nodiscard]] NodeMeta nodeMeta(const ChainState& state, const ChainNodeView& node);
+/// Latencia del canal con su calificativo, «2,7 ms (motor)»; vacío sin dato.
+[[nodiscard]] std::string outputLatencyWithQualifier(const ChainState& state);
+/// El valor de la celda «Va a: …» sin el rótulo («Sal 1-2», «—»).
+[[nodiscard]] std::string routeCellValue(const ChainState& state);
 /// Dos letras del glifo de un plugin (`glyphText`).
 [[nodiscard]] std::string nodeGlyph(const ChainNodeView& node);
 

@@ -4,6 +4,7 @@
 // orden de miniatura. Sin ventanas reales, sin editores, sin dispositivos de audio y sin entrada simulada. Nombres de
 // caso sólo ASCII (ctest/Windows). Lo que se cuenta sale por «[08]» para la evidencia.
 
+#include "OutcomeSupport.h"
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/RackView.h"
@@ -129,9 +130,10 @@ TEST_CASE_METHOD(
     REQUIRE(box != nullptr);
     CHECK(box->tall);
     CHECK(chain->canvas().contentHeight() > heightOff);
-    CHECK_FALSE(chain->canvas().paintsThumbnail(node));           // sin captura publicada: el dibujo de familia
-    CHECK(rig.source.thumbnailPayload(comp) == nullptr);          // y no se ha pedido nada que el motor no tenga
-    CHECK(static_cast<int>(rig.outcomes.size()) == ordersBefore); // ni ninguna otra orden al motor
+    CHECK_FALSE(chain->canvas().paintsThumbnail(node));  // sin captura publicada: el dibujo de familia
+    CHECK(rig.source.thumbnailPayload(comp) == nullptr); // y no se ha pedido nada que el motor no tenga
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(ordersBefore),
+                                              0); // ni ninguna otra orden al motor
     const auto identity = nodeParts(*box, false).identity;
     REQUIRE_FALSE(identity.empty());
     const auto picture = chain->canvas().createComponentSnapshot(
@@ -152,7 +154,7 @@ TEST_CASE_METHOD(
     chain->thumbnailsButton().onClick(); // apagar
     CHECK_FALSE(chain->chainThumbnails());
     CHECK(chain->canvas().contentHeight() == heightOff);
-    CHECK(static_cast<int>(rig.outcomes.size()) == ordersBefore);
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(ordersBefore), 0);
     std::cout << "[08] 2. apagado: lienzo " << chain->canvas().contentHeight() << " px, ordenes nuevas "
               << rig.outcomes.size() - static_cast<std::size_t>(ordersBefore) << "\n";
 }

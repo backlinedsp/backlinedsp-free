@@ -409,7 +409,7 @@ TEST_CASE_METHOD(JuceFixture, "ws078 widget: pick mode shows a single Choose but
     const auto victim = s.engine->state().channels[0].slots[0].id;
     s.view.setPickTarget(PluginLibraryView::PickTarget{ChannelId{1}, 0, victim});
     s.view.selectRow(5);
-    CHECK(s.view.chooseButton().text() == "Sustituir");
+    CHECK(s.view.chooseButton().text() == "Reemplazar");
 }
 
 TEST_CASE_METHOD(JuceFixture,

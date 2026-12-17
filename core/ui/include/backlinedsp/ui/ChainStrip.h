@@ -1,6 +1,7 @@
 #pragma once
 
 #include "backlinedsp/ui/StateToggle.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/WsButton.h"
 #include "backlinedsp/ui/WsComponent.h"
 #include "backlinedsp/ui/rack/NoticeRouting.h"
@@ -65,7 +66,7 @@ private:
     int count_ = 0;
     bool pressed_ = false;
     bool gestureConsumed_ = false; // pulsación larga o arrastre ya disparados
-    StateToggle bypass_{"B", ControlState::Bypass, "Bypass"};
+    StateToggle bypass_{tr("app.rack.mark.bypass"), ControlState::Bypass, tr("app.chain.bypass")};
     WsButton more_;
 };
 

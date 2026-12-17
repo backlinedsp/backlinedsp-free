@@ -291,7 +291,7 @@ TEST_CASE_METHOD(JuceFixture, "ws163a widget: the join of the engine is a dot wi
     const IPoint centre{box->rect.x + box->rect.w / 2, box->rect.y + box->rect.h / 2};
     const auto help = r.chain->canvas().helpAt({centre.x, centre.y});
     REQUIRE(help.has_value());
-    CHECK(help->text.toStdString().rfind("Uni\xC3\xB3n \xE2\x8A\x95", 0) == 0);
+    CHECK(help->text.toStdString().rfind("Suma \xE2\x8A\x95", 0) == 0);
     CHECK(help->text.contains(juce::String::fromUTF8(helpFor(HelpTopic::Sum).shortText.c_str())));
     // Tocar el punto lo selecciona (como cualquier nodo) y su panel ofrece las opciones.
     r.chain->tapCanvas(centre.x, centre.y);

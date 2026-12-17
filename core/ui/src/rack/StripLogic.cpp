@@ -1,4 +1,5 @@
 #include "backlinedsp/ui/rack/StripLogic.h"
+#include "backlinedsp/i18n/I18n.h"
 
 #include "backlinedsp/ui/DesignText.h"
 #include "backlinedsp/ui/rack/ChannelsLogic.h"
@@ -82,7 +83,7 @@ std::string shortenAtWord(const std::string& text, int maxChars)
 std::string sendLevelText(const SendLine& send)
 {
     if (send.mute)
-        return "mute";
+        return i18n::tr("app.rack.strip.sendMuted");
     return formatDbText(send.gainDb, 0, send.gainDb > 0.0f);
 }
 } // namespace
@@ -113,7 +114,8 @@ std::string unavailableText(const std::vector<int>& ports, int available)
     if (missing.empty())
         return {};
     const bool all = std::all_of(ports.begin(), ports.end(), [&](int p) { return p < 1 || p > available; });
-    return all ? std::string("no disponible") : rangesText(missing) + " no disponible";
+    return all ? i18n::tr("app.rack.strip.unavailable")
+               : i18n::tr("app.rack.strip.unavailablePorts", {{"ports", rangesText(missing)}});
 }
 
 std::string sourceCaption(const ChannelView& channel, int inputsAvailable)
@@ -123,23 +125,25 @@ std::string sourceCaption(const ChannelView& channel, int inputsAvailable)
     std::sort(in.begin(), in.end());
     in.erase(std::unique(in.begin(), in.end()), in.end());
     if (in.empty())
-        return (channel.bus || !channel.sendSources.empty()) ? "Env\xc3\xados" : "Sin entrada";
+        return (channel.bus || !channel.sendSources.empty()) ? i18n::tr("app.rack.strip.sendsCaption")
+                                                             : i18n::tr("app.rack.strip.noInput");
     bool consecutive = in.size() > 1;
     for (std::size_t i = 1; i < in.size(); ++i)
         consecutive = consecutive && in[i] == in[i - 1] + 1;
     std::string text;
     if (in.size() == 1)
-        text = "Ent " + std::to_string(in.front());
+        text = i18n::tr("app.rack.strip.in", {{"ports", in.front()}});
     else if (consecutive)
-        text = "Ent " + std::to_string(in.front()) + "-" + std::to_string(in.back());
+        text = i18n::tr("app.rack.strip.in", {{"ports", std::to_string(in.front()) + "-" + std::to_string(in.back())}});
     else
     {
-        text = "Ent ";
+        std::string ports;
         for (std::size_t i = 0; i < in.size(); ++i)
-            text += (i == 0 ? "" : ", ") + std::to_string(in[i]);
+            ports += (i == 0 ? "" : ", ") + std::to_string(in[i]);
+        text = i18n::tr("app.rack.strip.in", {{"ports", ports}});
     }
     if (const auto missing = unavailableText(in, inputsAvailable); !missing.empty())
-        text += " \xc2\xb7 " + missing; // WS-196
+        text = i18n::tr("app.rack.strip.withMissing", {{"text", text}, {"missing", missing}}); // WS-196
     return text;
 }
 
@@ -154,22 +158,21 @@ std::string stripOriginCaption(const ChannelView& channel, int inputsAvailable, 
     if (channel.bus && channel.busRole == BusRole::Group)
     {
         const auto n = channel.outSources.size();
-        return "GRUPO \xc2\xb7 " +
-               (n == 0 ? std::string("sin canales") : std::to_string(n) + (n == 1 ? " canal" : " canales"));
+        return n == 0 ? i18n::tr("app.rack.strip.group.empty") : i18n::tr("app.rack.strip.group", {{"count", n}});
     }
     std::string text = sourceCaption(channel, inputsAvailable);
     // WS-196: con la entrada ausente, «Ent 3 · no disponible» ya lo dice todo (sin «mono»/«estéreo»); con la entrada
     // presente y alguna salida ausente, «Ent 1 · Sal 3 no disponible».
     const auto outMissing = missingPorts(channel.out, outputsAvailable);
     if (!missingPorts(in, inputsAvailable).empty())
-        return channel.bus ? "BUS \xc2\xb7 " + text : text;
+        return channel.bus ? i18n::tr("app.rack.strip.bus", {{"text", text}}) : text;
     if (!outMissing.empty())
-        text += " \xc2\xb7 Sal " + rangesText(outMissing) + " no disponible";
+        text = i18n::tr("app.rack.strip.withOutUnavailable", {{"text", text}, {"ports", rangesText(outMissing)}});
     else if (in.size() == 1)
-        text += " \xc2\xb7 mono";
+        text = i18n::tr("app.rack.strip.withMono", {{"text", text}});
     else if (in.size() == 2)
-        text += " \xc2\xb7 est\xc3\xa9reo";
-    return channel.bus ? "BUS \xc2\xb7 " + text : text;
+        text = i18n::tr("app.rack.strip.withStereo", {{"text", text}});
+    return channel.bus ? i18n::tr("app.rack.strip.bus", {{"text", text}}) : text;
 }
 
 std::string outputCaption(const std::vector<int>& physical)
@@ -179,18 +182,18 @@ std::string outputCaption(const std::vector<int>& physical)
     std::sort(v.begin(), v.end());
     v.erase(std::unique(v.begin(), v.end()), v.end());
     if (v.empty())
-        return "Sal -";
+        return i18n::tr("app.rack.strip.outNone");
     bool consecutive = v.size() > 1;
     for (std::size_t i = 1; i < v.size(); ++i)
         consecutive = consecutive && v[i] == v[i - 1] + 1;
     if (v.size() == 1)
-        return "Sal " + std::to_string(v.front());
+        return i18n::tr("app.rack.strip.out", {{"ports", v.front()}});
     if (consecutive)
-        return "Sal " + std::to_string(v.front()) + "-" + std::to_string(v.back());
-    std::string text = "Sal ";
+        return i18n::tr("app.rack.strip.out", {{"ports", std::to_string(v.front()) + "-" + std::to_string(v.back())}});
+    std::string ports;
     for (std::size_t i = 0; i < v.size(); ++i)
-        text += (i == 0 ? "" : ", ") + std::to_string(v[i]);
-    return text;
+        ports += (i == 0 ? "" : ", ") + std::to_string(v[i]);
+    return i18n::tr("app.rack.strip.out", {{"ports", ports}});
 }
 
 std::vector<int> usedOutputs(const RackState& state)
@@ -223,7 +226,7 @@ std::string sendsCaption(const ChannelView& channel)
 {
     if (channel.sends.empty())
         return {};
-    return "Env\xc3\xados: " + std::to_string(channel.sends.size());
+    return i18n::tr("app.rack.strip.sendsCount", {{"n", channel.sends.size()}});
 }
 
 // ---- WS-205 --------------------------------------------------------------------------------------------------------
@@ -277,21 +280,20 @@ StripRoute stripRoute(const RackState& rack, const ChannelView& channel, int max
     ports.erase(std::remove_if(ports.begin(), ports.end(), [](int v) { return v < 1; }), ports.end());
     const auto groupName = channel.outBus.isValid() ? rackChannelLabel(rack, channel.outBus) : std::string();
     if (ports.empty())
-        route.out = groupName.empty() ? "Sin salida" : "\xE2\x86\x92 " + groupName; // WS-166: «→ 6 Batería»
+        route.out = groupName.empty() ? i18n::tr("app.rack.strip.noOutput")
+                                      : "\xE2\x86\x92 " + groupName; // WS-166: «→ 6 Batería»
+    if (ports.empty())
+        route.outShort = route.out;
     else
     {
         route.out = "\xE2\x86\x92 " + outputCaption(ports);
+        route.outShort = route.out;
         if (const auto missing = unavailableText(ports, outputsAvailable); !missing.empty())
         {
-            route.out += " \xC2\xB7 " + missing;
+            route.outShort = i18n::tr("app.rack.strip.withShortMissing", {{"text", route.out}});
+            route.out = i18n::tr("app.rack.strip.withMissing", {{"text", route.out}, {"missing", missing}});
             route.outMissing = true;
         }
-    }
-    route.outShort = route.out;
-    if (route.outMissing)
-    {
-        const auto dot = route.out.find(" \xC2\xB7 ");
-        route.outShort = route.out.substr(0, dot) + " \xC2\xB7 n/d";
     }
     if (!ports.empty() && !groupName.empty()) // salida física y grupo a la vez: «→ Sal 1-2 + 6 Batería»
     {
@@ -479,7 +481,7 @@ NameFit stripNameFit(int available, float maxSize, float minSize, const std::fun
 
 std::string routeShowReason()
 {
-    return "Bloqueado por el modo SHOW: el routing no cambia durante el show";
+    return i18n::tr("app.rack.strip.routeLocked");
 }
 
 std::vector<RouteEntry> routeEntries(const RackState& rack, ChannelId channel, bool showMode)
@@ -537,7 +539,7 @@ CommandResult applyRoute(IRackSource& source, ChannelId channel, const std::vect
 
 std::string stripListenText(int availableWidth, const std::function<int(const std::string&)>& textWidth)
 {
-    for (const char* text : {"ESCUCHANDO ENTRADA", "ESCUCHANDO"})
+    for (const auto& text : {i18n::tr("app.rack.strip.listening"), i18n::tr("app.rack.strip.listening.short")})
         if (textWidth(text) <= availableWidth)
             return text;
     return {};
@@ -545,6 +547,13 @@ std::string stripListenText(int availableWidth, const std::function<int(const st
 
 std::string stripListenSuffix(const ChannelView& channel)
 {
-    return stripListening(channel) ? std::string(", escuchando la entrada") : std::string();
+    return stripListening(channel) ? i18n::tr("app.rack.strip.listeningSuffix") : std::string();
+}
+
+std::string stripAccessibleName(const ChannelView& channel, int position)
+{
+    if (stripListening(channel))
+        return i18n::tr("app.rack.strip.title.listening", {{"n", position}, {"name", channel.name}});
+    return i18n::tr("app.rack.strip.title", {{"n", position}, {"name", channel.name}});
 }
 } // namespace backlinedsp::ui

@@ -2,6 +2,7 @@
   // Directo del remoto (WS-114 e, con lo mismo que WS-084 en el escritorio): el snapshot actual y el siguiente con un
   // disparo grande, ‹ ›, un medidor por canal, el pánico y el estado del motor. Sólo manda órdenes que SHOW no bloquea
   // (`snapshot.recall`, `panic.set`), así que funciona igual con el modo SHOW activo.
+  import { t } from '../lib/i18n';
   import { panicLiveLabel } from '../lib/panic';
   import { engineLine, projectLive } from '../lib/live';
   import { audioStatusText } from '../lib/projection';
@@ -21,38 +22,38 @@
   const linked = $derived(model.status === 'connected');
 </script>
 
-<section class="live" aria-label="Directo">
+<section class="live" aria-label={t('remote.mode.live')}>
   <p class="engine muted" role="status">{line}</p>
 
   <div class="now">
-    <button class="step" aria-label="Cue anterior" disabled={!live.canStep} onclick={() => store.stepSnapshot(-1)}>‹</button>
+    <button class="step" aria-label={t('remote.cue.prev')} disabled={!live.canStep} onclick={() => store.stepSnapshot(-1)}>‹</button>
     <div class="current" aria-live="polite" style:--snap={live.current?.snapshot.color ?? 'var(--line-strong)'}>
-      <small class="muted">Ahora</small>
-      <strong class="title">{live.current ? `${live.current.number} · ${live.current.snapshot.name}` : 'Ningún cue activo'}</strong>
+      <small class="muted">{t('remote.live.now')}</small>
+      <strong class="title">{live.current ? t('remote.cue.numbered', { number: live.current.number, name: live.current.snapshot.name }) : t('remote.live.noCue')}</strong>
     </div>
-    <button class="step" aria-label="Cue siguiente" disabled={!live.canStep} onclick={() => store.stepSnapshot(1)}>›</button>
+    <button class="step" aria-label={t('remote.cue.next')} disabled={!live.canStep} onclick={() => store.stepSnapshot(1)}>›</button>
   </div>
 
   <button
     class="fire primary"
     disabled={!live.next}
-    aria-label={live.next ? `Disparar ${live.next.snapshot.name}` : 'No hay siguiente cue'}
+    aria-label={live.next ? t('remote.live.fire.a11y', { name: live.next.snapshot.name }) : t('remote.live.noNext')}
     onclick={() => live.next && store.recallSnapshot(live.next.snapshot.id)}
   >
-    <small>{live.current ? 'Siguiente' : 'Primero'}</small>
-    <strong>{live.next ? `${live.next.number} · ${live.next.snapshot.name}` : 'Sin más cues'}</strong>
+    <small>{live.current ? t('remote.live.next') : t('remote.live.first')}</small>
+    <strong>{live.next ? t('remote.cue.numbered', { number: live.next.number, name: live.next.snapshot.name }) : t('remote.live.noMore')}</strong>
   </button>
 
-  <div class="meters" role="group" aria-label="Medidores por canal">
+  <div class="meters" role="group" aria-label={t('remote.live.meters')}>
     {#each rack.channels as channel, index (channel.id)}
       <div class="strip" class:inactive={!channel.active} class:muted-ch={channel.mute}>
         <div class="well">
-          <Meter bus={store.meters} width={18} label={`Salida de ${channel.name}`} pick={(frame) => frame.channels.get(channel.id)} showClip={false} />
+          <Meter bus={store.meters} width={18} label={t('remote.channel.meterOut', { name: channel.name })} pick={(frame) => frame.channels.get(channel.id)} showClip={false} />
         </div>
         <span class="num">{index + 1}</span>
         <span class="name" style:border-color={channel.color ?? 'var(--line-strong)'}>{channel.name}</span>
-        {#if channel.mute}<span class="flag">M</span>{/if}
-        {#if channel.solo}<span class="flag solo">S</span>{/if}
+        {#if channel.mute}<span class="flag">{t('remote.channel.mute.letter')}</span>{/if}
+        {#if channel.solo}<span class="flag solo">{t('remote.channel.solo.letter')}</span>{/if}
       </div>
     {/each}
   </div>

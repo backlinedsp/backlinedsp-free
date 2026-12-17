@@ -1,4 +1,5 @@
 #include "backlinedsp/ui/rack/EditPanelLogic.h"
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/DesignText.h"
 
 #include "backlinedsp/ui/PluginFamily.h"
@@ -295,7 +296,7 @@ std::vector<PluginId> FloatingSet::prune(const RackState& state)
 
 std::string floatingLimitText(std::size_t limit)
 {
-    return "Hay " + std::to_string(limit) + " ventanas flotantes: cierra alguna para abrir otra";
+    return i18n::tr("app.plugin.floating.limit", {{"count", limit}});
 }
 
 namespace
@@ -427,9 +428,9 @@ std::string fitCaption(double scale, bool clipped)
     switch (fitStateOf(scale, clipped))
     {
     case FitState::Scrollable:
-        return "desplazable";
+        return i18n::tr("app.plugin.fit.scrollable");
     case FitState::Scaled:
-        return "al " + formatPercentText(scale);
+        return i18n::tr("app.plugin.fit.scaled", {{"percent", formatPercentText(scale)}});
     default:
         return {};
     }
@@ -439,10 +440,10 @@ std::string activeTabTitle(const std::string& label, const std::string& format, 
 {
     std::string title = label;
     if (!format.empty())
-        title += " · " + format;
+        title = i18n::tr("app.plugin.tab.withFormat", {{"title", title}, {"format", format}});
     const auto caption = fitCaption(scale, clipped);
     if (!caption.empty())
-        title += " · " + caption;
+        title = i18n::tr("app.plugin.tab.withCaption", {{"title", title}, {"caption", caption}});
     return title;
 }
 } // namespace backlinedsp::ui

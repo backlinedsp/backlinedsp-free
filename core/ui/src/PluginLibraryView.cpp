@@ -7,6 +7,7 @@
 #include "backlinedsp/ui/DesignText.h"
 #include "backlinedsp/ui/HelpTexts.h"
 #include "backlinedsp/ui/PluginFamily.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/ThumbnailLogic.h"
 
 #include <algorithm>
@@ -81,6 +82,27 @@ PluginId cacheKeyOf(const PluginRef& ref)
     return PluginId{static_cast<std::uint32_t>(std::hash<std::string>{}(text) % 0x7fffffffU) + 1U};
 }
 
+/// Rótulo del botón principal de la vista previa: una clave por forma (modo elegir o explorar, sustituir, «de todos
+/// modos» al confirmar y «bloqueado en SHOW»).
+juce::String chooseLabel(bool picking, bool replacing, bool anyway, bool locked)
+{
+    if (!picking)
+    {
+        if (anyway)
+            return locked ? tr("app.library.choose.addAnywayLocked") : tr("app.library.choose.addAnyway");
+        return locked ? tr("app.library.choose.addLocked") : tr("app.library.choose.add");
+    }
+    if (replacing)
+    {
+        if (anyway)
+            return locked ? tr("app.library.choose.replaceAnywayLocked") : tr("app.library.choose.replaceAnyway");
+        return locked ? tr("app.library.choose.replaceLocked") : tr("app.library.choose.replace");
+    }
+    if (anyway)
+        return locked ? tr("app.library.choose.chooseAnywayLocked") : tr("app.library.choose.chooseAnyway");
+    return locked ? tr("app.library.choose.chooseLocked") : tr("app.library.choose.choose");
+}
+
 std::string requestKeyOf(const PluginRef& ref)
 {
     return std::string(toString(ref.format)) + ":" + ref.uid;
@@ -107,7 +129,7 @@ std::string collectionsSignatureOf(const LibraryPrefs& prefs)
 PluginLibraryView::PluginLibraryView(IRackSource& rack, IPluginLibrarySource& library, LibraryPrefs& prefs)
     : rack_(rack), library_(library), prefs_(prefs), content_(*this)
 {
-    setTitle("Plugins");
+    setTitle(tr("app.library.title"));
     help::set(close_, "library.close");
     help::set(search_, "library.search");
     help::set(clearSearch_, "library.clear-search");
@@ -144,24 +166,24 @@ PluginLibraryView::PluginLibraryView(IRackSource& rack, IPluginLibrarySource& li
     listViewport_.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::nonHover);
     listViewport_.onScrolled = [this] { syncCards(); };
 
-    close_.setTitle("Cerrar la biblioteca");
-    clearSearch_.setTitle(u("Borrar búsqueda"));
-    clearFilters_.setTitle("Quitar todos los filtros");
-    filtersButton_.setTitle(u("Mostrar u ocultar todos los filtros"));
-    tabPlugins_.setTitle("Mostrar plugins");
-    tabFailed_.setTitle("Mostrar archivos que fallaron");
-    tabTemplates_.setTitle("Mostrar las plantillas de canal");
-    collectionButton_.setTitle(u("Filtrar por colección de plugins"));
-    previewCollection_.setTitle(u("Añadir o quitar el plugin de una colección"));
-    choose_.setTitle("Cargar el plugin seleccionado");
-    chooseStay_.setTitle(u("Añadir el plugin seleccionado y seguir eligiendo: el cajón no se cierra"));
-    cancelInsert_.setTitle(u("No añadir el plugin: supera el presupuesto de latencia"));
-    scan_.setTitle("Escanear plugins nuevos");
-    folders_.setTitle("Carpetas de plugins: añadir discos y carpetas");
-    scanAll_.setTitle("Volver a escanear todos los plugins");
-    cancel_.setTitle("Cancelar el escaneo");
-    search_.setTitle("Buscar plugins");
-    listViewport_.setTitle("Lista de plugins");
+    close_.setTitle(tr("app.library.a11y.close"));
+    clearSearch_.setTitle(tr("app.library.a11y.clearSearch"));
+    clearFilters_.setTitle(tr("app.library.a11y.clearFilters"));
+    filtersButton_.setTitle(tr("app.library.a11y.filters"));
+    tabPlugins_.setTitle(tr("app.library.a11y.tabPlugins"));
+    tabFailed_.setTitle(tr("app.library.a11y.tabFailed"));
+    tabTemplates_.setTitle(tr("app.library.a11y.tabTemplates"));
+    collectionButton_.setTitle(tr("app.library.a11y.collection"));
+    previewCollection_.setTitle(tr("app.library.a11y.previewCollection"));
+    choose_.setTitle(tr("app.library.a11y.choose"));
+    chooseStay_.setTitle(tr("app.library.a11y.chooseStay"));
+    cancelInsert_.setTitle(tr("app.library.a11y.cancelInsert"));
+    scan_.setTitle(tr("app.library.a11y.scan"));
+    folders_.setTitle(tr("app.library.a11y.folders"));
+    scanAll_.setTitle(tr("app.library.a11y.scanAll"));
+    cancel_.setTitle(tr("app.library.a11y.cancelScan"));
+    search_.setTitle(tr("app.library.a11y.search"));
+    listViewport_.setTitle(tr("app.library.a11y.list"));
 
     search_.setMultiLine(false);
     search_.setReturnKeyStartsNewLine(false);
@@ -327,10 +349,10 @@ juce::String PluginLibraryView::channelLabel(ChannelId channel) const
     for (std::size_t i = 0; i < channels.size(); ++i)
         if (channels[i].id == channel)
         {
-            auto text = "Canal " + juce::String(static_cast<int>(i) + 1);
-            if (!channels[i].name.empty())
-                text += juce::String::fromUTF8(" · ") + fromStd(channels[i].name);
-            return text;
+            const int number = static_cast<int>(i) + 1;
+            if (channels[i].name.empty())
+                return tr("app.library.channel.label", {{"n", number}});
+            return tr("app.library.channel.labelNamed", {{"n", number}, {"name", std::string_view(channels[i].name)}});
         }
     return {};
 }
@@ -339,24 +361,37 @@ juce::String PluginLibraryView::targetText() const
 {
     if (!pick_)
         return {};
+    // El rótulo del canal («Canal 2 · Voz») entra como marcador de cada frase: una clave por forma.
+    const auto channel = channelLabel(pick_->channel).toStdString();
+    const std::string_view channelView(channel);
     if (pick_->newEffectBus)
-        return juce::String::fromUTF8("bus de efecto nuevo, con env\xc3\xado de ") + channelLabel(pick_->channel);
+        return tr("app.library.target.newBus", {{"channel", channelView}});
     if (pick_->place && !pick_->replace.isValid())
     {
         // WS-203: con colocación no hay hueco: «en paralelo con EQ voz» o «detrás de EQ voz» (o de la unión).
-        juce::String anchor = juce::String::fromUTF8("la uni\xc3\xb3n");
+        std::string anchor;
+        bool onPlugin = false;
         if (pick_->place->anchor.kind == EndpointKind::Plugin)
             for (const auto& c : rack_.state().channels)
                 if (c.id == pick_->channel)
                     for (const auto& slot : c.slots)
                         if (slot.id.value == pick_->place->anchor.number)
-                            anchor = fromStd(slot.label);
+                        {
+                            anchor = slot.label;
+                            onPlugin = true;
+                        }
         const bool parallel = pick_->place->kind == PluginPlace::Kind::ParallelWith;
-        return channelLabel(pick_->channel) +
-               juce::String::fromUTF8(parallel ? ", en paralelo con " : ", detr\xc3\xa1s de ") + anchor;
+        if (onPlugin)
+            return parallel ? tr("app.library.target.parallelPlugin",
+                                 {{"channel", channelView}, {"anchor", std::string_view(anchor)}})
+                            : tr("app.library.target.behindPlugin",
+                                 {{"channel", channelView}, {"anchor", std::string_view(anchor)}});
+        return parallel ? tr("app.library.target.parallelUnion", {{"channel", channelView}})
+                        : tr("app.library.target.behindUnion", {{"channel", channelView}});
     }
-    return (pick_->replace.isValid() ? juce::String("Sustituir en ") : juce::String()) + channelLabel(pick_->channel) +
-           ", hueco " + juce::String(pick_->gap + 1);
+    return pick_->replace.isValid()
+               ? tr("app.library.target.replaceSlot", {{"channel", channelView}, {"gap", pick_->gap + 1}})
+               : tr("app.library.target.slot", {{"channel", channelView}, {"gap", pick_->gap + 1}});
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -582,7 +617,7 @@ void PluginLibraryView::listClicked(juce::Point<int> position)
 int PluginLibraryView::retryHitWidth() const
 {
     const auto font = theme().uiFont(density(), true);
-    return std::max(textWidth(font, "Reintentar") + 2 * spacing::l, 96);
+    return std::max(textWidth(font, tr("app.library.button.retry")) + 2 * spacing::l, 96);
 }
 
 void PluginLibraryView::toggleFavoriteRow(int row)
@@ -590,7 +625,7 @@ void PluginLibraryView::toggleFavoriteRow(int row)
     const auto* p = rowPlugin(row);
     if (p == nullptr)
         return;
-    const auto name = fromStd(p->ref.name);
+    const auto name = p->ref.name;
     const bool now = prefs_.toggleFavorite(keyOf(p->ref));
     if (filter_.favoritesOnly)
         rebuildRows();
@@ -598,9 +633,8 @@ void PluginLibraryView::toggleFavoriteRow(int row)
         updateCardModel(row, *card);
     updateButtons();
     if (onResult)
-        onResult(CommandResult::Ok,
-                 juce::String::fromUTF8("«") + name +
-                     juce::String::fromUTF8(now ? "» añadido a favoritos" : "» quitado de favoritos"));
+        onResult(CommandResult::Ok, now ? tr("app.library.msg.favoriteAdded", {{"name", std::string_view(name)}})
+                                        : tr("app.library.msg.favoriteRemoved", {{"name", std::string_view(name)}}));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -809,30 +843,30 @@ void PluginLibraryView::rebuildChips()
 
     const auto add = [this](ChipKind kind, const juce::String& text, PluginFormatId format, std::string value)
     { addChip(chips_, filterContent_, kind, text, format, std::move(value)); };
-    add(ChipKind::Favorites, juce::String::fromUTF8("★ Favoritos"), PluginFormatId::Vst3, {});
-    add(ChipKind::Recent, "Recientes", PluginFormatId::Vst3, {});
+    add(ChipKind::Favorites, tr("app.library.chip.favorites"), PluginFormatId::Vst3, {});
+    add(ChipKind::Recent, tr("app.library.chip.recent"), PluginFormatId::Vst3, {});
     for (const auto f : formatsOf(catalog))
         add(ChipKind::Format, juce::String(std::string(toString(f))), f, {});
     for (const auto& c : categoriesOf(catalog))
         add(ChipKind::Category, fromStd(c), PluginFormatId::Vst3, c);
     for (const auto& v : vendorsOf(catalog))
         add(ChipKind::Vendor, fromStd(v), PluginFormatId::Vst3, v);
-    chips_[0].button->setTitle(u("Mostrar sólo favoritos"));
-    chips_[1].button->setTitle(u("Mostrar sólo los usados hace poco"));
+    chips_[0].button->setTitle(tr("app.library.chip.favoritesTitle"));
+    chips_[1].button->setTitle(tr("app.library.chip.recentTitle"));
     // WS-048 (b): tope de latencia y orden. Van al final del vector para no mover los índices de los chips anteriores.
     for (const double ms : kLatencyFilterChoicesMs)
     {
         add(ChipKind::MaxLatency, fromStd(latencyFilterText(ms)), PluginFormatId::Vst3,
             std::to_string(static_cast<int>(ms)));
-        chips_.back().button->setTitle(u("Sólo plugins con latencia de ") + fromStd(formatMs(ms)) +
-                                       u(" o menos; los que no se midieron (?) quedan fuera"));
+        chips_.back().button->setTitle(
+            tr("app.library.chip.latencyTitleFull", {{"ms", std::string_view(formatMs(ms))}}));
     }
     add(ChipKind::MaxLatency, fromStd(latencyFilterText(std::nullopt)), PluginFormatId::Vst3, {});
-    chips_.back().button->setTitle(u("Sin tope de latencia"));
-    add(ChipKind::Sort, "Nombre", PluginFormatId::Vst3, "name");
-    chips_.back().button->setTitle(u("Ordenar por nombre"));
-    add(ChipKind::Sort, "Latencia", PluginFormatId::Vst3, "latency");
-    chips_.back().button->setTitle(u("Ordenar por latencia, de menor a mayor"));
+    chips_.back().button->setTitle(tr("app.library.chip.latencyAnyTitle"));
+    add(ChipKind::Sort, tr("app.library.chip.sortName"), PluginFormatId::Vst3, "name");
+    chips_.back().button->setTitle(tr("app.library.chip.sortNameTitle"));
+    add(ChipKind::Sort, tr("app.library.chip.sortLatency"), PluginFormatId::Vst3, "latency");
+    chips_.back().button->setTitle(tr("app.library.chip.sortLatencyTitle"));
 
     // WS-078: fila compacta, en este orden de prioridad: Formato, Latencia (≤ 1 / 3 / 10 ms), Favoritos y Familia. Lo
     // que no cabe queda en el panel «Filtros (n)».
@@ -844,10 +878,11 @@ void PluginLibraryView::rebuildChips()
     {
         addRow(ChipKind::MaxLatency, fromStd(latencyFilterText(ms)), PluginFormatId::Vst3,
                std::to_string(static_cast<int>(ms)));
-        rowChips_.back().button->setTitle(u("Sólo plugins con latencia de ") + fromStd(formatMs(ms)) + u(" o menos"));
+        rowChips_.back().button->setTitle(
+            tr("app.library.chip.latencyTitle", {{"ms", std::string_view(formatMs(ms))}}));
     }
-    addRow(ChipKind::Favorites, juce::String::fromUTF8("★ Favoritos"), PluginFormatId::Vst3, {});
-    rowChips_.back().button->setTitle(u("Mostrar sólo favoritos"));
+    addRow(ChipKind::Favorites, tr("app.library.chip.favorites"), PluginFormatId::Vst3, {});
+    rowChips_.back().button->setTitle(tr("app.library.chip.favoritesTitle"));
     for (const auto& c : categoriesOf(catalog))
         addRow(ChipKind::Category, fromStd(c), PluginFormatId::Vst3, c);
     filterContent_.setSize(filterViewport_.getMaximumVisibleWidth(),
@@ -951,12 +986,13 @@ int PluginLibraryView::layoutFilters(int width)
         }
         y += ctrl + 2 * m.gap;
     };
-    section("Mostrar", [](const Chip& c) { return c.kind == ChipKind::Favorites || c.kind == ChipKind::Recent; });
-    section("Orden", [](const Chip& c) { return c.kind == ChipKind::Sort; });
-    section("Latencia", [](const Chip& c) { return c.kind == ChipKind::MaxLatency; });
-    section("Formato", [](const Chip& c) { return c.kind == ChipKind::Format; });
-    section(juce::String::fromUTF8("Categoría"), [](const Chip& c) { return c.kind == ChipKind::Category; });
-    section("Fabricante", [](const Chip& c) { return c.kind == ChipKind::Vendor; });
+    section(tr("app.library.section.show"),
+            [](const Chip& c) { return c.kind == ChipKind::Favorites || c.kind == ChipKind::Recent; });
+    section(tr("app.library.section.sort"), [](const Chip& c) { return c.kind == ChipKind::Sort; });
+    section(tr("app.library.section.latency"), [](const Chip& c) { return c.kind == ChipKind::MaxLatency; });
+    section(tr("app.library.section.format"), [](const Chip& c) { return c.kind == ChipKind::Format; });
+    section(tr("app.library.section.category"), [](const Chip& c) { return c.kind == ChipKind::Category; });
+    section(tr("app.library.section.vendor"), [](const Chip& c) { return c.kind == ChipKind::Vendor; });
     return y;
 }
 
@@ -1032,7 +1068,7 @@ void PluginLibraryView::chooseSelected(bool stay)
     const auto* plugin = selectedPlugin();
     if (plugin == nullptr)
     {
-        say("Elige un plugin de la lista", NoticeClass::CommandError);
+        say(tr("app.library.msg.pickPlugin"), NoticeClass::CommandError);
         return;
     }
     ChannelId channel;
@@ -1049,7 +1085,7 @@ void PluginLibraryView::chooseSelected(bool stay)
     }
     if (!channel.isValid())
     {
-        say(u("No hay ningún canal donde cargarlo"), NoticeClass::CommandError);
+        say(tr("app.library.msg.noChannel"), NoticeClass::CommandError);
         return;
     }
     const auto ref = plugin->ref; // copia: el catálogo puede cambiar con la respuesta
@@ -1081,7 +1117,7 @@ void PluginLibraryView::chooseSelected(bool stay)
             confirming_ = true;
             updateButtons();
             layoutList();
-            say(fromStd(insertWarningText(check_)) + u(". Toca de nuevo para añadirlo o cancela."),
+            say(tr("app.library.msg.confirmInsert", {{"warning", std::string_view(insertWarningText(check_))}}),
                 NoticeClass::GestureHint);
             return;
         }
@@ -1102,8 +1138,11 @@ void PluginLibraryView::chooseSelected(bool stay)
     if (r == CommandResult::Ok)
     {
         prefs_.markUsed(keyOf(ref));
-        text = juce::String::fromUTF8("«") + fromStd(ref.name) +
-               juce::String::fromUTF8(replacing ? "» sustituye al plugin de " : "» añadido a ") + channelLabel(channel);
+        const auto channelText = channelLabel(channel).toStdString();
+        text = replacing ? tr("app.library.msg.replaced",
+                              {{"name", std::string_view(ref.name)}, {"channel", std::string_view(channelText)}})
+                         : tr("app.library.msg.added",
+                              {{"name", std::string_view(ref.name)}, {"channel", std::string_view(channelText)}});
     }
     refresh();
     report(r, text);
@@ -1155,7 +1194,7 @@ void PluginLibraryView::cancelInsert()
     confirming_ = false;
     updateButtons();
     layoutList();
-    say(u("No se añadió el plugin"), NoticeClass::Confirmation);
+    say(tr("app.library.msg.insertCancelled"), NoticeClass::Confirmation);
 }
 
 void PluginLibraryView::refreshInsertCheck()
@@ -1208,20 +1247,18 @@ void PluginLibraryView::refreshKeyChips()
 void PluginLibraryView::startScan(bool rescanAll)
 {
     if (showMode_)
-        say(juce::String::fromUTF8("Modo SHOW: escanear usa CPU y disco y puede cortar el audio"),
-            NoticeClass::GestureHint);
+        say(tr("app.library.msg.showScan"), NoticeClass::GestureHint);
     library_.setExtraScanPaths(usableScanFolders(prefs_)); // WS-087
     const auto r = library_.startScan(rescanAll);
     refresh();
-    report(r, rescanAll ? juce::String::fromUTF8("Escaneo completo iniciado")
-                        : juce::String::fromUTF8("Escaneo iniciado"));
+    report(r, rescanAll ? tr("app.library.msg.scanStartedAll") : tr("app.library.msg.scanStarted"));
 }
 
 void PluginLibraryView::cancelScan()
 {
     const auto r = library_.cancelScan();
     refresh();
-    report(r, "Escaneo cancelado");
+    report(r, tr("app.library.msg.scanCancelled"));
 }
 
 void PluginLibraryView::retryRow(int row)
@@ -1234,13 +1271,12 @@ void PluginLibraryView::retryRow(int row)
     if (r == CommandResult::Ok)
     {
         if (showMode_)
-            say(juce::String::fromUTF8("Modo SHOW: escanear usa CPU y disco y puede cortar el audio"),
-                NoticeClass::GestureHint);
+            say(tr("app.library.msg.showScan"), NoticeClass::GestureHint);
         library_.setExtraScanPaths(usableScanFolders(prefs_)); // WS-087
         library_.startScan(false);
     }
     refresh();
-    report(r, juce::String::fromUTF8("Reintentando ") + fromStd(fileNameOf(path)));
+    report(r, tr("app.library.msg.retrying", {{"file", std::string_view(fileNameOf(path))}}));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1255,7 +1291,7 @@ void PluginLibraryView::rebuildTargetButtons()
     {
         auto b = std::make_unique<WsButton>(fromStd(t.label));
         b->setStyle(theme(), density());
-        b->setTitle("Añadir a canal " + fromStd(t.label));
+        b->setTitle(tr("app.library.addTo.a11y", {{"label", std::string_view(t.label)}}));
         help::set(*b, "library.add-to-channel");
         const auto channel = t.channel;
         b->onClick = [this, channel] { addToChannel(channel); };
@@ -1268,17 +1304,13 @@ void PluginLibraryView::updateButtons()
 {
     const int total = totalPlugins();
     const int shown = static_cast<int>(rows_.size());
-    juce::String pluginsText = "Plugins (";
-    if (tab_ == Tab::Plugins && filter_.active())
-        pluginsText += juce::String(shown) + " de " + juce::String(total) + ")";
-    else
-        pluginsText += juce::String(total) + ")";
-    setTextIfChanged(tabPlugins_, pluginsText);
-    setTextIfChanged(tabFailed_, "Fallaron (" + juce::String(failedCount()) + ")");
+    setTextIfChanged(tabPlugins_, tab_ == Tab::Plugins && filter_.active()
+                                      ? tr("app.library.tab.pluginsFiltered", {{"shown", shown}, {"total", total}})
+                                      : tr("app.library.tab.plugins", {{"total", total}}));
+    setTextIfChanged(tabFailed_, tr("app.library.tab.failed", {{"n", failedCount()}}));
     setTextIfChanged(tabTemplates_,
-                     "Plantillas (" +
-                         juce::String(templates_ != nullptr ? static_cast<int>(templates_->templates().size()) : 0) +
-                         ")");
+                     tr("app.library.tab.templates",
+                        {{"n", templates_ != nullptr ? static_cast<int>(templates_->templates().size()) : 0}}));
     tabPlugins_.setSelected(tab_ == Tab::Plugins);
     tabFailed_.setSelected(tab_ == Tab::Failed);
     tabTemplates_.setSelected(tab_ == Tab::Templates);
@@ -1308,9 +1340,9 @@ void PluginLibraryView::updateButtons()
     if (detail)
     {
         const auto memberOf = prefs_.collectionsOf(keyOf(plugin->ref)).size();
-        setTextIfChanged(previewCollection_,
-                         memberOf == 0 ? u("Colección…")
-                                       : u("Colección (") + juce::String(static_cast<int>(memberOf)) + u(")…"));
+        setTextIfChanged(previewCollection_, memberOf == 0
+                                                 ? tr("app.library.preview.collection")
+                                                 : tr("app.library.preview.collectionCount", {{"n", memberOf}}));
     }
     cancelInsert_.setVisible(detail && confirming_);
     // Modo elegir: el botón principal de siempre. Modo explorar: «Añadir a: n · Nombre» (un botón por canal); el
@@ -1323,13 +1355,8 @@ void PluginLibraryView::updateButtons()
         b.setAlpha(showMode_ || limitReached_ ? kDimmedAlpha + 0.1f : 1.0f);
         b.setSelected(confirming_ && i < targets_.size() && targets_[i].channel == browseChannel_);
     }
-    juce::String chooseText = pick_ ? juce::String(pick_->replace.isValid() ? "Sustituir" : "Elegir") : u("Añadir");
-    if (confirming_)
-        chooseText = pick_ ? juce::String(pick_->replace.isValid() ? "Sustituir" : "Elegir") + " de todos modos"
-                           : u("Añadir de todos modos");
-    if (showMode_)
-        chooseText += juce::String::fromUTF8(" (bloqueado en SHOW)");
-    setTextIfChanged(choose_, chooseText);
+    setTextIfChanged(choose_,
+                     chooseLabel(pick_.has_value(), pick_ && pick_->replace.isValid(), confirming_, showMode_));
     choose_.setAlpha(showMode_ || limitReached_ ? kDimmedAlpha + 0.1f : 1.0f);
     chooseStay_.setVisible(detail && pick_ && !pick_->replace.isValid() && !pick_->newEffectBus);
     chooseStay_.setAlpha(showMode_ || limitReached_ ? kDimmedAlpha + 0.1f : 1.0f);
@@ -1369,7 +1396,7 @@ void PluginLibraryView::styleChanged()
     search_.setColour(juce::TextEditor::outlineColourId, t.outline());
     search_.setColour(juce::TextEditor::focusedOutlineColourId, t.focusRing());
     search_.setColour(juce::CaretComponent::caretColourId, t.textPrimary());
-    search_.setTextToShowWhenEmpty(juce::String::fromUTF8("Buscar por nombre o fabricante"), t.textSecondary());
+    search_.setTextToShowWhenEmpty(tr("app.library.search.hint"), t.textSecondary());
     search_.setIndents(spacing::m, (controlHeight(d) - static_cast<int>(t.uiFont(d).getHeight())) / 2);
     search_.applyFontToAllText(t.uiFont(d));
 
@@ -1658,10 +1685,10 @@ int PluginLibraryView::layoutPreview(int top, int width)
     };
 
     // Parámetros clave (WS-074): chips con los nombres o «sin perfil».
-    block(u("Parámetros clave"), 1, true);
+    block(tr("app.library.preview.keyParams"), 1, true);
     previewPills_.clear();
     if (keyChips_.labels.empty())
-        block(u("Sin perfil: se eligen al cargar el plugin."), 1, false);
+        block(tr("app.library.preview.noProfile"), 1, false);
     else
     {
         int x = x0;
@@ -1682,11 +1709,13 @@ int PluginLibraryView::layoutPreview(int top, int width)
     }
 
     // Latencia a la tasa actual y la cuenta del presupuesto (WS-048).
-    block(u("Latencia: ") + fromStd(latencyDetailText(*p, rack_.state().sampleRate)), 0, false);
+    block(tr("app.library.preview.latency",
+             {{"detail", std::string_view(latencyDetailText(*p, rack_.state().sampleRate))}}),
+          0, false);
     if (showMode_)
-        block(u("Modo SHOW: no se pueden cargar plugins"), 2, true);
+        block(tr("app.library.preview.showBlocked"), 2, true);
     else if (limitReached_)
-        block(u("Límite de la edición alcanzado: no caben más plugins"), 2, true);
+        block(tr("app.library.preview.limit"), 2, true);
     else if (check_.exceeds)
     {
         block(fromStd(insertWarningText(check_)), 2, true);
@@ -1700,7 +1729,7 @@ int PluginLibraryView::layoutPreview(int top, int width)
     const bool chooseShown = pick_ || confirming_;
     if (!pick_)
     {
-        const int capW = textWidth(strong, u("Añadir a:"));
+        const int capW = textWidth(strong, tr("app.library.addTo.caption"));
         targetCaptionArea_ = {x0, y, std::min(innerW, capW + 4), lineH};
         y += lineH + 2;
         int x = x0;
@@ -1854,8 +1883,7 @@ void PluginLibraryView::syncCards()
             slot->onSelect = [this, row] { selectRow(row == selectedRow_ ? -1 : row); };
             slot->onToggleFavorite = [this, row] { toggleFavoriteRow(row); };
             slot->onDragStart = [this, row](const juce::MouseEvent& e) { beginDragRow(row, e); };
-            slot->onDragBlocked = [this]
-            { say(u("Modo SHOW: no se pueden añadir plugins"), NoticeClass::CommandError); };
+            slot->onDragBlocked = [this] { say(tr("app.library.msg.dragBlocked"), NoticeClass::CommandError); };
             content_.addAndMakeVisible(*raw);
         }
         slot->setBounds(0, rowTops_[static_cast<std::size_t>(row)], content_.getWidth(), cardH);
@@ -1866,44 +1894,56 @@ void PluginLibraryView::syncCards()
 // ---------------------------------------------------------------------------------------------------------------------
 // Pintado
 // ---------------------------------------------------------------------------------------------------------------------
-juce::String PluginLibraryView::emptyMessage() const
+PluginLibraryView::EmptyText PluginLibraryView::emptyText() const
 {
     if (rowCount() > 0 || (tab_ == Tab::Plugins && !missingItems_.empty()))
         return {}; // WS-083: los plugins no instalados de la colección también son filas
     if (tab_ == Tab::Failed)
-        return juce::String::fromUTF8("Ningún archivo falló en el último escaneo");
+        return {tr("app.library.empty.failed"), {}};
     if (tab_ == Tab::Templates)
     {
         if (templates_ == nullptr)
-            return u("Las plantillas no están disponibles");
+            return {tr("app.library.empty.templatesUnavailable"), {}};
         if (templates_->templates().empty())
-            return u("Aún no hay plantillas\nEn un canal, toca «⋯» y «Guardar como plantilla…» para crear una");
-        return u("Ninguna plantilla coincide con la búsqueda");
+            return {tr("app.library.empty.templatesNone.title"), tr("app.library.empty.templatesNone.hint")};
+        return {tr("app.library.empty.templatesNoMatch"), {}};
     }
     if (!filter_.collection.empty() && missingItems_.empty())
         if (const auto* collection = prefs_.findCollection(filter_.collection);
             collection != nullptr && collection->items.empty())
-            return u("Esta colección está vacía\nAbre un plugin y toca «Colección…» para añadirlo");
+            return {tr("app.library.empty.collection.title"), tr("app.library.empty.collection.hint")};
     if (totalPlugins() == 0)
-        return scanner_.running ? juce::String::fromUTF8("Escaneando… los plugins aparecerán aquí")
-                                : juce::String::fromUTF8(
-                                      "Sin plugins: escanea\nToca «Escanear» para buscar en las carpetas estándar");
+    {
+        if (scanner_.running)
+            return {tr("app.library.empty.scanning"), {}};
+        return {tr("app.library.empty.noPlugins.title"), tr("app.library.empty.noPlugins.hint")};
+    }
     if (filter_.favoritesOnly && prefs_.favorites().empty())
-        return juce::String::fromUTF8("Aún no hay favoritos\nToca la estrella de un plugin para añadirlo");
+        return {tr("app.library.empty.favorites.title"), tr("app.library.empty.favorites.hint")};
     if (filter_.recentOnly && prefs_.recent().empty())
-        return juce::String::fromUTF8("Aún no has cargado ningún plugin");
-    return juce::String::fromUTF8("Ningún plugin coincide con la búsqueda y los filtros\nToca «Quitar filtros»");
+        return {tr("app.library.empty.recent"), {}};
+    return {tr("app.library.empty.noMatch.title"), tr("app.library.empty.noMatch.hint")};
+}
+
+juce::String PluginLibraryView::emptyMessage() const
+{
+    // Título y pista son dos frases completas: se unen con un salto de línea.
+    const auto text = emptyText();
+    return text.hint.isEmpty() ? text.title : text.title + "\n" + text.hint;
 }
 
 void PluginLibraryView::paintEmpty(juce::Graphics& g) const
 {
-    const auto text = emptyMessage();
-    if (text.isEmpty())
+    const auto text = emptyText();
+    if (text.title.isEmpty())
         return;
     const auto& t = theme();
     const auto bounds =
         content_.getLocalBounds().withHeight(listViewport_.getMaximumVisibleHeight()).reduced(spacing::l);
-    const auto lines = juce::StringArray::fromLines(text);
+    juce::StringArray lines;
+    lines.add(text.title);
+    if (text.hint.isNotEmpty())
+        lines.add(text.hint);
     const int fh = metricsFor(density()).fontHeight;
     const int lineH = fh + 8;
     int y = bounds.getCentreY() - static_cast<int>(lines.size()) * lineH / 2;
@@ -1940,7 +1980,7 @@ void PluginLibraryView::paintFailedRow(juce::Graphics& g, int row, juce::Rectang
     g.drawRoundedRectangle(r, theme().cornerRadius(), 1.0f);
     g.setColour(t.textPrimary());
     g.setFont(t.uiFont(d, true));
-    g.drawFittedText("Reintentar", pill, juce::Justification::centred, 1);
+    g.drawFittedText(tr("app.library.button.retry"), pill, juce::Justification::centred, 1);
 
     const int textX = area.getX() + spacing::m;
     const int right = pill.getX() - spacing::s;
@@ -2002,7 +2042,7 @@ void PluginLibraryView::paintPreview(juce::Graphics& g) const
     }
     if (!targetCaptionArea_.isEmpty())
     {
-        console::drawHeader(g, t, d, u("Añadir a:"), targetCaptionArea_);
+        console::drawHeader(g, t, d, tr("app.library.addTo.caption"), targetCaptionArea_);
     }
 }
 
@@ -2048,9 +2088,9 @@ void PluginLibraryView::paint(juce::Graphics& g)
     {
         g.setColour(t.textPrimary());
         g.setFont(t.uiFont(density(), true));
-        const auto title =
-            juce::String(pick_->replace.isValid() ? "Sustituir plugin"
-                                                  : (pick_->newEffectBus ? "Plugin del bus nuevo" : "Elegir plugin"));
+        const auto title = pick_->replace.isValid() ? tr("app.library.pickTitle.replace")
+                           : pick_->newEffectBus    ? tr("app.library.pickTitle.newBus")
+                                                    : tr("app.library.pickTitle.choose");
         const int titleW = textWidth(t.uiFont(density(), true), title) + spacing::s;
         g.drawFittedText(title, headerTitleArea_.withWidth(titleW), juce::Justification::centredLeft, 1);
         g.setColour(t.textSecondary());
@@ -2093,12 +2133,12 @@ void PluginLibraryView::paintScanBar(juce::Graphics& g) const
     }
     else if (showMode_)
     {
-        line = juce::String::fromUTF8("SHOW activo: escanear usa CPU y disco; evítalo en directo");
+        line = tr("app.library.scan.showActive");
         warn = true;
     }
     else
-        line = scanner_.lastSummary ? fromStd(describeScanSummary(*scanner_.lastSummary))
-                                    : juce::String::fromUTF8("Aún no se ha escaneado");
+        line =
+            scanner_.lastSummary ? fromStd(describeScanSummary(*scanner_.lastSummary)) : tr("app.library.scan.never");
     g.setColour(warn ? t.warnText() : t.textPrimary());
     g.setFont(t.uiFont(d, true));
     g.drawFittedText(line, scanTextArea_, juce::Justification::centredLeft, 1);
@@ -2117,7 +2157,7 @@ juce::String PluginLibraryView::collectionButtonText() const
                 name = name.substring(0, 13) + u("…");
             return name + u(" ▾");
         }
-    return u("Colección ▾");
+    return tr("app.library.collection.menuButton");
 }
 
 void PluginLibraryView::collectionsChanged()
@@ -2174,8 +2214,9 @@ void PluginLibraryView::openCollectionMenu()
 {
     std::vector<ChoiceEntry> entries;
     const auto& catalog = library_.catalog();
-    entries.push_back(
-        {"col-all", std::string(filter_.collection.empty() ? "✓  " : "") + "Todos los plugins", true, false, false});
+    entries.push_back({"col-all",
+                       std::string(filter_.collection.empty() ? "✓  " : "") + i18n::tr("app.library.collection.all"),
+                       true, false, false});
     for (const auto& c : prefs_.collections())
         entries.push_back({"col:" + c.id,
                            std::string(filter_.collection == c.id ? "✓  " : "") + collectionLabel(c, catalog), true,
@@ -2183,13 +2224,10 @@ void PluginLibraryView::openCollectionMenu()
     ChoiceEntry separator;
     separator.separator = true;
     entries.push_back(separator);
-    entries.push_back({"col-manage", "Gestionar colecciones…", true, false, false});
+    entries.push_back({"col-manage", i18n::tr("app.library.collection.manage"), true, false, false});
     panelKind_ = PanelKind::FilterMenu;
-    showPanel(
-        u("Colecciones"), std::move(entries),
-        prefs_.collections().empty()
-            ? u("Aún no tienes colecciones. Abre un plugin de la lista y toca «Colección…» para crear la primera.")
-            : juce::String());
+    showPanel(tr("app.library.collection.menuTitle"), std::move(entries),
+              prefs_.collections().empty() ? tr("app.library.collection.menuNone") : juce::String());
 }
 
 void PluginLibraryView::openCollectionPicker()
@@ -2197,7 +2235,7 @@ void PluginLibraryView::openCollectionPicker()
     const auto* plugin = selectedPlugin();
     if (plugin == nullptr || tab_ != Tab::Plugins)
     {
-        say(u("Elige un plugin de la lista"), NoticeClass::CommandError);
+        say(tr("app.library.msg.pickPlugin"), NoticeClass::CommandError);
         return;
     }
     const auto key = keyOf(plugin->ref);
@@ -2205,17 +2243,19 @@ void PluginLibraryView::openCollectionPicker()
     for (const auto& c : prefs_.collections())
     {
         const bool member = prefs_.inCollection(c.id, key);
-        entries.push_back(
-            {"pick:" + c.id, std::string(member ? "Quitar de «" : "Añadir a «") + c.name + "»", true, false, false});
+        entries.push_back({"pick:" + c.id,
+                           member ? i18n::tr("app.library.collection.pickRemove", {{"name", std::string_view(c.name)}})
+                                  : i18n::tr("app.library.collection.pickAdd", {{"name", std::string_view(c.name)}}),
+                           true, false, false});
     }
     ChoiceEntry separator;
     separator.separator = true;
     if (!entries.empty())
         entries.push_back(separator);
-    entries.push_back({"pick-new", "Nueva colección…", true, false, false});
+    entries.push_back({"pick-new", i18n::tr("app.library.collection.new"), true, false, false});
     panelKind_ = PanelKind::PluginPicker;
     showPanel(fromStd(plugin->ref.name), std::move(entries),
-              prefs_.collections().empty() ? u("Aún no tienes colecciones: crea la primera.") : juce::String());
+              prefs_.collections().empty() ? tr("app.library.collection.pickerNone") : juce::String());
 }
 
 bool PluginLibraryView::chooseCollectionEntry(const std::string& id)
@@ -2268,8 +2308,11 @@ bool PluginLibraryView::chooseCollectionEntry(const std::string& id)
             prefs_.addToCollection(collection, key, name);
         collectionsChanged();
         if (onResult)
-            onResult(CommandResult::Ok, u("«") + fromStd(name) + u(member ? "» quitado de «" : "» añadido a «") +
-                                            fromStd(collectionName) + u("»"));
+            onResult(CommandResult::Ok,
+                     member ? tr("app.library.collection.removed",
+                                 {{"name", std::string_view(name)}, {"collection", std::string_view(collectionName)}})
+                            : tr("app.library.collection.added",
+                                 {{"name", std::string_view(name)}, {"collection", std::string_view(collectionName)}}));
     }
     return true;
 }
@@ -2277,11 +2320,11 @@ bool PluginLibraryView::chooseCollectionEntry(const std::string& id)
 void PluginLibraryView::openNewCollectionEntry(const std::optional<PluginKey>& addPlugin, const std::string& pluginName)
 {
     TextEntryPanel::Config config;
-    config.title = u("Nueva colección");
+    config.title = tr("app.library.collection.newTitle");
     config.summary =
-        addPlugin ? u("«") + fromStd(pluginName) + u("» se añadirá a la nueva colección.") : juce::String();
-    config.nameLabel = u("Nombre de la colección");
-    config.confirmText = "Crear";
+        addPlugin ? tr("app.library.collection.newSummary", {{"name", std::string_view(pluginName)}}) : juce::String();
+    config.nameLabel = tr("app.library.collection.nameLabel");
+    config.confirmText = tr("app.library.collection.create");
     entry_.onSubmit = [this, addPlugin, pluginName](const juce::String& name, const juce::String&) -> juce::String
     {
         std::string id;
@@ -2292,7 +2335,8 @@ void PluginLibraryView::openNewCollectionEntry(const std::optional<PluginKey>& a
             prefs_.addToCollection(id, *addPlugin, pluginName);
         collectionsChanged();
         if (onResult)
-            onResult(CommandResult::Ok, u("Colección «") + name.trim() + u("» creada"));
+            onResult(CommandResult::Ok,
+                     tr("app.library.collection.created", {{"name", std::string_view(name.trim().toStdString())}}));
         return {};
     };
     entry_.onCancel = {};
@@ -2308,8 +2352,8 @@ void PluginLibraryView::removeMissingRow(int index)
     prefs_.removeFromCollection(filter_.collection, item.key);
     collectionsChanged();
     if (onResult)
-        onResult(CommandResult::Ok,
-                 u("«") + fromStd(item.name.empty() ? item.key.uid : item.name) + u("» quitado de la colección"));
+        onResult(CommandResult::Ok, tr("app.library.collection.removedMissing",
+                                       {{"name", std::string_view(item.name.empty() ? item.key.uid : item.name)}}));
 }
 
 void PluginLibraryView::layoutMissingRows(int viewW, int& y)
@@ -2339,8 +2383,7 @@ void PluginLibraryView::paintMissingRows(juce::Graphics& g) const
     const auto& t = theme();
     const auto d = density();
     console::drawHeader(g, t, d,
-                        u("No instalados (") + juce::String(static_cast<int>(missingItems_.size())) +
-                            u("): se conservan en la colección"),
+                        tr("app.library.collection.missingHeader", {{"n", static_cast<int>(missingItems_.size())}}),
                         missingCaptionArea_);
     const int lineH = metricsFor(d).fontHeight + 4;
     const auto warning = t.warnText();
@@ -2360,7 +2403,7 @@ void PluginLibraryView::paintMissingRows(juce::Graphics& g) const
         g.drawRoundedRectangle(r, theme().cornerRadius(), 1.0f);
         g.setColour(t.textPrimary());
         g.setFont(t.uiFont(d, true));
-        g.drawFittedText("Quitar", pill, juce::Justification::centred, 1);
+        g.drawFittedText(tr("app.library.button.remove"), pill, juce::Justification::centred, 1);
 
         const int textX = area.getX() + spacing::m;
         const int right = pill.getX() - spacing::s;
@@ -2371,8 +2414,9 @@ void PluginLibraryView::paintMissingRows(juce::Graphics& g) const
                          {textX, top, std::max(0, right - textX), lineH}, juce::Justification::centredLeft, 1);
         g.setColour(warning);
         g.setFont(t.uiFont(d));
-        g.drawFittedText(u("▲  No instalado · ") + fromStd(std::string(toString(item.key.format))),
-                         {textX, top + lineH, std::max(0, right - textX), lineH}, juce::Justification::centredLeft, 1);
+        g.drawFittedText(
+            tr("app.library.collection.missingRow", {{"format", std::string_view(toString(item.key.format))}}),
+            {textX, top + lineH, std::max(0, right - textX), lineH}, juce::Justification::centredLeft, 1);
     }
 }
 
@@ -2470,7 +2514,8 @@ void PluginLibraryView::rebuildTemplateRows()
         {
             auto b = std::make_unique<WsButton>(fromStd(target.label));
             b->setStyle(theme(), density());
-            b->setTitle(u("Aplicar la plantilla «") + fromStd(info.name) + u("» al canal ") + fromStd(target.label));
+            b->setTitle(tr("app.library.tpl.applyTitle",
+                           {{"name", std::string_view(info.name)}, {"channel", std::string_view(target.label)}}));
             b->setAlpha(showMode_ || !target.editable ? kDimmedAlpha + 0.1f : 1.0f);
             help::set(*b, "library.template-apply");
             b->onClick = [this, name = info.name, channel = target.channel]
@@ -2533,8 +2578,8 @@ void PluginLibraryView::layoutTemplateRows(int viewW, int& y)
             block(fromStd(info.description), 0, false);
         const auto missing = missingTemplatePlugins(info, library_.catalog());
         if (!missing.empty())
-            block(u("▲  Faltan en este equipo: ") + fromStd(join(missing)), 2, true);
-        row.captionArea = {x0, yy, std::min(innerW, textWidth(strong, u("Aplicar a:")) + 4), lineH};
+            block(tr("app.library.tpl.missing", {{"names", std::string_view(join(missing))}}), 2, true);
+        row.captionArea = {x0, yy, std::min(innerW, textWidth(strong, tr("app.library.tpl.applyTo")) + 4), lineH};
         yy += lineH + 2;
         int x = x0;
         for (auto& b : row.apply)
@@ -2573,7 +2618,7 @@ void PluginLibraryView::paintTemplateRows(juce::Graphics& g) const
         }
         g.setColour(t.textSecondary());
         g.setFont(t.uiFont(d, true));
-        g.drawFittedText(u("Aplicar a:"), row.captionArea, juce::Justification::centredLeft, 1);
+        g.drawFittedText(tr("app.library.tpl.applyTo"), row.captionArea, juce::Justification::centredLeft, 1);
     }
 }
 } // namespace backlinedsp::ui

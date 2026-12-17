@@ -139,7 +139,7 @@ public:
     void showSaving(bool closing = true);
     /// El guardado falló: el panel vuelve con el motivo y Reintentar / Salir sin guardar / Cancelar. `discardLabel`
     /// rotula la segunda opción (WS-249 b: «No guardar» antes de abrir otra sesión).
-    void showSaveFailure(const std::string& message, const std::string& discardLabel = "Salir sin guardar");
+    void showSaveFailure(const std::string& message, const std::string& discardLabel = std::string());
     void hideClosePanel();
     /// WS-249 (b): vuelve a la pregunta que había antes de «Guardando…» (se canceló el diálogo de «Guardar como…»).
     void restoreCloseView();
@@ -310,6 +310,11 @@ public:
     /// El usuario eligió otra densidad o tema en Ajustes (ya aplicado): quien monta la app lo guarda en las
     /// preferencias.
     std::function<void(Appearance)> onAppearanceChanged;
+    /// WS-344: el usuario pulsó «Confirmar / Confirm» en Ajustes › Idioma con este idioma (código BCP 47). Quien monta
+    /// la app lo guarda y reinicia sólo la interfaz (el motor sigue): no pasa por el aviso de cambios sin guardar ni
+    /// por `CloseFlow`, y se rechaza con un aviso con el MODO SHOW activo o con un guardado, «Abrir» o «Nuevo» en curso
+    /// o un diálogo de sesión abierto (WS-345 b). Sin conectar no pasa nada.
+    std::function<void(const std::string& language)> onLanguageChosen;
 
     RackView& rack() noexcept
     {

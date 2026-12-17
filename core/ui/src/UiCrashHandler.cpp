@@ -96,7 +96,7 @@ void writeCrashReport() noexcept
             << "pid: " << ownPid() << "\n"
             << "tipo: " << type << "\n"
             << "what: " << what << "\n"
-            << "El motor sigue sonando y vuelve a abrir la interfaz (WS-198).\n";
+            << "El motor sigue sonando y vuelve a abrir la interfaz.\n";
         out.flush();
     }
     catch (...)

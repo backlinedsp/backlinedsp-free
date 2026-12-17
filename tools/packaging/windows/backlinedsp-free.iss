@@ -130,6 +130,8 @@ Source: "{#SourceDir}\backlinedsp-free.exe"; DestDir: "{app}"; Flags: ignorevers
 Source: "{#SourceDir}\backlinedsp-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\TERMS.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\DISCLAIMER.md"; DestDir: "{app}"; Flags: ignoreversion
 ; WS-182: textos íntegros de las licencias de terceros (sin skipifsourcedoesntexist: si faltan, el instalador no se compila).
 Source: "{#SourceDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\LEEME.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme

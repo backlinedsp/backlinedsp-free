@@ -1,5 +1,7 @@
 #include "backlinedsp/ui/rack/EyeLogic.h"
 
+#include "backlinedsp/i18n/I18n.h"
+
 namespace backlinedsp::ui
 {
 EyeStatus eyeStatusFor(const EyeInput& input) noexcept
@@ -69,20 +71,20 @@ std::string eyeAccessibleName(EyeStatus status, const std::string& pluginName)
     switch (status)
     {
     case EyeStatus::Open:
-        return "Cerrar la ventana flotante de " + pluginName;
+        return i18n::tr("app.plugin.eye.close", {{"name", pluginName}});
     case EyeStatus::NoEditor:
-        return "Ver " + pluginName + " (sin editor propio)";
+        return i18n::tr("app.plugin.eye.noEditor", {{"name", pluginName}});
     case EyeStatus::Unavailable:
-        return "Ver " + pluginName + " (no disponible)";
+        return i18n::tr("app.plugin.eye.unavailable", {{"name", pluginName}});
     case EyeStatus::PanicOver:
-        return "Apartar la ventana de " + pluginName + " (está sobre PÁNICO, SHOW o los cues)";
+        return i18n::tr("app.plugin.eye.panicOver", {{"name", pluginName}});
     case EyeStatus::PanicHidden:
-        return "Recolocar y mostrar la ventana de " + pluginName + " (se ocultó por tapar PÁNICO)";
+        return i18n::tr("app.plugin.eye.panicHidden", {{"name", pluginName}});
     case EyeStatus::Closed:
     case EyeStatus::Hidden:
         break;
     }
-    return "Ver " + pluginName + " en una ventana flotante";
+    return i18n::tr("app.plugin.eye.show", {{"name", pluginName}});
 }
 
 int eyeTextMin(int textMin) noexcept

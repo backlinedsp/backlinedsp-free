@@ -8,6 +8,7 @@
 #include "backlinedsp/ui/Icons.h"
 #include "backlinedsp/ui/LayoutMetrics.h"
 #include "backlinedsp/ui/PluginFamily.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/PluginLibraryState.h"
 #include "backlinedsp/ui/rack/StripLogic.h"
 
@@ -68,7 +69,7 @@ juce::String zoomLabel(double zoom)
 // ---------------------------------------------------------------------------------------------------------------------
 ChainCanvas::ChainCanvas()
 {
-    setTitle(utf8("Lienzo de la cadena"));
+    setTitle(tr("app.chain.canvas.title"));
     help::set(*this, "chain.canvas");
     hold_.fn = [this] { holdFired_ = triggerLongPress(holdHit_); };
 }
@@ -325,7 +326,7 @@ void ChainCanvas::syncEyes()
             cell->setToggled(cs == CardState::Bypass);
             cell->setEnabled(look.bypassEnabled);
             cell->setInterceptsMouseClicks(look.bypassEnabled, false); // apagada: vuelve a ser cuerpo del nodo
-            cell->setAccessibleName(utf8("Bypass de ") + fromStd(node.label));
+            cell->setAccessibleName(tr("app.chain.slot.bypassOf", {{"name", node.label}}));
             if (br.empty())
                 cell->setVisible(false);
             else
@@ -360,10 +361,10 @@ void ChainCanvas::syncEyes()
                 key->setStyle(theme().mode(), density(), currentTextScale());
                 key->setOrigins(node.keyOrigins);
                 key->setLocked(locked_);
-                key->setAccessibleName(node.keyOrigins.empty()
-                                           ? utf8("Key de ") + fromStd(node.label) + utf8(": sin key")
-                                           : utf8("Key de ") + fromStd(node.label) + utf8(": desde ") +
-                                                 fromStd(node.keyOrigins.front()));
+                key->setAccessibleName(
+                    node.keyOrigins.empty()
+                        ? tr("app.chain.node.keyNone", {{"name", node.label}})
+                        : tr("app.chain.node.keyFrom", {{"name", node.label}, {"source", node.keyOrigins.front()}}));
                 key->setBounds(kr.x, kr.y, kr.w, kr.h);
                 key->setVisible(true);
             }
@@ -407,10 +408,14 @@ void ChainCanvas::syncEyes()
             }
             patch_->setStyle(theme().mode(), density(), currentTextScale());
             patch_->setFramed(true); // WS-226: el selector es una caja con margen dentro del nodo
-            patch_->setPort(fromStd(inputSelectorText(*input)));
+            {
+                std::vector<juce::String> forms; // WS-308: «Ent 3 · no disponible», «Ent 3»: una clave por forma
+                for (const auto& form : inputSelectorForms(*input))
+                    forms.push_back(fromStd(form));
+                patch_->setPortForms(std::move(forms));
+            }
             patch_->setLocked(locked_);
-            patch_->setAccessibleName(utf8("Entrada del canal, ") + fromStd(inputSelectorText(*input)) +
-                                      utf8(", abre el men\xc3\xba de entradas"));
+            patch_->setAccessibleName(tr("app.chain.node.patch", {{"text", inputSelectorText(*input)}}));
             const IRect r = inputBox->patchCell;
             patch_->setBounds(r.x, r.y, r.w, r.h);
             patch_->setVisible(true);
@@ -512,12 +517,11 @@ ModulePatchCell* ChainCanvas::routeCellFor(NodeId node)
 
 juce::String ChainCanvas::routeAccessibleName() const
 {
-    auto name = utf8("Salida del canal, ") + routeText_;
-    if (const auto latency = outputLatencyCaption(state_); !latency.empty())
-        name += utf8(", latencia del canal ") + fromStd(latency);
-    if (const auto qualifier = outputLatencyQualifier(state_); !qualifier.empty())
-        name += utf8(" ") + fromStd(qualifier);
-    return name + utf8(", abre la lista de salidas");
+    const std::string route = routeText_.toStdString();
+    const auto latency = outputLatencyCaption(state_);
+    if (latency.empty())
+        return tr("app.chain.route.accessible", {{"route", route}});
+    return tr("app.chain.route.accessibleLatency", {{"route", route}, {"latency", outputLatencyWithQualifier(state_)}});
 }
 
 void ChainCanvas::setRouteText(const juce::String& text)
@@ -899,7 +903,7 @@ void ChainCanvas::rebuildCables()
             c.label = juce::String::fromUTF8(
                 (formatNumberText(static_cast<double>(edge.pdcDelayMs), 1, true) + " ms").c_str()); // WS-140
         else if (edge.port == InputPort::Sidechain)
-            c.label = "KEY";
+            c.label = tr("app.chain.key.label");
         if (c.label.isNotEmpty())
         {
             const int w = juce::GlyphArrangement::getStringWidthInt(font, c.label) + 10;
@@ -1052,15 +1056,16 @@ std::vector<juce::String> stateCaptionOptions(CardState state, bool missing)
     switch (state)
     {
     case CardState::Loading:
-        return {utf8("Cargando\xe2\x80\xa6 (en seco)"), utf8("Cargando\xe2\x80\xa6")};
+        return {tr("app.chain.state.loading"), tr("app.chain.state.loading.short")};
     case CardState::Failed:
         if (missing)
-            return {utf8("Falta el plugin"), utf8("Falta")};
-        return {utf8("No se pudo cargar"), utf8("Fall\xc3\xb3 la carga"), utf8("Fall\xc3\xb3")};
+            return {tr("app.chain.state.missing"), tr("app.chain.state.missing.short")};
+        return {tr("app.chain.state.failed"), tr("app.chain.state.failed.medium"), tr("app.chain.state.failed.short")};
     case CardState::Sanitized:
-        return {utf8("Salida silenciada (NaN)"), utf8("Silenciado (NaN)"), utf8("NaN")};
+        return {tr("app.chain.state.sanitized"), tr("app.chain.state.sanitized.medium"),
+                tr("app.chain.state.sanitized.short")};
     case CardState::Inactive:
-        return {utf8("L\xc3\xadmite de Free"), utf8("L\xc3\xadmite")};
+        return {tr("app.chain.state.inactive"), tr("app.chain.state.inactive.short")};
     default:
         return {};
     }
@@ -1074,34 +1079,6 @@ juce::String stateCaption(CardState state, bool missing)
 
 namespace
 {
-/// El estado del nodo sin lo que ya dicen el LED y el nombre tachado (BYPASS y FALTA): queda la insignia de la key.
-std::string statusWithoutLedWords(const std::string& text)
-{
-    std::string out;
-    std::size_t pos = 0;
-    const std::string sep = " \xC2\xB7 ";
-    while (pos <= text.size())
-    {
-        const auto next = text.find(sep, pos);
-        const auto part = text.substr(pos, next == std::string::npos ? std::string::npos : next - pos);
-        if (!part.empty() && part != "BYPASS" && part != "FALTA")
-            out += (out.empty() ? "" : sep) + part;
-        if (next == std::string::npos)
-            break;
-        pos = next + sep.size();
-    }
-    return out;
-}
-
-/// La meta de un nodo que no es plugin sin el tipo que ya lleva la banda («ENVÍO · post-fader · +0,0 dB» -> «post-fader
-/// · ...»).
-std::string metaWithoutKind(const std::string& meta, const std::string& kind)
-{
-    if (meta == kind)
-        return {};
-    const auto prefix = kind + " \xC2\xB7 ";
-    return meta.rfind(prefix, 0) == 0 ? meta.substr(prefix.size()) : meta;
-}
 } // namespace
 
 CardState ChainCanvas::cardStateOfNode(NodeId node) const
@@ -1290,14 +1267,8 @@ void ChainCanvas::paintNode(juce::Graphics& g, const ChainNodeView& node, const 
         juce::String meta;
         if (plain)
         {
-            const std::string full = nodeMetaText(state_, node);
-            std::string noRoute = full;
-            if (const auto at = noRoute.find(" \xC2\xB7 ruta"); at != std::string::npos)
-                noRoute.resize(at);
-            std::string noUnit = noRoute;
-            if (noUnit.size() > 3 && noUnit.compare(noUnit.size() - 3, 3, " ms") == 0)
-                noUnit.resize(noUnit.size() - 3);
-            const std::string* options[] = {&full, &noRoute, &noUnit};
+            const auto pieces = nodeMeta(state_, node);
+            const std::string* options[] = {&pieces.full, &pieces.withoutRoute, &pieces.withoutUnit};
             for (const auto* c : options)
             {
                 meta = fromStd(*c);
@@ -1321,7 +1292,7 @@ void ChainCanvas::paintNode(juce::Graphics& g, const ChainNodeView& node, const 
                             ? tk.dangerText
                             : (cs == CardState::Bypass || cs == CardState::Loading ? tk.fg2 : tk.fg3)));
         g.drawText(meta, rectOf(parts.meta), juce::Justification::centredLeft, true);
-        const auto statusText = statusWithoutLedWords(status.text);
+        const auto& statusText = status.detail;
         if (!statusText.empty())
         {
             g.setFont(captionFont);
@@ -1382,7 +1353,7 @@ void ChainCanvas::paintNode(juce::Graphics& g, const ChainNodeView& node, const 
     g.setColour(col(tk.fg));
     g.setFont(nameFont);
     g.drawText(fromStd(node.label), rectOf(parts.title), juce::Justification::centredLeft, true);
-    const auto meta = metaWithoutKind(nodeMetaText(state_, node), kindText(node.kind));
+    const auto meta = nodeMeta(state_, node).detail;
     if (!meta.empty())
     {
         g.setFont(metaFont);
@@ -1566,7 +1537,7 @@ void ChainCanvas::paint(juce::Graphics& g)
     {
         g.setColour(col(tk.fg2));
         g.setFont(theme().uiFont(density()));
-        g.drawFittedText(utf8("No hay canal que mostrar"), getLocalBounds(), juce::Justification::centred, 1);
+        g.drawFittedText(tr("app.chain.canvas.empty"), getLocalBounds(), juce::Justification::centred, 1);
         return;
     }
     // Rejilla de apoyo de 32 px (maqueta: líneas `surface` sobre `bg`), sólo la parte que se repinta.
@@ -1629,7 +1600,7 @@ void ChainCanvas::paint(juce::Graphics& g)
 ChainSidePanel::ChainSidePanel()
 {
     help::set(*this, "chain.inspector");
-    setTitle(utf8("Panel de la selecci\xc3\xb3n"));
+    setTitle(tr("app.chain.side.title"));
 }
 
 void ChainSidePanel::clear()
@@ -1637,6 +1608,17 @@ void ChainSidePanel::clear()
     items_.clear();
     removeAllChildren();
     retireButtons(buttons_);
+}
+
+void ChainSidePanel::addLabelValueLine(const LabelValueText& line, int maxLines)
+{
+    Item item;
+    item.text = juce::String::fromUTF8(line.text().c_str());
+    item.mono = true;
+    item.labelValue = true;
+    item.line = line;
+    item.maxLines = std::max(maxLines, 1);
+    items_.push_back(std::move(item));
 }
 
 void ChainSidePanel::addLine(const juce::String& text, bool bold, bool mono, int maxLines)
@@ -1722,28 +1704,26 @@ void ChainSidePanel::resized()
 }
 
 /// WS-142: «Rótulo: valor (aclaración)». El rótulo y la aclaración en la fuente de interfaz; la monoespaciada sólo en
-/// el valor numérico. Sin «: » todo va en la fuente de interfaz. Es el único sitio de la Cadena que pide `monoFont`
-/// para texto corrido (inspector y línea de estado).
-void appendLabelValue(juce::AttributedString& out, const juce::String& text, const Theme& t, Density d,
+/// el valor numérico. Sin rótulo todo va en la fuente de interfaz. Es el único sitio de la Cadena que pide `monoFont`
+/// para texto corrido (inspector y línea de estado). WS-308 (X5): las piezas vienen separadas de la lógica, cada una de
+/// su clave; aquí no se busca ni se corta nada en un texto traducido.
+void appendLabelValue(juce::AttributedString& out, const LabelValueText& line, const Theme& t, Density d,
                       juce::Colour labelColour, juce::Colour valueColour, bool capsLabel = false)
 {
     out.setJustification(juce::Justification::topLeft);
-    const auto colon = text.indexOf(": ");
-    if (colon < 0)
+    if (!line.hasLabel())
     {
-        out.append(text, t.uiFont(d, false), labelColour);
+        out.append(fromStd(line.value), t.uiFont(d, false), labelColour);
         return;
     }
     if (capsLabel) // WS-180 (d): el rótulo en mayúsculas espaciadas (maqueta: «LATENCIA CANAL 1,7 ms»)
-        out.append(console::headerText(text.substring(0, colon)) + " ",
-                   FontRegistry::instance().font(TypeRole::Label, d), labelColour);
+        out.append(console::headerText(fromStd(line.label)) + " ", FontRegistry::instance().font(TypeRole::Label, d),
+                   labelColour);
     else
-        out.append(text.substring(0, colon + 2), t.uiFont(d, false), labelColour);
-    const auto value = text.substring(colon + 2);
-    const auto note = value.indexOf(" ("); // «(estimada)», «(motor)»: aclaración
-    out.append(note > 0 ? value.substring(0, note) : value, t.monoFont(d), valueColour);
-    if (note > 0)
-        out.append(value.substring(note), t.uiFont(d, false), labelColour);
+        out.append(fromStd(line.label + line.colon + " "), t.uiFont(d, false), labelColour);
+    out.append(fromStd(line.value), t.monoFont(d), valueColour);
+    if (!line.note.empty())
+        out.append(fromStd(" " + line.note), t.uiFont(d, false), labelColour);
 }
 
 void ChainSidePanel::paint(juce::Graphics& g)
@@ -1764,10 +1744,10 @@ void ChainSidePanel::paint(juce::Graphics& g)
         {
             const auto colour = item.bold ? t.textPrimary() : t.textSecondary();
             const juce::Rectangle<int> box(m.margin, y, getWidth() - 2 * m.margin, h);
-            if (item.mono && item.text.contains(": "))
+            if (item.labelValue)
             {
                 juce::AttributedString text;
-                appendLabelValue(text, item.text, t, density(), colour, t.textPrimary());
+                appendLabelValue(text, item.line, t, density(), colour, t.textPrimary());
                 text.draw(g, box.toFloat());
                 y += h + m.gap;
                 continue;
@@ -1788,7 +1768,7 @@ void ChainSidePanel::paint(juce::Graphics& g)
 // ---------------------------------------------------------------------------------------------------------------------
 ChainChoicePanel::ChainChoicePanel()
 {
-    setTitle(utf8("Opciones"));
+    setTitle(tr("app.chain.choice.title"));
     setWantsKeyboardFocus(true);
     addAndMakeVisible(viewport_);
     viewport_.setViewedComponent(&rows_, false);
@@ -1969,7 +1949,7 @@ bool ChainChoicePanel::keyPressed(const juce::KeyPress& key)
 // ---------------------------------------------------------------------------------------------------------------------
 ChainHelpSheet::ChainHelpSheet()
 {
-    setTitle(utf8("Tipos de nodo de la cadena"));
+    setTitle(tr("app.chain.help.title"));
     setWantsKeyboardFocus(true);
     addAndMakeVisible(viewport_);
     viewport_.setViewedComponent(&content_, false);
@@ -2112,7 +2092,7 @@ bool ChainHelpSheet::keyPressed(const juce::KeyPress& key)
 // ---------------------------------------------------------------------------------------------------------------------
 ChainView::ChainView(IRackSource& source) : source_(source)
 {
-    setTitle(utf8("Cadena"));
+    setTitle(tr("app.shell.mode.chain"));
     setWantsKeyboardFocus(true);
 
     for (auto* b : {&close_, &prev_, &next_, &toLinear_, &zoomOut_, &zoomIn_, &thumbs_, &addPlugin_, &fit_,
@@ -2125,39 +2105,39 @@ ChainView::ChainView(IRackSource& source) : source_(source)
     prev_.setIcon(Icon::ChevronLeft);
     next_.setIcon(Icon::ChevronRight);
     toLinear_.setIcon(Icon::Undo);
-    toLinear_.setText(utf8("Volver a cadena"));
+    toLinear_.setText(tr("app.chain.bar.toLinear"));
     toLinear_.setVisible(false); // sólo en modo foco (canal que puede volver a lineal)
-    toLinear_.setAccessibleName(utf8("Volver a la cadena lineal"));
+    toLinear_.setAccessibleName(tr("app.chain.bar.toLinear.a11y"));
     zoomOut_.setIcon(Icon::Minus);
     zoomIn_.setIcon(Icon::Add);
     // WS-210: «Miniaturas», junto al zoom. Conmutado (relleno `accent` encendido; el lector de pantalla lo anuncia como
     // pulsado). Empieza apagado; el Rack le pasa lo guardado en `ui-prefs.json`.
     thumbs_.setIcon(Icon::Editor);
-    thumbs_.setText(utf8("Miniaturas"));
+    thumbs_.setText(tr("app.chain.bar.thumbs"));
     thumbs_.setToggleable(true);
     addPlugin_.setIcon(Icon::Plugins);
-    addPlugin_.setText(utf8("Plugin"));
+    addPlugin_.setText(tr("app.chain.bar.plugin"));
     fit_.setIcon(Icon::Move); // sólo icono: «Ajustar a pantalla» va como nombre accesible
     help_.setIcon(Icon::Info);
     removeChannel_.setIcon(Icon::Remove);
     // WS-142 (decisión del proyecto): sólo icono, título accesible «Quitar canal/bus» (lo fija refresh()).
     removeChannel_.setAccessibleName(removeLabel_);
-    close_.setAccessibleName(utf8("Volver al Rack"));
-    prev_.setAccessibleName(utf8("Canal anterior"));
-    next_.setAccessibleName(utf8("Canal siguiente"));
-    zoomOut_.setAccessibleName(utf8("Reducir zoom"));
-    zoomIn_.setAccessibleName(utf8("Aumentar zoom"));
-    thumbs_.setAccessibleName(utf8("Miniaturas de los plugins"));
-    thumbs_.setTitle(utf8("Miniaturas de los plugins"));
-    fit_.setAccessibleName(utf8("Ajustar la cadena a la pantalla"));
-    help_.setAccessibleName(utf8("Qu\xc3\xa9 es cada nodo: ayuda de la cadena"));
-    help_.setTitle(utf8("Qu\xc3\xa9 es cada nodo: ayuda de la cadena"));
-    close_.setTitle(utf8("Volver al Rack"));
-    prev_.setTitle(utf8("Canal anterior"));
-    next_.setTitle(utf8("Canal siguiente"));
-    zoomOut_.setTitle(utf8("Reducir zoom"));
-    zoomIn_.setTitle(utf8("Aumentar zoom"));
-    fit_.setTitle(utf8("Ajustar la cadena a la pantalla"));
+    close_.setAccessibleName(tr("app.chain.bar.back"));
+    prev_.setAccessibleName(tr("app.chain.bar.prev"));
+    next_.setAccessibleName(tr("app.chain.bar.next"));
+    zoomOut_.setAccessibleName(tr("app.chain.bar.zoomOut"));
+    zoomIn_.setAccessibleName(tr("app.chain.bar.zoomIn"));
+    thumbs_.setAccessibleName(tr("app.chain.bar.thumbs.a11y"));
+    thumbs_.setTitle(tr("app.chain.bar.thumbs.a11y"));
+    fit_.setAccessibleName(tr("app.chain.bar.fit"));
+    help_.setAccessibleName(tr("app.chain.bar.help"));
+    help_.setTitle(tr("app.chain.bar.help"));
+    close_.setTitle(tr("app.chain.bar.back"));
+    prev_.setTitle(tr("app.chain.bar.prev"));
+    next_.setTitle(tr("app.chain.bar.next"));
+    zoomOut_.setTitle(tr("app.chain.bar.zoomOut"));
+    zoomIn_.setTitle(tr("app.chain.bar.zoomIn"));
+    fit_.setTitle(tr("app.chain.bar.fit"));
     help::set(prev_, "chain.prev");
     help::set(next_, "chain.next");
     help::set(toLinear_, "chain.to-linear");
@@ -2505,9 +2485,9 @@ void ChainView::resized()
     const auto setLabels = [&](int level)
     {
         const bool on = level == 0;
-        toLinear_.setText(on ? utf8("Volver a cadena") : juce::String());
-        addPlugin_.setText(on ? utf8("Plugin") : juce::String());
-        thumbs_.setText(on ? utf8("Miniaturas") : juce::String()); // WS-210: con la barra estrecha, sólo icono
+        toLinear_.setText(on ? tr("app.chain.bar.toLinear") : juce::String());
+        addPlugin_.setText(on ? tr("app.chain.bar.plugin") : juce::String());
+        thumbs_.setText(on ? tr("app.chain.bar.thumbs") : juce::String()); // WS-210: con la barra estrecha, sólo icono
     };
     const auto neededWidth = [&]
     {
@@ -2566,15 +2546,15 @@ void ChainView::resized()
     // Línea de estado dentro del lienzo, abajo a la izquierda, fija (no se mueve con el desplazamiento): ruta/latencia
     // del canal y barra de presupuesto, sobre fondo de superficie para que se lea sobre cables y nodos.
     statusArea_ = infoArea_ = budgetArea_ = {};
-    if (infoText_.isNotEmpty() || budget_.level != BudgetLevel::None)
+    if (!infoLine_.text().empty() || budget_.level != BudgetLevel::None)
     {
         const int pad = m.gap + 4;
         const int h = m.fontHeight + 14;
         int infoW = 0;
-        if (infoText_.isNotEmpty())
+        if (!infoLine_.text().empty())
         {
             juce::AttributedString text;
-            appendLabelValue(text, infoText_, theme(), density(), theme().textSecondary(), theme().textPrimary(), true);
+            appendLabelValue(text, infoLine_, theme(), density(), theme().textSecondary(), theme().textPrimary(), true);
             juce::TextLayout layout;
             layout.createLayout(text, 4000.0f);
             infoW = static_cast<int>(std::ceil(layout.getWidth())) + 2 * pad;
@@ -2622,14 +2602,11 @@ void ChainView::paint(juce::Graphics& g)
     // color, `fg` con tinta `bg`), como la cabecera de la tira del Rack. Entre los chevrones ‹ ›.
     const auto& fonts = FontRegistry::instance();
     const auto nameFont = fonts.consoleFont(ConsoleRole::ChannelName, density());
-    const juce::String text = titleText_;
-    const juce::String dot = juce::String(" ") + juce::String::charToString(static_cast<juce::juce_wchar>(0xb7)) + " ";
-    const int sep = text.indexOf(dot);
-    const bool numbered = state_.valid && sep > 0 && text.substring(0, sep).containsOnly("0123456789");
+    const bool numbered = state_.valid; // el chip lleva el número y el nombre por separado (sin trocear `titleText_`)
     if (numbered && titleArea_.getWidth() > 0)
     {
-        const juce::String number = text.substring(0, sep);
-        const juce::String name = text.substring(sep + dot.length());
+        const juce::String number(state_.position);
+        const juce::String name = fromStd(state_.name);
         const int chipH = titleArea_.getHeight();
         const int side = std::max(chipH * 5 / 8, 20);
         const int pad = std::max(chipH / 3, 10);
@@ -2689,8 +2666,7 @@ void ChainView::paintBudget(juce::Graphics& g) const
     area.removeFromLeft(spacing::s);
     g.setColour(budget_.level == BudgetLevel::Over ? fill : t.textPrimary());
     g.setFont(t.uiFont(density(), budget_.level == BudgetLevel::Over));
-    g.drawFittedText(fromStd(budget_.text) + utf8(" \xc2\xb7 ") + fromStd(budget_.word), area,
-                     juce::Justification::centredLeft, 1);
+    g.drawFittedText(fromStd(joinText(budget_.text, budget_.word)), area, juce::Justification::centredLeft, 1);
 }
 
 void ChainView::paintStatus(juce::Graphics& g) const
@@ -2702,7 +2678,7 @@ void ChainView::paintStatus(juce::Graphics& g) const
     g.fillRoundedRectangle(statusArea_.toFloat(), themedRadius(theme(), density()));
     g.setColour(t.outline());
     g.drawRoundedRectangle(statusArea_.toFloat().reduced(0.5f), themedRadius(theme(), density()), 1.0f);
-    if (infoText_.isNotEmpty() && !infoArea_.isEmpty())
+    if (!infoLine_.text().empty() && !infoArea_.isEmpty())
     {
         juce::Colour label = t.textSecondary(), value = t.textPrimary();
         if (draft_.active())
@@ -2710,7 +2686,7 @@ void ChainView::paintStatus(juce::Graphics& g) const
         else if (showMode_)
             label = value = t.stateFill(ControlState::Bypass);
         juce::AttributedString text;
-        appendLabelValue(text, infoText_, t, density(), label, value, true);
+        appendLabelValue(text, infoLine_, t, density(), label, value, true);
         text.setJustification(juce::Justification::centredLeft);
         text.setWordWrap(juce::AttributedString::none);
         text.draw(g, infoArea_.toFloat().withHeight(static_cast<float>(infoArea_.getHeight())));
@@ -2852,10 +2828,7 @@ void ChainView::refresh()
                                            { return e.to == selectedNode_ && e.port == InputPort::Main; });
         // Conectado: no se dice nada más (el aviso de la biblioteca, «… añadido a Canal 1», basta).
         if (!connected)
-            say(utf8("Plugin a\xc3\xb1"
-                     "adido: con\xc3\xa9"
-                     "ctalo con sus cables"),
-                NoticeClass::GestureHint);
+            say(tr("app.chain.toast.pluginAddedConnect"), NoticeClass::GestureHint);
     }
     applyState();
     syncThumbnails();
@@ -2886,17 +2859,19 @@ void ChainView::applyState()
     canvas_.setDraft(draft_.source());
     canvas_.setEmptyHint(isChainEmpty(state_) ? fromStd(emptyChainText()) : juce::String());
 
-    titleText_ = state_.valid ? fromStd(chainTitle(state_)) : utf8("Sin canales");
+    titleText_ = state_.valid ? fromStd(chainTitle(state_)) : tr("app.chain.title.none");
     setDescription(state_.valid ? fromStd(chainShapeNote(state_)) : juce::String()); // WS-142: sustituye al tooltip
     budget_ = state_.valid ? budgetBar(source_.state().latencyBudgetMs, channelOwnLatencyMs(state_)) : BudgetBar{};
     zoomText_ = zoomLabel(overviewZoom_ > 0.0 ? overviewZoom_ : kZoomLevels[zoomLevel_]);
+    infoLine_ = {};
     if (draft_.active())
-        infoText_ = fromStd(armedBarText(state_, draft_.source()));
-    else if (showMode_)
-        infoText_ =
-            utf8("MODO SHOW \xc2\xb7 routing bloqueado \xc2\xb7 ") + fromStd(routeLatencyText(state_, selectedNode_));
+        infoLine_.value = armedBarText(state_, draft_.source());
     else
-        infoText_ = fromStd(routeLatencyText(state_, selectedNode_));
+    {
+        infoLine_ = routeLatencyLine(state_, selectedNode_);
+        if (showMode_) // «MODO SHOW · routing bloqueado · <rótulo>: <valor>»: el prefijo es parte del rótulo
+            infoLine_.label = i18n::tr("app.chain.info.show", {{"label", infoLine_.label}});
+    }
 
     toLinear_.setAlpha(state_.canReturnToLinear && !showMode_ ? 1.0f : kDimmed);
     toLinear_.setVisible(state_.valid && state_.canReturnToLinear); // WS-142: fuera del modo foco no ocupa sitio
@@ -2921,10 +2896,7 @@ void ChainView::applyState()
     const auto columnState = columnData();
     // WS-214: el nodo SALIDA enseña la misma salida que la celda «Va a» de la columna, sin el prefijo («Sal 1-2 ▾»)
     {
-        auto route = columnState.route;
-        if (route.startsWith(utf8("Va a: ")))
-            route = route.substring(6);
-        canvas_.setRouteText(route);
+        canvas_.setRouteText(columnState.routeValue);
     }
     column_.setData(columnState); // WS-163 (b): sólo reconstruye las filas si cambian los buses o las keys
     if (revealNewBus_ && column_.rowCount() > static_cast<int>(revealRowsBefore_))
@@ -2958,7 +2930,7 @@ void ChainView::updateSidePanel()
                 if (const auto note = chainShapeNote(state_); !note.empty()) // WS-142: el motivo del grafo, aquí
                     side_.addLine(fromStd(note), false, false, 2);
                 side_.addLine(fromStd(helpForNode(*node, state_.isBus).shortText), false, false, 3); // WS-124
-                side_.addLine(fromStd(routeLatencyText(state_, nid)), false, true, 2);
+                side_.addLabelValueLine(routeLatencyLine(state_, nid), 2);
                 if (!node->badge.empty() && node->kind != ChainNodeKind::Pre)
                     side_.addLine(fromStd(node->badge), true);
                 if (const auto caption = joinCaption(state_, *node); !caption.empty()) // WS-163 (a): el ⊕
@@ -2966,16 +2938,17 @@ void ChainView::updateSidePanel()
                 if (node->kind == ChainNodeKind::Plugin)
                 {
                     const PluginId pid = node->plugin;
-                    help::set(side_.addButton("Abrir", [this, pid] { openPlugin(pid); }), "chain.side-open");
+                    help::set(side_.addButton(tr("app.chain.menu.open"), [this, pid] { openPlugin(pid); }),
+                              "chain.side-open");
                 }
                 if (hasConnectableOutput(node->kind))
                 {
-                    auto& b = side_.addButton(utf8("Conectar desde aqu\xc3\xad"), [this, nid] { tapOutPort(nid); });
+                    auto& b = side_.addButton(tr("app.chain.side.connect"), [this, nid] { tapOutPort(nid); });
                     b.setAlpha(showMode_ ? kDimmed : 1.0f);
                     help::set(b, "chain.side-connect");
                 }
                 if (hasNodeMenu(node->kind))
-                    help::set(side_.addButton(utf8("Opciones..."), [this, nid] { openMenu(nid); }),
+                    help::set(side_.addButton(tr("app.chain.side.options"), [this, nid] { openMenu(nid); }),
                               "chain.side-options");
                 // WS-200: seleccionar Entrada o Salida ya no ofrece «Quitar canal» (sigue en la papelera de la barra).
             }
@@ -2985,27 +2958,22 @@ void ChainView::updateSidePanel()
             const auto& e = state_.edges[static_cast<std::size_t>(selectedEdge_)];
             const auto* a = state_.findNode(e.from);
             const auto* b = state_.findNode(e.to);
-            side_.addLine("Cable", true);
+            side_.addLine(tr("app.chain.side.cable"), true);
             side_.addLine(fromStd((a != nullptr ? a->label : std::string("?")) + " -> " +
                                   (b != nullptr ? b->label : std::string("?"))),
                           false, false, 2);
-            side_.addLine(e.port == InputPort::Sidechain ? utf8("Entrada: key (sidechain)")
-                                                         : utf8("Entrada: principal"));
+            side_.addLine(tr(e.port == InputPort::Sidechain ? "app.chain.side.portKey" : "app.chain.side.portMain"));
             if (const auto* help = helpForEdge(e)) // WS-124
                 side_.addLine(fromStd(help->shortText), false, false, 3);
             if (state_.pathLatencyKnown)
                 side_.addLine(fromStd(latencyTextFor(state_, e.latencyMs)), false, true);
             if (e.pdcDelayMs >= 0.05f)
-                side_.addLine(utf8("El PDC a\xc3\xb1"
-                                   "ade ") +
-                                  fromStd(formatNumberText(static_cast<double>(e.pdcDelayMs), 1)) +
-                                  utf8(" ms aqu\xc3\xad"),
-                              false, false, 2);
+                side_.addLine(
+                    tr("app.chain.side.pdc", {{"pdc", formatNumberText(static_cast<double>(e.pdcDelayMs), 1)}}), false,
+                    false, 2);
             if (e.fixed)
-                side_.addLine(utf8("Cable fijo: lo a\xc3\xb1"
-                                   "ade siempre el motor"),
-                              false, false, 2);
-            auto& rm = side_.addButton("Quitar cable", [this] { removeSelectedEdge(); });
+                side_.addLine(tr("app.chain.side.fixedCable"), false, false, 2);
+            auto& rm = side_.addButton(tr("app.chain.side.removeCable"), [this] { removeSelectedEdge(); });
             rm.setAlpha(e.fixed || showMode_ ? kDimmed : 1.0f);
             help::set(rm, "chain.side-edge-remove");
         }
@@ -3062,8 +3030,7 @@ void ChainView::tapOutPort(NodeId node)
     if (showMode_) // WS-080: en SHOW no se arma nada; se dice por qué
     {
         draft_.cancel();
-        say(utf8("Modo SHOW: el routing est\xc3\xa1 bloqueado. Salir de SHOW para conectar"),
-            NoticeClass::CommandError);
+        say(tr("app.chain.connect.showLocked"), NoticeClass::CommandError);
         // WS-253 (b), CA-b2: el dueño recibe el resultado (`Locked`) para repintar, pero el motivo genérico que éste
         // produciría ya lo dijo, más concreto, la línea de arriba. Ronda 5 (O-b2): la marca `resultExplained_` vale
         // sólo durante esta llamada y sólo afecta a ESTE resultado; `RackView::report` no descarta nada más.
@@ -3076,7 +3043,7 @@ void ChainView::tapOutPort(NodeId node)
     selectedNode_ = outcome == ConnectDraft::Outcome::Cancelled ? NodeId{} : node;
     selectedEdge_ = -1;
     if (outcome == ConnectDraft::Outcome::Cancelled)
-        say(utf8("Conexi\xc3\xb3n cancelada"), NoticeClass::Confirmation);
+        say(tr("app.chain.connect.cancelled"), NoticeClass::Confirmation);
     else
         say(fromStd(armedText(state_, node)), NoticeClass::GestureHint);
     applyState();
@@ -3095,7 +3062,7 @@ void ChainView::tapInPort(NodeId node, InputPort port)
     // WS-204: el puerto key sin una conexión a medias ya no es un callejón sin salida: abre «Key desde…».
     if (port == InputPort::Sidechain && tapKeyCell(node))
         return;
-    say(utf8("Toca primero la salida de origen (el punto del borde derecho de un nodo)"), NoticeClass::GestureHint);
+    say(tr("app.chain.connect.tapFirst"), NoticeClass::GestureHint);
 }
 
 void ChainView::cancelConnect()
@@ -3103,7 +3070,7 @@ void ChainView::cancelConnect()
     if (!draft_.active())
         return;
     draft_.cancel();
-    say(utf8("Conexi\xc3\xb3n cancelada"), NoticeClass::Confirmation);
+    say(tr("app.chain.connect.cancelled"), NoticeClass::Confirmation);
     applyState();
 }
 
@@ -3113,13 +3080,13 @@ void ChainView::connectRequest(const ConnectRequest& request)
     const auto to = endpointOf(state_, request.to);
     if (!from || !to)
     {
-        say(utf8("No se puede conectar ah\xc3\xad"), NoticeClass::CommandError);
+        say(tr("app.chain.connect.invalid"), NoticeClass::CommandError);
         applyState();
         return;
     }
     selectedNode_ = NodeId{};
     selectedEdge_ = -1;
-    report(source_.connect(channel_, *from, *to, request.port), utf8("Cable creado"));
+    report(source_.connect(channel_, *from, *to, request.port), tr("app.chain.cable.created"));
 }
 
 bool ChainView::cellTapAsBody(NodeId node)
@@ -3300,6 +3267,7 @@ OutputColumnData ChainView::columnData() const
     const auto& rack = source_.state();
     d.showMode = showMode_;
     d.route = fromStd(routeCellText(state_));
+    d.routeValue = fromStd(routeCellValue(state_));
     const ChannelView* self = nullptr;
     for (const auto& c : rack.channels)
         if (c.id == channel_)
@@ -3315,7 +3283,8 @@ OutputColumnData ChainView::columnData() const
     std::vector<LatencyHop> hops;
     if (self != nullptr && self->outBus.isValid())
     {
-        d.route = utf8("Va a: ") + fromStd(groupRouteCaption(rack, *self));
+        d.routeValue = fromStd(groupRouteCaption(rack, *self));
+        d.route = tr("app.chain.route.cell", {{"route", d.routeValue.toStdString()}});
         std::vector<ChannelId> seen{channel_};
         for (auto next = self->outBus; next.isValid() && std::find(seen.begin(), seen.end(), next) == seen.end();)
         {
@@ -3492,8 +3461,7 @@ void ChainView::openRoutePicker()
     const auto entries = goesToEntries(source_.state(), channel_, showMode_); // WS-166 (a): físicas y grupos
     if (entries.empty())
     {
-        say(utf8("No hay salidas que elegir: el dispositivo de audio no est\xc3\xa1 disponible"),
-            NoticeClass::CommandError);
+        say(tr("app.chain.route.noOutputs"), NoticeClass::CommandError);
         return;
     }
     std::vector<ChoiceEntry> choices;
@@ -3507,14 +3475,15 @@ void ChainView::openRoutePicker()
         }
         ChoiceEntry c;
         c.id = e.id;
-        c.text = e.current ? e.text + "  \xC2\xB7 actual" : e.text; // la vigente lleva marca, como en el Rack
+        c.text = e.current ? i18n::tr("app.rack.route.current", {{"text", e.text}})
+                           : e.text; // la vigente lleva marca, como en el Rack
         c.current = e.current;
         c.dimmed = e.dimmed;
         c.reason = e.reason;
         choices.push_back(std::move(c));
     }
     showOverlay(
-        utf8("Va a: ") + fromStd(state_.name), std::move(choices),
+        tr("app.chain.route.listTitle", {{"name", state_.name}}), std::move(choices),
         [this, entries](const std::string& id)
         {
             closeOverlay();
@@ -3587,7 +3556,8 @@ void ChainView::openSendTapMenu(ChannelId emitter, ChannelId bus)
     auto entries = sendTapEntries(chain, it->tap, showMode_);
     for (auto& e : entries)
         if (e.current)
-            e.text += "  \xC2\xB7 actual"; // la vigente lleva marca, como en «Va a» (QA C2)
+            e.text = i18n::tr("app.rack.route.current",
+                              {{"text", e.text}}); // la vigente lleva marca, como en «Va a» (QA C2)
     std::optional<juce::Point<int>> at;
     if (auto* row = emitter == channel_ ? column_.rowFor(bus) : receives_.rowFor(emitter))
         at = getLocalPoint(&row->more, juce::Point<int>(0, row->more.getHeight()));
@@ -3619,12 +3589,11 @@ void ChainView::beginNewGroup()
     if (!state_.valid)
         return;
     TextEntryPanel::Config config;
-    config.title = utf8("Nuevo grupo");
-    config.summary =
-        utf8("Este canal sale por el grupo en vez de por su salida; otros canales pueden salir por el mismo.");
-    config.nameLabel = utf8("Nombre");
+    config.title = tr("app.rack.newGroup.title");
+    config.summary = tr("app.chain.newGroup.summary");
+    config.nameLabel = tr("app.rack.newGroup.name");
     config.initialName = fromStd(proposedGroupName(source_.state()));
-    config.confirmText = utf8("Crear");
+    config.confirmText = tr("app.rack.newGroup.create");
     levelEntryBus_ = ChannelId{};
     levelEntry_.setStyle(theme(), density());
     levelEntry_.setBounds(getLocalBounds());
@@ -3657,7 +3626,7 @@ void ChainView::openLevelEntry(ChannelId emitter, ChannelId bus)
     float current = 0.0f;
     if (!bus.isValid())
     {
-        title = utf8("Fader de ") + fromStd(state_.name);
+        title = tr("app.chain.level.faderOf", {{"name", state_.name}});
         current = column_.data().faderDb;
     }
     else
@@ -3671,9 +3640,8 @@ void ChainView::openLevelEntry(ChannelId emitter, ChannelId bus)
             say(fromStd(it->lockedReason), NoticeClass::CommandError);
             return;
         }
-        title = emitter == channel_
-                    ? utf8("Env\xc3\xado a ") + fromStd(it->busName)
-                    : utf8("Env\xc3\xado de ") + fromStd(it->fromName) + utf8(" a ") + fromStd(it->busName);
+        title = emitter == channel_ ? tr("app.chain.level.sendTo", {{"bus", it->busName}})
+                                    : tr("app.chain.level.sendFrom", {{"from", it->fromName}, {"bus", it->busName}});
         current = it->exists() ? it->gainDb : kMinDb;
     }
     levelEntryBus_ = bus;
@@ -3681,7 +3649,7 @@ void ChainView::openLevelEntry(ChannelId emitter, ChannelId bus)
     TextEntryPanel::Config config;
     config.title = title;
     config.summary = fromStd(levelEntryHelpText());
-    config.nameLabel = utf8("Nivel (dB)");
+    config.nameLabel = tr("app.chain.level.label");
     config.initialName = fromStd(formatDbText(static_cast<double>(current)));
     levelEntry_.setStyle(theme(), density());
     levelEntry_.setBounds(getLocalBounds());
@@ -3721,9 +3689,9 @@ void ChainView::openGainEntry()
         return;
     levelEntryBus_ = ChannelId{};
     TextEntryPanel::Config config;
-    config.title = utf8("Ganancia de entrada de ") + fromStd(state_.name);
+    config.title = tr("app.chain.gain.title", {{"name", state_.name}});
     config.summary = fromStd(stageGainEntryHelp());
-    config.nameLabel = utf8("Ganancia (dB)");
+    config.nameLabel = tr("app.chain.gain.label");
     config.initialName = fromStd(formatStageGain(column_.data().inputGainDb));
     levelEntry_.setStyle(theme(), density());
     levelEntry_.setBounds(getLocalBounds());
@@ -3836,7 +3804,7 @@ void ChainView::removeSendOf(ChannelId emitter, ChannelId bus)
         say(fromStd(routingShowReason()), NoticeClass::CommandError);
         return;
     }
-    report(source_.removeSend(emitter, it->send), utf8("Env\xc3\xado quitado"));
+    report(source_.removeSend(emitter, it->send), tr("app.chain.toast.sendRemoved"));
 }
 
 void ChainView::removeKey(NodeId send)
@@ -3846,7 +3814,7 @@ void ChainView::removeKey(NodeId send)
         say(fromStd(routingShowReason()), NoticeClass::CommandError);
         return;
     }
-    report(source_.removeSend(channel_, send), utf8("Key quitada"));
+    report(source_.removeSend(channel_, send), tr("app.chain.toast.keyRemoved"));
 }
 
 bool ChainView::tapPatchCell()
@@ -3865,13 +3833,12 @@ void ChainView::openPatchPicker()
     const auto choices = inputPatchChoices(source_.state(), channel_, showMode_);
     if (choices.empty())
     {
-        say(utf8("No hay entradas que elegir: el dispositivo de audio no est\xc3\xa1 disponible"),
-            NoticeClass::CommandError);
+        say(tr("app.chain.patch.noInputs"), NoticeClass::CommandError);
         return;
     }
     const NodeId input = makeNodeId(NodeSpace::ChannelInput, channel_.value);
     showOverlay(
-        utf8("Entrada de ") + fromStd(state_.name), choices,
+        tr("app.chain.patch.title", {{"name", state_.name}}), choices,
         [this, choices](const std::string& id)
         {
             closeOverlay();
@@ -3897,7 +3864,7 @@ void ChainView::openPatchPicker()
             // Pasa de mono a estéreo (o al revés): se avisa antes de qué plugins se reinician y se pide confirmar.
             const ChannelId channel = channel_;
             showOverlay(
-                utf8("Cambiar la entrada"), {{"apply", "Cambiar y reiniciar los plugins", true, false, false}},
+                tr("app.chain.patch.change"), {{"apply", i18n::tr("app.chain.patch.apply"), true, false, false}},
                 [this, channel, ports = *ports](const std::string&)
                 {
                     closeOverlay();
@@ -3929,7 +3896,7 @@ void ChainView::openKeyPicker(PluginId plugin)
     auto choices = keySourceChoices(entries);
     // El motivo de cada opción atenuada se dice al tocarla; con SHOW además va arriba, una vez, para toda la lista.
     showOverlay(
-        utf8("Key desde: ") + fromStd(n->label), std::move(choices),
+        tr("app.rack.keyFrom", {{"label", n->label}}), std::move(choices),
         [this, plugin, entries](const std::string& id)
         {
             closeOverlay();
@@ -4029,16 +3996,16 @@ void ChainView::perform(const std::string& id, NodeId node)
     if (id == "bypass")
         report(source_.setBypass(n->plugin, !n->bypass));
     else if (id == "remove-plugin")
-        report(source_.removePlugin(n->plugin), utf8("Plugin quitado"));
+        report(source_.removePlugin(n->plugin), tr("app.chain.toast.pluginRemoved"));
     else if (id == "remove-sum")
-        report(source_.removeHostNode(channel_, node), utf8("Uni\xc3\xb3n quitada"));
+        report(source_.removeHostNode(channel_, node), tr("app.chain.toast.sumRemoved"));
     else if (id == "remove-send")
     {
         // WS-217 (D1): un envío de `sends` se quita con `send.remove`; un nodo Send propio heredado (`nodes[]`) con
         // `routing.removeNode`, que además puentea su entrada a su destino.
         const bool ownNode = state_.findSend(node) == nullptr;
         report(ownNode ? source_.removeHostNode(channel_, node) : source_.removeSend(channel_, node),
-               utf8("Env\xc3\xado quitado"));
+               tr("app.chain.toast.sendRemoved"));
     }
     else if (id == "parallel-with" || id == "plugin-after")
     {
@@ -4062,19 +4029,19 @@ void ChainView::removeSelectedEdge()
     const auto edge = state_.edges[static_cast<std::size_t>(selectedEdge_)];
     if (edge.fixed)
     {
-        say(utf8("Es un cable fijo del canal: no se puede quitar"), NoticeClass::CommandError);
+        say(tr("app.chain.cable.fixed"), NoticeClass::CommandError);
         return;
     }
     const auto eps = endpointsOf(state_, edge);
     if (!eps)
     {
-        say(utf8("No se puede quitar este cable"), NoticeClass::CommandError);
+        say(tr("app.chain.cable.cantRemove"), NoticeClass::CommandError);
         return;
     }
     const auto r = source_.disconnect(channel_, eps->from, eps->to, eps->port);
     if (r == CommandResult::Ok)
         selectedEdge_ = -1;
-    report(r, utf8("Cable quitado"));
+    report(r, tr("app.chain.cable.removed"));
 }
 
 void ChainView::returnToLinear()
@@ -4083,15 +4050,15 @@ void ChainView::returnToLinear()
         return;
     if (!state_.freeForm)
     {
-        say(utf8("El canal ya es una cadena lineal"), NoticeClass::CommandError);
+        say(tr("app.chain.linear.already"), NoticeClass::CommandError);
         return;
     }
     if (!state_.canReturnToLinear)
     {
-        say(utf8("No se puede volver a cadena: ") + fromStd(state_.shapeReason), NoticeClass::CommandError);
+        say(tr("app.chain.linear.cant", {{"reason", state_.shapeReason}}), NoticeClass::CommandError);
         return;
     }
-    report(source_.toLinear(channel_), utf8("Canal en cadena lineal"));
+    report(source_.toLinear(channel_), tr("app.chain.linear.done"));
 }
 
 void ChainView::addPluginNode(std::optional<PluginPlace> place)
@@ -4100,8 +4067,7 @@ void ChainView::addPluginNode(std::optional<PluginPlace> place)
         return;
     if (!onRequestAddPlugin)
     {
-        report(source_.addPlugin(channel_, "Plugin nuevo"), utf8("Plugin a\xc3\xb1"
-                                                                 "adido"));
+        report(source_.addPlugin(channel_, i18n::tr("app.default.newPlugin")), tr("app.rack.toast.pluginAdded"));
         return;
     }
     if (showMode_)
@@ -4152,7 +4118,7 @@ void ChainView::openPlugin(PluginId plugin)
 {
     if (!onOpenPlugin)
     {
-        say(utf8("La pantalla del plugin a\xc3\xban no est\xc3\xa1 conectada"), NoticeClass::CommandError);
+        say(tr("app.chain.plugin.notConnected"), NoticeClass::CommandError);
         return;
     }
     onOpenPlugin(plugin);
@@ -4164,7 +4130,7 @@ void ChainView::toggleSendPre(NodeId send)
     if (s == nullptr)
         return;
     report(source_.setSendPre(channel_, send, !s->pre),
-           s->pre ? utf8("Env\xc3\xado post-fader") : utf8("Env\xc3\xado pre-fader"));
+           tr(s->pre ? "app.chain.send.nowPost" : "app.chain.send.nowPre"));
 }
 
 void ChainView::fitToScreen()
@@ -4179,14 +4145,11 @@ void ChainView::fitToScreen()
     applyZoom();
     viewport_.setViewPosition(0, 0);
     if (!fit.fits)
-        say(utf8("La cadena es mayor que la pantalla incluso a ") + zoomLabel(fit.zoom) +
-                utf8(": despl\xc3\xa1zalo con el dedo"),
-            NoticeClass::GestureHint);
+        say(tr("app.chain.fit.tooBig", {{"zoom", zoomLabel(fit.zoom).toStdString()}}), NoticeClass::GestureHint);
     else if (fit.overview)
-        say(utf8("Vista general (") + zoomLabel(fit.zoom) + utf8("): toca un nodo para volver a 100 %"),
-            NoticeClass::GestureHint);
+        say(tr("app.chain.fit.overview", {{"zoom", zoomLabel(fit.zoom).toStdString()}}), NoticeClass::GestureHint);
     else
-        say(utf8("Cadena ajustada a la pantalla (") + zoomLabel(fit.zoom) + ")", NoticeClass::Confirmation);
+        say(tr("app.chain.fit.fitted", {{"zoom", zoomLabel(fit.zoom).toStdString()}}), NoticeClass::Confirmation);
 }
 
 void ChainView::setZoomLevel(int index)
@@ -4248,7 +4211,7 @@ void ChainView::showNodeHelp(NodeId node)
     const auto& help = helpForNode(*n, state_.isBus);
     bubbleTitle_ = fromStd(help.title);
     if (help.title != n->label && n->kind != ChainNodeKind::Plugin)
-        bubbleTitle_ += utf8(" \xc2\xb7 ") + fromStd(n->label);
+        bubbleTitle_ = fromStd(joinText(help.title, n->label));
     bubbleText_ = fromStd(help.shortText) + "\n\n" + fromStd(help.longText);
     const auto* box = canvas_.geometry().find(node);
     placeBubble(box != nullptr

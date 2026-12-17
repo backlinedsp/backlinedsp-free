@@ -16,6 +16,7 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.ts'],
+    setupFiles: ['tests/setup.ts'], // vuelve a `es` antes de cada caso (ADR-0019 §12)
     environment: 'node',
     testTimeout: 20000,
     hookTimeout: 30000

@@ -2,6 +2,7 @@
 // ventana y la shell sobre ProtocolRackSource contra el motor real en proceso (carpeta de datos y puertos propios).
 // Ni ventanas reales, ni dispositivos de audio, ni entrada simulada. Nombres de caso sólo ASCII (ctest/Windows).
 
+#include "OutcomeSupport.h"
 #include "TestTmp.h" // WS-250
 #include "WaitUntil.h"
 #include "Ws025Support.h"
@@ -107,7 +108,7 @@ TEST_CASE("ws039b logic: a lost engine offers to relaunch it", "[ws039b][logic]"
     CHECK(withState.showBanner);
     CHECK(withState.showRack);
     CHECK(withState.title == "Motor perdido");
-    CHECK(withState.actionLabel == "Relanzar motor");
+    CHECK(withState.actionLabel == "Reiniciar motor");
     CHECK(withState.kind == NoticeKind::Error);
 
     const auto noState = describeShell({ConnectionStatus::Lost, false, {}});
@@ -129,7 +130,7 @@ TEST_CASE("ws039b logic: a startup error is shown on screen with its reason and 
     CHECK(later.phase == ShellPhase::Failed);
     CHECK(later.showBanner);
     CHECK(later.showRack);
-    CHECK(later.actionLabel == "Relanzar motor");
+    CHECK(later.actionLabel == "Reiniciar motor");
 }
 
 TEST_CASE("ws039b logic: an old launch error is ignored once the engine answers", "[ws039b][logic]")
@@ -222,7 +223,7 @@ TEST_CASE_METHOD(JuceFixture, "ws039b shell: a lost engine shows the relaunch bu
     shell.refresh(0);
     REQUIRE(shell.bannerVisible());
     REQUIRE(shell.actionVisible());
-    CHECK(shell.actionButton().text() == "Relanzar motor");
+    CHECK(shell.actionButton().text() == "Reiniciar motor");
     CHECK(shell.actionButton().getBounds().getY() >= 0);
     CHECK(shell.actionButton().getBottom() <= shell.rack().getY()); // dentro de la franja
     shell.actionButton().onClick();                                 // el mismo camino que el clic, sin entrada del SO
@@ -435,11 +436,16 @@ TEST_CASE_METHOD(JuceFixture, "ws039b real engine: an engine refusal reaches the
     // pl2 -> pl1 cierra un ciclo: la fuente lo da por bueno y el motor lo rechaza (routing.cycle).
     REQUIRE(rig.source.connect(ChannelId{1}, {EndpointKind::Plugin, 2}, {EndpointKind::Plugin, 1}, InputPort::Main) ==
             CommandResult::Ok);
-    REQUIRE(rig.waitFor([&] { return !outcomes.empty(); }));
-    shell.showOutcome(outcomes.back());
+    // WS-316: la respuesta de SU orden (`routing.connect`), no «la primera» ni «la última» de la lista.
+    const bool answered =
+        rig.waitFor([&] { return backlinedsp::testing::findOutcome(outcomes, "routing.connect") != nullptr; });
+    CAPTURE(backlinedsp::testing::describeOutcomes(outcomes));
+    REQUIRE(answered);
+    const auto answer = *backlinedsp::testing::findOutcome(outcomes, "routing.connect");
+    shell.showOutcome(answer);
     CHECK(shell.noticeVisible());
     CHECK(shell.noticeText().isNotEmpty());
-    CHECK(outcomes.back().errorCode == "routing.cycle");
+    CHECK(answer.errorCode == "routing.cycle");
 }
 
 TEST_CASE("ws039b process: launching a missing executable fails with a reason and leaves no child", "[ws039b][process]")

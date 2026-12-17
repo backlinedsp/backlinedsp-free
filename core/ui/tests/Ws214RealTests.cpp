@@ -6,6 +6,7 @@
 // sueltan al cerrarla (el motor los mide sólo bajo demanda). Sin ventanas reales y sin entrada simulada. Nombres de
 // caso solo ASCII (ctest/Windows). Lo que se cuenta sale por «[08]» para la evidencia.
 
+#include "OutcomeSupport.h"
 #include "SliderTestSupport.h"
 #include "WaitUntil.h"
 #include "Ws025Support.h"
@@ -261,7 +262,7 @@ TEST_CASE_METHOD(
         [&] { return rig.ordersOfPrefix("channel.set") == before + 1; })); // WS-270 r2: la respuesta, no sólo el estado
     rig.pump();
     CHECK(rig.ordersOfPrefix("channel.set") == before + 1);
-    CHECK(static_cast<int>(rig.outcomes.size()) - totalBefore == 1); // ninguna otra orden
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(totalBefore), 1); // ninguna otra orden
     CHECK(rig.ordersOfPrefix("routing.") == 0);
     CHECK(rig.ordersOfPrefix("plugin.") == 0);
     std::cout

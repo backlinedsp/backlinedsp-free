@@ -1,7 +1,8 @@
 #pragma once
 
-// WS-154: ayuda de cada control. Todos los textos viven en `HelpTexts.cpp` (una tabla id -> frase) para revisarlos y
-// traducirlos en un solo sitio. Un control se marca con `help::set(componente, "rack.mute")`; la burbuja de ayuda
+// WS-154: ayuda de cada control. `HelpTexts.cpp` lleva la lista de ids y los textos viven en el catálogo de idiomas
+// (`i18n/help/<idioma>.json`, clave `help.<id>`; WS-346) para revisarlos y traducirlos en un solo sitio. Un control se
+// marca con `help::set(componente, "rack.mute")`; la burbuja de ayuda
 // (`HelpLayer`) busca el texto en ese componente o, si no lo tiene, en el ascendiente más cercano que sí lo tenga.
 // Las frases son cortas, de técnico de sonido, y describen lo que el control hace de verdad (y cuándo el modo SHOW lo
 // bloquea). Nada aquí toca el hilo de audio ni el modelo: es sólo texto sobre componentes.
@@ -17,7 +18,8 @@ namespace backlinedsp::ui::help
 struct Entry
 {
     std::string_view id;
-    std::string_view text; ///< UTF-8
+    std::string_view
+        text; ///< UTF-8. En las de core, en el idioma actual: vale hasta la siguiente consulta tras cambiar de idioma
 };
 
 /// Toda la tabla de core (para el test de textos y para revisarlos). No incluye las entradas contribuidas por las

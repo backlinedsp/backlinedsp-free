@@ -28,11 +28,20 @@ ErrorInfo makeError(ErrorCode code, std::string message)
     return ErrorInfo{code, std::move(message), {}};
 }
 
-ErrorInfo makeLimitError(ErrorCode code, int used, int max, std::string message)
+ErrorInfo makeError(ErrorCode code, const engine_texts::EngineText& text)
 {
-    nlohmann::json details{{"used", used}};
-    details["max"] = isUnlimited(max) ? nlohmann::json(nullptr) : nlohmann::json(max);
-    return ErrorInfo{code, std::move(message), details.dump()};
+    ErrorInfo error{code, text.message, {}};
+    error.args = text.args;
+    return error;
+}
+
+ErrorInfo makeLimitError(const LimitError& limit)
+{
+    nlohmann::json details{{"used", limit.used}};
+    details["max"] = isUnlimited(limit.max) ? nlohmann::json(nullptr) : nlohmann::json(limit.max);
+    ErrorInfo error{limit.code, limit.message, details.dump()};
+    error.args = limit.args;
+    return error;
 }
 
 std::optional<ErrorInfo> checkOutAgainstListen(const SessionModel& session, const std::vector<int>& out)
@@ -43,9 +52,7 @@ std::optional<ErrorInfo> checkOutAgainstListen(const SessionModel& session, cons
             shared.push_back(ch);
     if (shared.empty())
         return std::nullopt;
-    auto error = makeError(ErrorCode::RoutingListenOverlap,
-                           "La salida " + std::to_string(shared.front()) +
-                               " es la de la escucha (auriculares): elige otra salida o cambia la escucha");
+    auto error = makeError(ErrorCode::RoutingListenOverlap, engine_texts::listenOverlapOutput(shared.front()));
     error.details = nlohmann::json{{"outputs", shared}}.dump();
     return error;
 }
@@ -59,7 +66,7 @@ std::optional<ErrorInfo> validateControlAction(const SessionModel& s, const Cont
     case ControlActionKind::RecallSnapshot:
         if (std::none_of(s.snapshots.begin(), s.snapshots.end(),
                          [&](const Snapshot& sn) { return sn.id == action.snapshot; }))
-            return makeError(ErrorCode::NotFoundSnapshot, "No existe el snapshot " + toString(action.snapshot));
+            return makeError(ErrorCode::NotFoundSnapshot, engine_texts::notFoundSnapshot(toString(action.snapshot)));
         return std::nullopt;
     case ControlActionKind::StepSnapshot:
         if (action.step != 1 && action.step != -1)
@@ -69,24 +76,24 @@ std::optional<ErrorInfo> validateControlAction(const SessionModel& s, const Cont
     {
         const auto plugin = findPlugin(action.param.plugin);
         if (plugin == s.plugins.end())
-            return makeError(ErrorCode::NotFoundNode, "No existe el nodo " + toString(action.param.plugin));
+            return makeError(ErrorCode::NotFoundNode, engine_texts::notFoundNode(toString(action.param.plugin)));
         if (!plugin->params.empty() &&
             std::none_of(plugin->params.begin(), plugin->params.end(),
                          [&](const ParamProjection& p) { return p.id == action.param.param; }))
-            return makeError(ErrorCode::NotFoundParam, "El plugin " + toString(action.param.plugin) +
-                                                           " no tiene el parámetro " + toString(action.param.param));
+            return makeError(ErrorCode::NotFoundParam,
+                             engine_texts::notFoundParam(toString(action.param.plugin), toString(action.param.param)));
         if (!(action.min >= 0.0f && action.min <= 1.0f && action.max >= 0.0f && action.max <= 1.0f))
             return makeError(ErrorCode::ProtocolBadMessage, "min y max deben estar entre 0 y 1");
         return std::nullopt;
     }
     case ControlActionKind::SetBypass:
         if (findPlugin(action.plugin) == s.plugins.end())
-            return makeError(ErrorCode::NotFoundNode, "No existe el nodo " + toString(action.plugin));
+            return makeError(ErrorCode::NotFoundNode, engine_texts::notFoundNode(toString(action.plugin)));
         return std::nullopt;
     case ControlActionKind::SetMute:
         if (std::none_of(s.channels.begin(), s.channels.end(),
                          [&](const ChannelModel& c) { return c.id == action.channel; }))
-            return makeError(ErrorCode::NotFoundChannel, "No existe el canal " + toString(action.channel));
+            return makeError(ErrorCode::NotFoundChannel, engine_texts::notFoundChannel(toString(action.channel)));
         return std::nullopt;
     case ControlActionKind::Panic: // WS-050: sin campos que validar
         return std::nullopt;
@@ -137,10 +144,18 @@ EditOutcome fail(ErrorCode code, std::string message)
     return outcome;
 }
 
+/// WS-334: el error con el texto y los `args` de una forma de EngineTexts.
+EditOutcome fail(ErrorCode code, const engine_texts::EngineText& text)
+{
+    EditOutcome outcome;
+    outcome.error = makeError(code, text);
+    return outcome;
+}
+
 EditOutcome failLimit(const LimitError& limit)
 {
     EditOutcome outcome;
-    outcome.error = makeLimitError(limit.code, limit.used, limit.max, limit.message);
+    outcome.error = makeLimitError(limit);
     return outcome;
 }
 
@@ -172,9 +187,7 @@ std::optional<ErrorInfo> validateMidiSource(const MidiSource& source)
         (!source.bank || (source.kind == MidiSourceKind::ProgramChange && *source.bank >= 0 && *source.bank <= 16383));
     if (valid)
         return std::nullopt;
-    return makeError(
-        ErrorCode::ControlInvalidSource,
-        "Origen MIDI no válido: canal 0-16 (0 = omni), número 0-127 y banco 0-16383 sólo en Program Change");
+    return makeError(ErrorCode::ControlInvalidSource, engine_texts::controlInvalidSource());
 }
 
 class Applier
@@ -199,8 +212,7 @@ public:
             return noNode(c.nodeId);
         auto* param = findParam(*plugin, c.paramId);
         if (!param)
-            return fail(ErrorCode::NotFoundParam,
-                        "El plugin " + toString(c.nodeId) + " no tiene el parámetro " + toString(c.paramId));
+            return fail(ErrorCode::NotFoundParam, engine_texts::notFoundParam(toString(c.nodeId), toString(c.paramId)));
         if (!(c.value >= 0.0f && c.value <= 1.0f))
             return fail(ErrorCode::ProtocolBadMessage, "El valor del parámetro debe estar entre 0 y 1");
         // Procesador nulo: no hay plugin que formatee el texto; se muestra el valor normalizado.
@@ -215,8 +227,7 @@ public:
         if (!channel)
             return noChannel(c.channelId);
         if (const auto active = resolveActiveSet(s, limits); !isActive(active, c.channelId))
-            return fail(ErrorCode::LimitChannels,
-                        "El canal " + toString(c.channelId) + " está fuera de la edición y no se puede editar");
+            return fail(ErrorCode::LimitChannels, engine_texts::limitChannelInactive(toString(c.channelId)));
         if (const auto limit = checkCanAddPlugin(s, limits))
             return failLimit(*limit);
         if (c.place && c.slot)
@@ -224,7 +235,7 @@ public:
         const int size = static_cast<int>(channel->chain.size());
         const int slot = c.slot.value_or(size);
         if (slot < 0 || slot > size)
-            return fail(ErrorCode::ProtocolBadMessage, "slot fuera de rango (0 a " + std::to_string(size) + ")");
+            return fail(ErrorCode::ProtocolBadMessage, engine_texts::badMessageSlotRange(size));
 
         PluginModel plugin;
         plugin.ref = c.ref;
@@ -269,14 +280,13 @@ public:
         if (!channel)
             return noChannel(c.channelId);
         if (const auto active = resolveActiveSet(s, limits); !isActive(active, c.channelId))
-            return fail(ErrorCode::LimitChannels,
-                        "El canal " + toString(c.channelId) + " está fuera de la edición y no se puede editar");
+            return fail(ErrorCode::LimitChannels, engine_texts::limitChannelInactive(toString(c.channelId)));
         if (const auto limit = checkCanAddPlugin(s, limits))
             return failLimit(*limit);
         const int size = static_cast<int>(channel->chain.size());
         const int slot = c.slot.value_or(size);
         if (slot < 0 || slot > size)
-            return fail(ErrorCode::ProtocolBadMessage, "slot fuera de rango (0 a " + std::to_string(size) + ")");
+            return fail(ErrorCode::ProtocolBadMessage, engine_texts::badMessageSlotRange(size));
 
         PluginModel copy = *source; // referencia, etiqueta, bypass, estado (blob) y parámetros con sus metadatos
         return adopt(*channel, std::move(copy), slot, std::nullopt); // WS-202: sin `place`, nunca queda suelto
@@ -328,15 +338,14 @@ public:
         if (!findChannel(c.channelId))
             return noChannel(c.channelId);
         if (const auto active = resolveActiveSet(s, limits); !isActive(active, c.channelId))
-            return fail(ErrorCode::LimitChannels,
-                        "El canal " + toString(c.channelId) + " está fuera de la edición y no se puede editar");
+            return fail(ErrorCode::LimitChannels, engine_texts::limitChannelInactive(toString(c.channelId)));
         auto* target = findChannel(c.channelId);
         // Tamaño de la cadena de destino sin el plugin (si ya vivía allí): validar antes de tocar nada.
         const int size =
             static_cast<int>(target->chain.size()) -
             (std::find(target->chain.begin(), target->chain.end(), c.nodeId) != target->chain.end() ? 1 : 0);
         if (c.slot < 0 || c.slot > size)
-            return fail(ErrorCode::ProtocolBadMessage, "slot fuera de rango (0 a " + std::to_string(size) + ")");
+            return fail(ErrorCode::ProtocolBadMessage, engine_texts::badMessageSlotRange(size));
         const bool sameChannel = std::find(target->chain.begin(), target->chain.end(), c.nodeId) != target->chain.end();
         if (!sameChannel)
             purgePluginRouting(s, c.nodeId, false); // el cable del canal de origen ya no tiene a dónde ir
@@ -397,15 +406,15 @@ public:
                 nlohmann::json channels = nlohmann::json::array();
                 for (const auto id : overlap)
                     channels.push_back(toString(id));
-                auto error = makeError(ErrorCode::RoutingListenOverlap,
-                                       "Esas salidas ya son las de " + toString(overlap.front()) +
-                                           (overlap.size() > 1 ? " y otros" : "") + ": la escucha necesita las suyas");
+                auto error =
+                    makeError(ErrorCode::RoutingListenOverlap,
+                              engine_texts::listenOverlapChannels(toString(overlap.front()), overlap.size() > 1));
                 error.details = nlohmann::json{{"channels", channels}}.dump();
                 return failInfo(std::move(error));
             }
         }
         else if (s.listen.outputs.empty())
-            return fail(ErrorCode::ProtocolBadMessage, "No hay escucha designada: indica out");
+            return fail(ErrorCode::ProtocolBadMessage, engine_texts::badMessageListenNoOut());
         if (c.out)
         {
             if (s.listen.outputs.empty()) // al designarla nace con los valores por defecto (punto PFL, -10 dB)
@@ -482,7 +491,7 @@ public:
             return noChannel(c.channelId);
         if (c.index < 0 || c.index >= static_cast<int>(s.channels.size()))
             return fail(ErrorCode::ProtocolBadMessage,
-                        "index fuera de rango (0 a " + std::to_string(s.channels.size() - 1) + ")");
+                        engine_texts::badMessageIndexRange(static_cast<std::int64_t>(s.channels.size()) - 1));
         auto moved = std::move(*it);
         s.channels.erase(it);
         s.channels.insert(s.channels.begin() + c.index, std::move(moved));
@@ -581,7 +590,7 @@ public:
     {
         if (c.latencyBudgetMs &&
             !(std::isfinite(*c.latencyBudgetMs) && *c.latencyBudgetMs >= 0.0f && *c.latencyBudgetMs <= 1000.0f))
-            return fail(ErrorCode::ProtocolBadMessage, "latencyBudgetMs debe estar entre 0 y 1000");
+            return fail(ErrorCode::ProtocolBadMessage, engine_texts::badMessageLatencyBudgetRange());
         if (c.latencyBudgetMs)
             s.latencyBudgetMs = *c.latencyBudgetMs;
         return okWith();
@@ -690,7 +699,7 @@ public:
             return noSnapshot(c.snapshotId);
         if (c.index < 0 || c.index >= static_cast<int>(s.snapshots.size()))
             return fail(ErrorCode::ProtocolBadMessage,
-                        "index fuera de rango (0 a " + std::to_string(s.snapshots.size() - 1) + ")");
+                        engine_texts::badMessageIndexRange(static_cast<std::int64_t>(s.snapshots.size()) - 1));
         auto moved = std::move(*it);
         s.snapshots.erase(it);
         s.snapshots.insert(s.snapshots.begin() + c.index, std::move(moved));
@@ -844,7 +853,7 @@ private:
 
     static EditOutcome noBinding(std::uint32_t id)
     {
-        return fail(ErrorCode::ControlNotFoundBinding, "No existe el binding " + bindingIdToString(id));
+        return fail(ErrorCode::ControlNotFoundBinding, engine_texts::controlNotFoundBinding(bindingIdToString(id)));
     }
 
     static bool isColor(const std::string& text)
@@ -888,15 +897,15 @@ private:
 
     static EditOutcome noNode(PluginId id)
     {
-        return fail(ErrorCode::NotFoundNode, "No existe el nodo " + toString(id));
+        return fail(ErrorCode::NotFoundNode, engine_texts::notFoundNode(toString(id)));
     }
     static EditOutcome noChannel(ChannelId id)
     {
-        return fail(ErrorCode::NotFoundChannel, "No existe el canal " + toString(id));
+        return fail(ErrorCode::NotFoundChannel, engine_texts::notFoundChannel(toString(id)));
     }
     static EditOutcome noSnapshot(SnapshotId id)
     {
-        return fail(ErrorCode::NotFoundSnapshot, "No existe el snapshot " + toString(id));
+        return fail(ErrorCode::NotFoundSnapshot, engine_texts::notFoundSnapshot(toString(id)));
     }
 
     void removePlugin(PluginId id)

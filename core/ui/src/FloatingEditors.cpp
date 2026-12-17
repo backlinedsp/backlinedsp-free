@@ -1,5 +1,7 @@
 #include "backlinedsp/ui/FloatingEditors.h"
 
+#include "backlinedsp/ui/Tr.h"
+
 #include <algorithm>
 
 namespace backlinedsp::ui
@@ -19,11 +21,6 @@ constexpr juce::uint32 kHideGraceMs = 3000; ///< WS-179 (b): plazo para ver `Hid
 constexpr juce::uint32 kHideRetryMs = 5000; ///< WS-179 (b): entre dos `editor.hide` de la misma ventana
 constexpr int kHideMaxAttempts = 3; ///< WS-179 (b): `editor.hide` por episodio ///< WS-179 (b): órdenes de recolocación
                                     ///< por episodio antes de rendirse
-
-juce::String u(const char* utf8)
-{
-    return juce::String::fromUTF8(utf8);
-}
 
 juce::String fromStd(const std::string& s)
 {
@@ -238,10 +235,9 @@ void FloatingEditors::syncPanicState()
                         set_.setPanicHidden(id, true);
                         any = true;
                         if (onStatus)
-                            onStatus(u("Ventana de «") + labelOf(id) +
-                                         u("» oculta: tapaba PÁNICO, SHOW o los cues. Toca su ojo (en rojo) para "
-                                           "recolocarla"),
-                                     NoticeClass::Event);
+                            onStatus(
+                                tr("app.plugin.floating.status.panicHidden", {{"name", labelOf(id).toStdString()}}),
+                                NoticeClass::Event);
                     }
                 }
                 else if (now - mark.ms >= kRestoreGraceMs)
@@ -253,7 +249,7 @@ void FloatingEditors::syncPanicState()
                     set_.setPanicHidden(id, true);
                     any = true;
                     if (onStatus)
-                        onStatus(u("El motor no mostró la ventana de «") + labelOf(id) + u("»: sigue oculta"),
+                        onStatus(tr("app.plugin.floating.status.notShown", {{"name", labelOf(id).toStdString()}}),
                                  NoticeClass::Event);
                 }
             }
@@ -283,7 +279,8 @@ void FloatingEditors::syncPanicState()
                 seen_.erase(id.value);
                 any = true;
                 if (onStatus)
-                    onStatus(u("El motor cerró la ventana de «") + labelOf(id) + u("»"), NoticeClass::Event);
+                    onStatus(tr("app.plugin.floating.status.engineClosed", {{"name", labelOf(id).toStdString()}}),
+                             NoticeClass::Event);
                 continue;
             }
         }
@@ -405,7 +402,7 @@ void FloatingEditors::enforceProtected()
                 onResult(r);
         }
         if (avoidWarned_.insert(id.value).second && onStatus)
-            onStatus(u("Una ventana flotante estaba sobre PÁNICO, SHOW o los cues: se ha movido"), NoticeClass::Event);
+            onStatus(tr("app.plugin.floating.status.moved"), NoticeClass::Event);
     }
 }
 
@@ -415,10 +412,10 @@ juce::String FloatingEditors::labelOf(PluginId plugin) const
         for (const auto& slot : channel.slots)
             if (slot.id == plugin)
                 return fromStd(slot.label);
-    return u("plugin");
+    return tr("app.plugin.floating.labelFallback");
 }
 
-juce::String FloatingEditors::panicHiddenText() const
+FloatingEditors::PanicHiddenText FloatingEditors::panicHiddenTexts() const
 {
     const auto& over = set_.panicOverIds();
     const auto& hidden = set_.panicHiddenIds();
@@ -426,17 +423,35 @@ juce::String FloatingEditors::panicHiddenText() const
     if (total == 0)
         return {};
     if (total == 1)
-        return !over.empty() ? u("Ventana de «") + labelOf(over.front()) + u("» sobre PÁNICO: muévela")
-                             : u("Ventana de «") + labelOf(hidden.front()) + u("» oculta: tapaba PÁNICO");
+    {
+        // Una sola ventana: forma completa y forma breve («Ventana de «X» …» y ««X» …»), cada una con su clave; la
+        // interfaz elige la breve cuando el aviso no cabe (WS-305: ya no se recorta texto traducido).
+        const bool isOver = !over.empty();
+        const auto name = labelOf(isOver ? over.front() : hidden.front()).toStdString();
+        return {tr(isOver ? "app.plugin.floating.panic.over.one" : "app.plugin.floating.panic.hidden.one",
+                   {{"name", name}}),
+                tr(isOver ? "app.plugin.floating.panic.over.brief" : "app.plugin.floating.panic.hidden.brief",
+                   {{"name", name}})};
+    }
     // Varias: se distingue cuántas están sobre los controles y cuántas ocultas («2 ventanas sobre PÁNICO · 1 oculta»)
     const int nOver = static_cast<int>(over.size());
     const int nHidden = static_cast<int>(hidden.size());
     if (nOver == 0)
-        return juce::String(nHidden) + u(" ventanas ocultas: tapaban PÁNICO");
-    auto text = juce::String(nOver) + (nOver == 1 ? u(" ventana sobre PÁNICO") : u(" ventanas sobre PÁNICO"));
+    {
+        const auto text = tr("app.plugin.floating.panic.hiddenMany", {{"count", nHidden}});
+        return {text, text};
+    }
+    auto text = tr("app.plugin.floating.panic.overPart", {{"count", nOver}});
     if (nHidden > 0)
-        text += u(" · ") + juce::String(nHidden) + (nHidden == 1 ? u(" oculta") : u(" ocultas"));
-    return text;
+        text = tr("app.plugin.floating.panic.both",
+                  {{"over", text.toStdString()},
+                   {"hidden", tr("app.plugin.floating.panic.hiddenPart", {{"count", nHidden}}).toStdString()}});
+    return {text, text};
+}
+
+juce::String FloatingEditors::panicHiddenText() const
+{
+    return panicHiddenTexts().full;
 }
 
 bool FloatingEditors::recoverPanicHidden(PluginId plugin)
@@ -450,8 +465,7 @@ bool FloatingEditors::recoverPanicHidden(PluginId plugin)
         if (!plan.resolved)
         {
             if (onStatus)
-                onStatus(u("Sigue sin haber sitio libre para la ventana de «") + labelOf(plugin) +
-                             u("»: mueve la ventana principal o ciérrala con «Cerrar todas las ventanas»"),
+                onStatus(tr("app.plugin.floating.status.noRoom", {{"name", labelOf(plugin).toStdString()}}),
                          NoticeClass::CommandError);
             return false;
         }
@@ -477,7 +491,7 @@ bool FloatingEditors::recoverPanicHidden(PluginId plugin)
             if (const auto m = hideMark_.find(plugin.value); m != hideMark_.end())
                 m->second = previous; // sigue oculta, como estaba
             if (onStatus)
-                onStatus(u("No se pudo volver a mostrar la ventana de «") + labelOf(plugin) + u("»: sigue oculta"),
+                onStatus(tr("app.plugin.floating.status.couldNotShow", {{"name", labelOf(plugin).toStdString()}}),
                          NoticeClass::CommandError);
             return false;
         }
@@ -515,8 +529,7 @@ bool FloatingEditors::recoverPanicHidden(PluginId plugin)
     if (!plan.resolved && tryHide(plugin, box, true))
         return true;
     if (onStatus)
-        onStatus(u("No se puede apartar ni ocultar la ventana de «") + labelOf(plugin) +
-                     u("» (sin sitio, o el motor sólo conserva 2 ventanas ocultas): muévela a mano o ciérrala"),
+        onStatus(tr("app.plugin.floating.status.cannotHide", {{"name", labelOf(plugin).toStdString()}}),
                  NoticeClass::Event);
     return false;
 }
@@ -578,7 +591,7 @@ FloatingEditors::OpenResult FloatingEditors::open(PluginId plugin, bool fromTouc
     if (!detail.hasEditor)
     {
         if (onStatus)
-            onStatus(u("Este plugin no tiene editor propio: no hay ventana que abrir"), NoticeClass::CommandError);
+            onStatus(tr("app.plugin.floating.status.noEditor"), NoticeClass::CommandError);
         return OpenResult::NoEditor;
     }
     const auto focus = ownedFocus(fromTouch && foregroundRequests_); // WS-123: `ownerWindow` con la conexión local
@@ -657,7 +670,7 @@ bool FloatingEditors::close(PluginId plugin)
         // WS-155: el motor rechazó `editor.close`: la ventana sigue viva y sigue contando como abierta (el ojo y
         // «Flotante» no mienten). Se avisa; no cambia nada más.
         if (onStatus)
-            onStatus(u("No se pudo cerrar la ventana flotante: sigue abierta"), NoticeClass::CommandError);
+            onStatus(tr("app.plugin.floating.status.closeFailed"), NoticeClass::CommandError);
         return false;
     }
     set_.close(plugin);
@@ -717,8 +730,7 @@ int FloatingEditors::closeAll()
         ++n;
     }
     if (refused > 0 && onStatus)
-        onStatus(fromStd(std::to_string(refused) + " ventana(s) flotante(s) no se pudieron cerrar y siguen abiertas"),
-                 NoticeClass::CommandError);
+        onStatus(tr("app.plugin.floating.status.closeRefused", {{"count", refused}}), NoticeClass::CommandError);
     refresh(true);
     if (n > 0)
         changed();

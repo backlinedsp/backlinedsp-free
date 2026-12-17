@@ -171,6 +171,15 @@ public:
     /// muévela»; después las ocultas: «Ventana de «X» oculta: tapaba PÁNICO»; «(y N más)» si hay varias. Vacío si no
     /// hay problema.
     [[nodiscard]] juce::String panicHiddenText() const;
+    /// El mismo aviso en dos formas: la completa («Ventana de «X» sobre PÁNICO: muévela») y la breve para cuando no
+    /// cabe (««X» sobre PÁNICO: muévela»). Con varias ventanas las dos son iguales. Cada forma es una clave del
+    /// catálogo: nadie recorta el texto traducido (WS-305).
+    struct PanicHiddenText
+    {
+        juce::String full;
+        juce::String brief;
+    };
+    [[nodiscard]] PanicHiddenText panicHiddenTexts() const;
     /// Un toque en el ojo rojo (o en el aviso). Oculta: busca un sitio libre y la muestra ahí, sin primer plano. A la
     /// vista sobre los controles: la aparta, o la oculta si no hay sitio y el motor tiene hueco para otra oculta. false
     /// si no se pudo (se avisa) o la ventana no tenía el problema.

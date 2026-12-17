@@ -56,6 +56,7 @@ struct ResolvedDevices
     std::string input;
     std::string output;
     std::vector<std::string> warnings;
+    std::vector<std::string> warningCauses; ///< fase 4: la causa de cada aviso, del mismo tamaño que `warnings`
 };
 
 /// Resuelve el par pedido (ADR-0004: "si el dispositivo no existe se usa el de la máquina y se avisa"):

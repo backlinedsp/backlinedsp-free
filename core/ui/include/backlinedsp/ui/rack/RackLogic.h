@@ -18,9 +18,34 @@ namespace backlinedsp::ui
 /// Latencia estimada de un plugin hasta que el motor la informe (WS-011). Determinista a partir del id.
 float estimatedLatencyMs(const PluginModel& plugin) noexcept;
 
-/// Construye el estado que pinta la vista.
+// WS-317 · HILOS. La biblioteca de textos (`i18n::tr`, `numberStyle` y, por tanto, todo `DesignText.h`) es de un solo
+// hilo: el de la interfaz. La proyección del Rack se parte en dos para que el hilo de red de `ProtocolRackSource` no
+// componga texto:
+//   - `buildRackData`      DE CUALQUIER HILO, sin i18n: ids, números, enums y los nombres en bruto de la sesión.
+//   - `composeRackTexts`   SÓLO EL HILO DE LA INTERFAZ: lo que se traduce o se formatea (motivo de la forma de un
+//   canal,
+//                          destino de un envío, rótulo de la key de un slot).
+//   - `snapshotLines`      SÓLO EL HILO DE LA INTERFAZ: las líneas de la lista de un snapshot (bajo demanda).
+//   - `buildRackState`     SÓLO EL HILO DE LA INTERFAZ: las dos primeras seguidas (lo usa el motor simulado).
+// Una función nueva de este archivo que llegue a la biblioteca de textos, directa o indirectamente, va con las de la
+// interfaz y se anota aquí.
+
+/// DE CUALQUIER HILO, sin i18n. Construye el estado que pinta la vista, sin los textos que se componen con la
+/// biblioteca de textos (`ChannelView::shapeReason`, `SendLine::text`, `SlotView::scBadge` quedan vacíos).
+RackState buildRackData(const SessionModel& session, const EditionLimits& limits, const std::vector<ChannelId>& soloed,
+                        bool showMode);
+
+/// SÓLO EL HILO DE LA INTERFAZ. Completa los textos que `buildRackData` deja vacíos. `session` es la misma sesión con
+/// la que se construyó `rack` (los canales y sus envíos van en el mismo orden). Idempotente.
+void composeRackTexts(RackState& rack, const SessionModel& session);
+
+/// SÓLO EL HILO DE LA INTERFAZ. `buildRackData` + `composeRackTexts`: el estado completo que pinta la vista.
 RackState buildRackState(const SessionModel& session, const EditionLimits& limits, const std::vector<ChannelId>& soloed,
                          bool showMode);
+
+/// SÓLO EL HILO DE LA INTERFAZ. Compone las líneas de `snapshot` con la posición y el nombre de los canales de
+/// `state.channels` y la etiqueta de sus slots. Un canal o plugin que ya no existe se salta.
+[[nodiscard]] SnapshotLines snapshotLines(const RackState& state, const SnapshotView& snapshot);
 
 // ---- Cadenas -------------------------------------------------------------------------------------------------------
 

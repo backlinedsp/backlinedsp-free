@@ -1805,6 +1805,8 @@ TEST_CASE("ws271 device lost with retry does not clear the solos", "[ws271][audi
     REQUIRE(lost != e.notices.end());
     CHECK(lost->level == NoticeLevel::Warning);
     CHECK(lost->message == "Se perdió el dispositivo de audio: ws271 el dispositivo se perdió. El motor lo reintenta.");
+    CHECK(lost->args ==
+          R"({"reason":"ws271 el dispositivo se perdió"})"); // WS-334 (3a): el texto de un test, sin forma propia
     CHECK(e.count("audio.deviceLost") == 1);
     CHECK(e.clearedCauses.empty());
     CHECK(e.soloed == std::vector<ChannelId>{ChannelId{1}});

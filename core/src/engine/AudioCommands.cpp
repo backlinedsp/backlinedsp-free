@@ -2,8 +2,10 @@
 
 #include "engine/AudioCommands.h"
 
+#include "audio/DeviceFault.h" // WS-334 (3a)
 #include "engine/SessionEditor.h"
 
+#include <algorithm>
 #include <atomic>
 #include <string>
 #include <system_error>
@@ -60,26 +62,49 @@ std::vector<std::string> deviceOrder(const AudioBackendDevices& names)
             all.push_back(name);
     return all;
 }
+
+/// WS-334 (3a): `errorCode` y `errorArgs` junto a un `error` con forma (`engine.status.audio.deviceError`); sin forma,
+/// no se añade nada y el cliente enseña `error`.
+void addErrorCause(json& object, const std::string& causeText)
+{
+    engine_texts::addStatusCause(object, "errorCode", "errorArgs", engine_texts::StatusField::AudioDeviceError,
+                                 causeText);
+}
 } // namespace
 
 json audioDeviceDescriptionJson(const AudioDeviceDescription& d)
 {
-    return {{"backend", d.backend},
-            {"inputDevice", d.inputDevice},
-            {"outputDevice", d.outputDevice},
-            {"inputNames", d.inputNames},
-            {"outputNames", d.outputNames},
-            {"sampleRates", d.sampleRates},
-            {"bufferSizes", d.bufferSizes},
-            {"defaultSampleRate", d.defaultSampleRate},
-            {"defaultBufferSize", d.defaultBufferSize},
-            {"currentSampleRate", d.currentSampleRate},
-            {"defaultInputChannels", d.defaultInputChannels},
-            {"defaultOutputChannels", d.defaultOutputChannels},
-            {"method", methodName(d.method)},
-            {"warnings", d.warnings},
-            {"error", nullableString(d.error)},
-            {"elapsedMs", d.elapsedMs}};
+    json result = {{"backend", d.backend},
+                   {"inputDevice", d.inputDevice},
+                   {"outputDevice", d.outputDevice},
+                   {"inputNames", d.inputNames},
+                   {"outputNames", d.outputNames},
+                   {"sampleRates", d.sampleRates},
+                   {"bufferSizes", d.bufferSizes},
+                   {"defaultSampleRate", d.defaultSampleRate},
+                   {"defaultBufferSize", d.defaultBufferSize},
+                   {"currentSampleRate", d.currentSampleRate},
+                   {"defaultInputChannels", d.defaultInputChannels},
+                   {"defaultOutputChannels", d.defaultOutputChannels},
+                   {"method", methodName(d.method)},
+                   {"warnings", d.warnings},
+                   {"error", nullableString(d.error)},
+                   {"elapsedMs", d.elapsedMs}};
+    addErrorCause(result, d.errorCause);
+    // Fase 4: la causa con forma de cada aviso (null = sin forma); sólo si alguna la tiene y la lista es paralela a
+    // `warnings` (R5: con otro tamaño el cliente enseña los textos).
+    if (d.warningCauses.size() == d.warnings.size() &&
+        std::any_of(d.warningCauses.begin(), d.warningCauses.end(), [](const std::string& c) { return !c.empty(); }))
+    {
+        json causes = json::array();
+        for (const auto& text : d.warningCauses)
+        {
+            auto cause = engine_texts::causeFromText(text);
+            causes.push_back(cause.is_object() ? std::move(cause) : json(nullptr));
+        }
+        result["warningCauses"] = std::move(causes);
+    }
+    return result;
 }
 
 json audioBackendJson(const AudioBackendDevices& names)
@@ -171,8 +196,7 @@ void AudioCommands::failWaiting()
         result.requestId = item.envelope.requestId;
         result.ok = false;
         result.revision = revision_ ? revision_() : 0;
-        auto error = makeError(ErrorCode::EngineBusy, "El motor se está cerrando: la orden esperaba a los servicios "
-                                                      "de audio y MIDI del sistema");
+        auto error = makeError(ErrorCode::EngineBusy, engine_texts::engineBusyStopping());
         error.details = R"({"reason":"engineStopping"})";
         result.error = std::move(error);
         if (item.reply)
@@ -317,12 +341,16 @@ void AudioCommands::listDevices(const AudioListDevices& command, std::uint64_t r
                                                      entry["defaultSampleRate"] = d.defaultSampleRate;
                                                      entry["defaultBufferSize"] = d.defaultBufferSize;
                                                      entry["error"] = nullableString(d.error);
+                                                     addErrorCause(entry, d.errorCause);
                                                      if (--pending->remaining == 0)
                                                          finish(*pending);
                                                  });
                 if (id == 0)
                 {
-                    pending->data["backends"][b]["devices"][i]["error"] = "este motor no describe dispositivos";
+                    auto& entry = pending->data["backends"][b]["devices"][i];
+                    const auto fault = audio_detail::DeviceFault::of(engine_texts::causeDeviceEngineNoDescribe());
+                    entry["error"] = fault.text;
+                    addErrorCause(entry, fault.cause);
                     --pending->remaining;
                 }
             }
@@ -345,10 +373,11 @@ void AudioCommands::describeDevice(const AudioDescribeDevice& command, std::uint
             result.data = dumpJson(audioDeviceDescriptionJson(r.description));
         else
         {
-            auto error = makeError(ErrorCode::AudioDeviceFailed,
-                                   r.status == ProbeStatus::TimedOut
-                                       ? "El dispositivo no respondió a tiempo: " + r.description.error
-                                       : r.description.error);
+            const auto reason = audio_detail::DeviceFault{r.description.error, r.description.errorCause}.reason();
+            auto error =
+                makeError(ErrorCode::AudioDeviceFailed, r.status == ProbeStatus::TimedOut
+                                                            ? engine_texts::errorAudioDeviceFailedTimedOut(reason)
+                                                            : engine_texts::errorAudioDeviceFailed(reason));
             error.details = dumpJson(audioDeviceDescriptionJson(r.description));
             result.error = std::move(error);
         }

@@ -27,8 +27,9 @@ namespace backlinedsp::ui
 [[nodiscard]] std::string engineStateText(EngineState state);
 
 /// Aviso cuando el motor sigue en marcha pero el último audio.setDevice falló y restauró el dispositivo anterior
-/// (WS-060 b: `engine.audio.state = running` con `lastError` no vacío). Vacío si no aplica. El motivo es el texto del
-/// motor, sin traducir.
+/// (WS-060 b: `engine.audio.state = running` con `lastError` no vacío). Vacío si no aplica. El motivo sale en el
+/// idioma de la interfaz si el motor mandó su causa (`io.lastErrorCause`, WS-334 3b); si no, es el texto del motor o
+/// del driver, sin traducir.
 [[nodiscard]] std::string restoredDeviceNotice(const IoState& io);
 /// "48 kHz", "44,1 kHz", "96 kHz". 0 o negativa: "-".
 [[nodiscard]] std::string sampleRateText(double hz);
@@ -52,7 +53,13 @@ namespace backlinedsp::ui
 [[nodiscard]] std::string showLockedText();
 /// WS-034 (b): el error de un dispositivo, en corto para la fila de la lista. Un driver ASIO sin su interfaz ("No
 /// device is connected to the PC.") sale como "desconectada"; cualquier otro error, como "con error". Sin error: "".
-[[nodiscard]] std::string deviceErrorText(const std::string& error);
+[[nodiscard]] std::string deviceErrorText(const std::string& error, const std::string& errorCause = {});
+/// WS-312: el error de un dispositivo es el de un driver ASIO sin su interfaz (el mismo criterio de `deviceErrorText`,
+/// sin pasar por el texto traducido). Analiza el texto del motor o del driver, nunca uno ya traducido.
+/// WS-334 (4c, R7 de la 3b): si el motor manda la causa (`errorCause`, JSON de `{"code","args"}`) y es
+/// `asio.initFailed` (con o sin `detail`), es «desconectado» sin mirar el texto; sin causa, o con otra, decide el texto
+/// como siempre (los mismos casos que antes: el texto de esa causa en español ya trae «desconectada»).
+[[nodiscard]] bool deviceErrorIsDisconnected(const std::string& error, const std::string& errorCause = {});
 /// WS-034 (b): resumen de lo que ofrece un dispositivo ya descrito: "2 ent / 2 sal" o, si hay error, `deviceErrorText`.
 /// Sin descripción (sólo el nombre): "".
 [[nodiscard]] std::string deviceSummaryText(const AudioDeviceInfo& device);
@@ -167,7 +174,7 @@ struct DescribeState
     DescribeStatus status = DescribeStatus::Idle;
     AudioDeviceSetup setup;
     AudioDeviceDescription description;
-    std::string message; ///< Failed/TimedOut: motivo en español
+    std::string message; ///< Failed/TimedOut: motivo, en el idioma de la interfaz (lo compone `describeState()`)
 };
 
 /// Enumera tipos y dispositivos en un hilo propio, un tipo cada vez, y publica el resultado parcial tras cada uno; con
@@ -236,6 +243,33 @@ private:
     void runDescribe(IDeviceLister* lister, std::uint64_t id, const AudioDeviceSetup& setup);
     void publish(const std::function<void()>& mutate);
 
+    /// WS-312: el hilo de trabajo no traduce (la biblioteca de textos es del hilo de la interfaz). Anota qué ha fallado
+    /// y `catalog()` / `describeState()`, que se llaman desde la interfaz, componen el texto.
+    enum class ScanProblem : std::uint8_t
+    {
+        None,
+        NoLister,
+        Failed, ///< con el texto de la excepción en `scanProblemDetail_`
+        Unknown
+    };
+    enum class DescribeProblem : std::uint8_t
+    {
+        None,
+        TimedOut,
+        Disconnected,
+        Failed,
+        NoLister,
+        Unknown
+    };
+    struct DescribeFailure
+    {
+        DescribeProblem kind = DescribeProblem::None;
+        std::string detail; ///< el texto del motor o del driver, sin traducir
+        int timeoutMs = 0;
+        std::string
+            cause; ///< WS-334 (3b): `detail` con forma (JSON `{"code","args"}`); vacío = sin forma. Sólo para mostrar
+    };
+
     Factory factory_;
     Request request_;
     std::thread worker_;
@@ -245,6 +279,9 @@ private:
     bool quit_ = false;      ///< protegido por mutex_
     DeviceCatalog catalog_;
     std::string currentBackend_;
+    ScanProblem scanProblem_ = ScanProblem::None;           ///< protegido por mutex_
+    std::string scanProblemDetail_;                         ///< protegido por mutex_
+    DescribeFailure describeFailure_;                       ///< protegido por mutex_
     DescribeState describe_;                                ///< protegido por mutex_
     bool describeRequested_ = false;                        ///< protegido por mutex_
     std::chrono::steady_clock::time_point describeStarted_; ///< protegido por mutex_

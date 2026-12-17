@@ -7,9 +7,11 @@
 
 #include "backlinedsp/audio/AudioDevice.h"
 #include "backlinedsp/edition/EditionLimits.h"
+#include "backlinedsp/edition/LimitChecks.h"
 #include "backlinedsp/protocol/Commands.h"
 #include "backlinedsp/protocol/Messages.h"
 #include "backlinedsp/session/SessionModel.h"
+#include "protocol/EngineTexts.h"
 
 #include <optional>
 #include <string_view>
@@ -32,7 +34,11 @@ struct EditOutcome
 
 /// Construye un ErrorInfo con `details` opcional {"used", "max"}. @thread any
 ErrorInfo makeError(ErrorCode code, std::string message);
-ErrorInfo makeLimitError(ErrorCode code, int used, int max, std::string message);
+/// WS-334: el error con el texto y los `args` de una forma de EngineTexts.
+ErrorInfo makeError(ErrorCode code, const engine_texts::EngineText& text);
+/// El error de un límite de edición, con su `details` {"used", "max"} y los `args` del propio `LimitError` (R2 de 2a1:
+/// no hay forma de pasar el texto sin sus `args`). @thread any
+ErrorInfo makeLimitError(const LimitError& limit);
 
 /// WS-252 (b): `routing.listenOverlap` si alguna salida de `out` (la de un canal o bus) es una salida de la escucha
 /// designada de la sesión; nullopt = no hay solape (o no hay escucha). Pura. @thread any @owner devuelve una copia

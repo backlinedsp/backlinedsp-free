@@ -4,6 +4,7 @@
 
 import { counterText } from './cuts';
 import type { RackView, SnapshotView } from './projection';
+import { t } from './i18n';
 
 export interface LiveView {
   /** Posición (desde 1) y snapshot activo; `null` si no hay ninguno activo. */
@@ -32,10 +33,10 @@ export function projectLive(rack: Pick<RackView, 'snapshots'>): LiveView {
 
 /** Texto de estado del motor para la cabecera de Directo («En marcha · 48 kHz · 64 · CPU 12 %»). */
 export function engineLine(rack: Pick<RackView, 'audioState' | 'audio' | 'panic'>, audioText: string): string {
-  const state = rack.audioState === 'running' ? 'En marcha' : rack.audioState === 'closed' ? 'Sin dispositivo' : rack.audioState;
+  const state = rack.audioState === 'running' ? t('remote.live.state.running') : rack.audioState === 'closed' ? t('remote.live.state.closed') : rack.audioState;
   const parts = [state];
   if (audioText) parts.push(audioText);
   if (rack.audio && rack.audio.xruns > 0) parts.push(counterText(rack.audio.xruns)); // WS-153 (c): «N cortes»
-  if (rack.panic.on) parts.push('PÁNICO activo');
+  if (rack.panic.on) parts.push(t('remote.live.panicOn'));
   return parts.join(' · ');
 }

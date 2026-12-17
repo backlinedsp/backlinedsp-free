@@ -1,6 +1,8 @@
 #include "backlinedsp/ui/MiniPanel.h"
+#include "backlinedsp/ui/DesignText.h"
 
 #include "backlinedsp/ui/HelpTexts.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include <algorithm>
 #include <cmath>
@@ -226,7 +228,8 @@ public:
     }
     void setValueAsString(const juce::String& text) override
     {
-        setValue(text.getDoubleValue());
+        if (const auto parsed = parseNumberText(text.toRawUTF8())) // WS-297: coma o punto
+            setValue(*parsed);
     }
     AccessibleValueRange getRange() const override
     {
@@ -250,8 +253,8 @@ std::unique_ptr<juce::AccessibilityHandler> ParamBar::createAccessibilityHandler
 MiniPanel::MiniPanel()
 {
     more_.setIcon(Icon::More);
-    more_.setText(ws("M\xc3\xa1s"));
-    more_.setAccessibleName(ws("M\xc3\xa1s acciones"));
+    more_.setText(tr("app.plugin.mini.more"));
+    more_.setAccessibleName(tr("app.plugin.mini.more.a11y"));
     more_.onClick = [this]
     {
         if (onMore)
@@ -261,8 +264,8 @@ MiniPanel::MiniPanel()
     openAll_.setIconTrailing(true);
     help::set(more_, "rack.mini-more");
     help::set(openAll_, "rack.mini-open-all");
-    openAll_.setText(ws("Abrir todo"));
-    openAll_.setAccessibleName(ws("Abrir todo en la pantalla de plugin"));
+    openAll_.setText(tr("app.plugin.mini.openAll"));
+    openAll_.setAccessibleName(tr("app.plugin.mini.openAll.a11y"));
     openAll_.onClick = [this]
     {
         if (onOpenAll)
@@ -352,8 +355,8 @@ void MiniPanel::resized()
     // Fila de acciones: «⋯ Más» (si la cabecera no muestra «⋯») y «Abrir todo ›». Si no caben juntos, «Más» pierde su
     // texto y, si aún no, «Abrir todo» pasa a «Abrir».
     more_.setVisible(showMore_);
-    more_.setText(ws("Más"));
-    openAll_.setText(ws("Abrir todo"));
+    more_.setText(tr("app.plugin.mini.more"));
+    openAll_.setText(tr("app.plugin.mini.openAll"));
     int moreW = showMore_ ? more_.idealWidth() : 0;
     int openW = openAll_.idealWidth();
     if (showMore_ && moreW + m.cardGap + openW > innerW)
@@ -363,7 +366,7 @@ void MiniPanel::resized()
     }
     if (showMore_ && moreW + m.cardGap + openW > innerW)
     {
-        openAll_.setText(ws("Abrir"));
+        openAll_.setText(tr("app.plugin.mini.open"));
         openW = openAll_.idealWidth();
     }
     openW = std::min(openW, std::max(m.ctl, innerW - (showMore_ ? moreW + m.cardGap : 0)));

@@ -4,7 +4,8 @@
 // core/tests/fixtures/ws153-cuts-advice-parity.json la leen los dos lados. Textos de la especificación de WS-159.
 // Puro: sin DOM ni red.
 
-import { formatNumber } from './format';
+import { currentNumberStyle, formatNumber } from './format';
+import { t } from './i18n';
 
 export type CutKind = 'overload' | 'late' | 'driver' | 'startup' | 'interruption';
 export type Cause = 'overload' | 'late' | 'driver';
@@ -125,7 +126,7 @@ export const EMPTY_CUTS: CutsView = cutsView(undefined, 0);
 /** «0 cortes», «1 corte», «3 cortes» (tope visual 999999). */
 export function counterText(total: number): string {
   const n = Math.min(Math.max(0, Math.round(total)), BAR_CAP);
-  return `${n} ${n === 1 ? 'corte' : 'cortes'}`;
+  return t('remote.cuts.counter', { count: n });
 }
 
 export function countsInTotal(kind: CutKind): boolean {
@@ -161,7 +162,7 @@ export function counterVisible(audioState: string | undefined, total: number): b
 
 export function counterAccessibleName(total: number, open: boolean): string {
   const n = Math.min(Math.max(0, Math.round(total)), BAR_CAP);
-  return `${n} ${n === 1 ? 'corte' : 'cortes'} de audio. ${open ? 'Cerrar' : 'Abrir'} el panel de cortes`;
+  return open ? t('remote.cuts.a11y.close', { count: n }) : t('remote.cuts.a11y.open', { count: n });
 }
 
 // ---- Tiempo ---------------------------------------------------------------------------------------------------------
@@ -169,24 +170,24 @@ export function counterAccessibleName(total: number, open: boolean): string {
 /** «hace 12 s» (< 60), «hace 4 min», «hace 2 h»; un reloj adelantado (negativo) da «hace 0 s». */
 export function agoText(deltaMs: number): string {
   const seconds = Math.max(0, Math.trunc(deltaMs / 1000));
-  if (seconds < 60) return `hace ${seconds} s`;
+  if (seconds < 60) return t('remote.cuts.ago.seconds', { n: seconds });
   const minutes = Math.trunc(seconds / 60);
-  if (minutes < 60) return `hace ${minutes} min`;
-  return `hace ${Math.trunc(minutes / 60)} h`;
+  if (minutes < 60) return t('remote.cuts.ago.minutes', { n: minutes });
+  return t('remote.cuts.ago.hours', { n: Math.trunc(minutes / 60) });
 }
 
 /** «45 s», «3 min 40 s», «2 h 5 min». */
 export function durationText(ms: number): string {
   const total = Math.round(Math.max(0, ms) / 1000);
-  if (total < 60) return `${total} s`;
+  if (total < 60) return t('remote.cuts.duration.seconds', { s: total });
   if (total < 3600) {
     const m = Math.trunc(total / 60);
     const s = total % 60;
-    return `${m} min${s !== 0 ? ` ${s} s` : ''}`;
+    return s !== 0 ? t('remote.cuts.duration.minutesSeconds', { m, s }) : t('remote.cuts.duration.minutes', { m });
   }
   const h = Math.trunc(total / 3600);
   const m = Math.trunc((total % 3600) / 60);
-  return `${h} h${m !== 0 ? ` ${m} min` : ''}`;
+  return m !== 0 ? t('remote.cuts.duration.hoursMinutes', { h, m }) : t('remote.cuts.duration.hours', { h });
 }
 
 /** «21:07» o «21:07:42» de la hora local legible del motor («2026-11-12T21:07:44.123+01:00»); vacío si no se lee. */
@@ -199,27 +200,26 @@ export function clockOf(wallTime: string, seconds = false): string {
 }
 
 function ms(value: number): string {
-  return `${formatNumber(value, 1).replace(/,0$/, '')} ms`;
+  return `${formatNumber(value, 1).replace(new RegExp(`\\${currentNumberStyle().decimal}0$`), '')} ms`;
 }
 
 // ---- Resumen --------------------------------------------------------------------------------------------------------
 
 export function sinceText(since: CutsSinceView): string {
-  const hhmm = clockOf(since.wallTime);
-  const at = hhmm ? `, a las ${hhmm}` : '';
+  const time = clockOf(since.wallTime);
   switch (since.reason) {
     case 'user':
-      return `desde que lo pusiste a cero${at}`;
+      return time ? t('remote.cuts.since.userAt', { time }) : t('remote.cuts.since.user');
     case 'deviceRestored':
-      return `desde que volvió la tarjeta de sonido${at}`;
+      return time ? t('remote.cuts.since.restoredAt', { time }) : t('remote.cuts.since.restored');
     default:
-      return `desde que se abrió el audio${at}`;
+      return time ? t('remote.cuts.since.openAt', { time }) : t('remote.cuts.since.open');
   }
 }
 
 export function emptyText(since: CutsSinceView | null): string {
-  const hhmm = since ? clockOf(since.wallTime) : '';
-  return hhmm ? `Sin cortes de audio desde las ${hhmm}. Todo bien.` : 'Sin cortes de audio. Todo bien.';
+  const time = since ? clockOf(since.wallTime) : '';
+  return time ? t('remote.cuts.emptySince', { time }) : t('remote.cuts.empty');
 }
 
 /** «Poner a cero» está disponible salvo que ya esté a cero tras ponerlo a cero el usuario (nada que reiniciar). */
@@ -229,7 +229,7 @@ export function resetEnabled(cuts: CutsView): boolean {
 }
 
 export function resetDoneText(hhmm: string): string {
-  return hhmm ? `Contador a cero · ${hhmm}` : 'Contador a cero';
+  return hhmm ? t('remote.cuts.resetDoneAt', { time: hhmm }) : t('remote.cuts.resetDone');
 }
 
 // ---- Causas ---------------------------------------------------------------------------------------------------------
@@ -261,55 +261,66 @@ export function dominantCause(cuts: CutsView): Cause | null {
 }
 
 export function causeName(cause: Cause, mac: boolean): string {
-  if (cause === 'overload') return 'El equipo tardó en procesar';
-  if (cause === 'late') return mac ? 'El sistema llamó tarde al audio' : 'Windows llamó tarde al audio';
-  return 'La tarjeta o su driver avisó de un corte';
+  if (cause === 'overload') return t('remote.cuts.cause.overload');
+  if (cause === 'late') return mac ? t('remote.cuts.cause.lateMac') : t('remote.cuts.cause.lateWindows');
+  return t('remote.cuts.cause.driver');
 }
 
 export function causeSentence(cause: Cause): string {
-  if (cause === 'overload') return 'Los plugins y el motor no terminaron a tiempo. Suele ser la CPU al límite o un plugin pesado.';
-  if (cause === 'late') return 'El sistema tardó en atender a BacklineDSP. Suele ser otro programa, un driver o el ahorro de energía.';
-  return 'La tarjeta de sonido avisó de que perdió datos. Revisa el cable, el puerto USB y el driver.';
+  if (cause === 'overload') return t('remote.cuts.sentence.overload');
+  if (cause === 'late') return t('remote.cuts.sentence.late');
+  return t('remote.cuts.sentence.driver');
 }
 
 export function kindName(kind: CutKind, mac: boolean): string {
   switch (kind) {
     case 'overload':
-      return 'El equipo tardó en procesar';
+      return t('remote.cuts.kind.overload');
     case 'late':
-      return mac ? 'El sistema llamó tarde' : 'Windows llamó tarde';
+      return mac ? t('remote.cuts.kind.lateMac') : t('remote.cuts.kind.lateWindows');
     case 'driver':
-      return 'La tarjeta avisó de un corte';
+      return t('remote.cuts.kind.driver');
     case 'startup':
-      return 'Al arrancar el audio';
+      return t('remote.cuts.kind.startup');
     default:
-      return 'Parón del sistema';
+      return t('remote.cuts.kind.interruption');
   }
 }
 
-export const STARTUP_SENTENCE = 'Es normal algún corte en los 2 primeros segundos tras abrir el dispositivo; no se cuentan.';
-export const INTERRUPTION_SENTENCE = 'El equipo se paró más de 1 segundo (suspensión o bloqueo del sistema). No es un fallo de la mesa.';
-export const OLD_ENGINE_TEXT = 'Este motor no distingue la causa de los cortes. Actualiza BacklineDSP para ver el desglose y el historial.';
-export const NOT_COUNTED_NOTE = 'Los cortes de los primeros 2 s y los parones del sistema no se suman aquí (ver abajo).';
+// Las constantes se calculan al importar el módulo (en `es`; las leen los tests); el producto usa las funciones, que leen el
+// idioma vigente al pintar.
+export const STARTUP_SENTENCE = t('remote.cuts.sentence.startup');
+export const INTERRUPTION_SENTENCE = t('remote.cuts.sentence.interruption');
+export const OLD_ENGINE_TEXT = t('remote.cuts.oldEngine');
+export const NOT_COUNTED_NOTE = t('remote.cuts.notCounted');
+
+export const startupSentence = (): string => t('remote.cuts.sentence.startup');
+export const interruptionSentence = (): string => t('remote.cuts.sentence.interruption');
+export const oldEngineText = (): string => t('remote.cuts.oldEngine');
+export const notCountedNote = (): string => t('remote.cuts.notCounted');
 
 // ---- Último corte ---------------------------------------------------------------------------------------------------
 
 /** «Último: hace 12 s · Windows llamó tarde · 23 ms»; sin ms en `driver`; «(no cuenta)» en arranque e interrupción. */
 export function lastText(entry: CutEntryView, ageMs: number, mac: boolean): string {
-  let text = `Último: ${agoText(ageMs)} · ${kindName(entry.kind, mac)}`;
-  if (entry.kind !== 'driver' && entry.valueMs > 0) text += ` · ${ms(entry.valueMs)}`;
-  if (!countsInTotal(entry.kind)) text += ' (no cuenta)';
-  return text;
+  const args = { ago: agoText(ageMs), kind: kindName(entry.kind, mac), value: ms(entry.valueMs) };
+  const withValue = entry.kind !== 'driver' && entry.valueMs > 0;
+  const counts = countsInTotal(entry.kind);
+  if (withValue) return counts ? t('remote.cuts.lastValue', args) : t('remote.cuts.lastValueNotCounted', args);
+  return counts ? t('remote.cuts.last', args) : t('remote.cuts.lastNotCounted', args);
 }
 
 /** «Con un búfer de 5,3 ms; llevaba 3 min 40 s con el audio en marcha.»; vacío si no hay datos. */
 export function lastDetailText(entry: CutEntryView, sampleRate = 0): string {
   if (entry.periodMs <= 0) return '';
   // El búfer del momento del corte, en muestras y en ms del mismo origen («128 muestras (2,7 ms)»).
-  let text = 'Con un búfer de ';
-  text += sampleRate > 0 ? `${Math.round((entry.periodMs * sampleRate) / 1000)} muestras (${ms(entry.periodMs)})` : ms(entry.periodMs);
-  if (entry.msSinceStreamStart >= 0) text += `; llevaba ${durationText(entry.msSinceStreamStart)} con el audio en marcha`;
-  return `${text}.`;
+  const args = {
+    samples: Math.round((entry.periodMs * sampleRate) / 1000),
+    ms: ms(entry.periodMs),
+    duration: entry.msSinceStreamStart >= 0 ? durationText(entry.msSinceStreamStart) : ''
+  };
+  if (sampleRate > 0) return entry.msSinceStreamStart >= 0 ? t('remote.cuts.detail.samplesRun', args) : t('remote.cuts.detail.samples', args);
+  return entry.msSinceStreamStart >= 0 ? t('remote.cuts.detail.msRun', args) : t('remote.cuts.detail.ms', args);
 }
 
 // ---- Consejo --------------------------------------------------------------------------------------------------------
@@ -350,67 +361,140 @@ export interface Advice {
 
 /** «Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras; de 2,7 ms a 5,3 ms de latencia).» */
 export function bufferStepText(ctx: AdviceContext): string {
-  let text = 'Sube el búfer un escalón en Canales › Dispositivo';
   let next = 0;
   for (const size of ctx.bufferSizes) if (size > ctx.bufferSize && (next === 0 || size < next)) next = size;
   if (ctx.bufferSize > 0 && next > 0 && ctx.sampleRate > 0) {
     const latency = (frames: number) => ms((1000 * frames) / ctx.sampleRate);
-    text += ` (de ${ctx.bufferSize} a ${next} muestras; de ${latency(ctx.bufferSize)} a ${latency(next)} de latencia)`;
+    return t('remote.cuts.advice.bufferRange', { from: ctx.bufferSize, to: next, latencyFrom: latency(ctx.bufferSize), latencyTo: latency(next) });
   }
-  return `${text}.`;
+  return t('remote.cuts.advice.buffer');
 }
 
-const B = '{B}';
+/** Cada paso del consejo se nombra con un id; el texto sale del catálogo al construir el consejo (`stepText`). */
+type StepId =
+  | 'buffer'
+  | 'lowerLoad'
+  | 'closeUnused'
+  | 'closeOthers'
+  | 'powerPlug'
+  | 'lowLatencyApi'
+  | 'usbDirect'
+  | 'updateCardDriver'
+  | 'tryAsio'
+  | 'bypassHeaviest'
+  | 'powerUsb'
+  | 'usbNoHub'
+  | 'updateDriver'
+  | 'powerCloseOthers'
+  | 'updateAsioDriver'
+  | 'asioPanel'
+  | 'checkCablePort'
+  | 'switchAsioHeavy'
+  | 'removeHeavy'
+  | 'switchAsio'
+  | 'closePower'
+  | 'disableSaver'
+  | 'checkDevice'
+  | 'powerOnly';
 
 /**
- * La tabla de la especificación (§2.6): causa × tipo de dispositivo. `{B}` = «Sube el búfer un escalón...» con su
+ * La tabla de la especificación (§2.6): causa × tipo de dispositivo. `buffer` = «Sube el búfer un escalón...» con su
  * consecuencia. Nunca se aconseja subir el búfer con Windows Audio compartido: lo fija Windows.
  */
-const STEPS: Record<BackendKind, Record<Cause, string[]>> = {
+const STEPS: Record<BackendKind, Record<Cause, StepId[]>> = {
   windowsShared: {
-    overload: [
-      'Baja la carga: pon en bypass el plugin más pesado o quita uno (mira «CPU» en la barra).',
-      'Cierra los programas que no uses. El búfer lo fija Windows: aquí no se puede cambiar.'
-    ],
-    late: ['Cierra otros programas abiertos.', 'Pon el plan de energía en «Alto rendimiento» y enchufa el portátil.', 'Para directo, cambia a la API de baja latencia de tu tarjeta (ASIO).'],
-    driver: ['Revisa el cable y el puerto USB (prueba otro puerto directo, sin concentrador).', 'Actualiza el driver de la tarjeta.', 'Si persiste, prueba el modo ASIO de la tarjeta.']
+    overload: ['lowerLoad', 'closeUnused'],
+    late: ['closeOthers', 'powerPlug', 'lowLatencyApi'],
+    driver: ['usbDirect', 'updateCardDriver', 'tryAsio']
   },
   windowsExclusive: {
-    overload: [B, 'Quita o pon en bypass el plugin más pesado.'],
-    late: ['Cierra otros programas abiertos.', 'Pon el plan de energía en «Alto rendimiento» y desactiva el ahorro de USB.', B],
-    driver: ['Revisa el cable y el puerto USB, sin concentrador.', B, 'Actualiza el driver.']
+    overload: ['buffer', 'bypassHeaviest'],
+    late: ['closeOthers', 'powerUsb', 'buffer'],
+    driver: ['usbNoHub', 'buffer', 'updateDriver']
   },
   asio: {
-    overload: [B, 'Quita o pon en bypass el plugin más pesado.'],
-    late: [B, 'Pon el plan de energía en «Alto rendimiento» y cierra otros programas.', 'Actualiza el driver ASIO.'],
-    driver: ['Sube el búfer en el panel de control del driver ASIO de la tarjeta (a veces es distinto al de BacklineDSP).', 'Revisa el cable y el puerto.', 'Actualiza el driver.']
+    overload: ['buffer', 'bypassHeaviest'],
+    late: ['buffer', 'powerCloseOthers', 'updateAsioDriver'],
+    driver: ['asioPanel', 'checkCablePort', 'updateDriver']
   },
   directSound: {
-    overload: ['Cambia a ASIO o a Windows Audio si tu tarjeta lo ofrece (DirectSound añade mucha latencia y no es fiable en directo).', 'Quita un plugin pesado.'],
-    late: ['Cambia a ASIO o a Windows Audio.', 'Cierra otros programas y pon el plan de energía en «Alto rendimiento».'],
-    driver: ['Cambia a ASIO o a Windows Audio.', 'Revisa el cable y el puerto.']
+    overload: ['switchAsioHeavy', 'removeHeavy'],
+    late: ['switchAsio', 'closePower'],
+    driver: ['switchAsio', 'checkCablePort']
   },
   coreAudio: {
-    overload: [B, 'Quita o pon en bypass el plugin más pesado.'],
-    late: ['Cierra otros programas abiertos.', 'Desactiva el «Ahorro de energía» del sistema.', B],
-    driver: ['Revisa el cable y el puerto.', B, 'Actualiza el driver.']
+    overload: ['buffer', 'bypassHeaviest'],
+    late: ['closeOthers', 'disableSaver', 'buffer'],
+    driver: ['checkCablePort', 'buffer', 'updateDriver']
   },
   unknown: {
-    overload: ['Quita o pon en bypass el plugin más pesado.', 'Revisa el dispositivo en Canales › Dispositivo.'],
-    late: ['Cierra otros programas abiertos.', 'Pon el plan de energía en «Alto rendimiento».'],
-    driver: ['Revisa el cable y el puerto.', 'Actualiza el driver.']
+    overload: ['bypassHeaviest', 'checkDevice'],
+    late: ['closeOthers', 'powerOnly'],
+    driver: ['checkCablePort', 'updateDriver']
   }
 };
 
-function changesDevice(step: string): boolean {
-  return step === B || step.startsWith('Cambia a ASIO') || step.startsWith('Revisa el dispositivo');
+/** Los pasos que mandan cambiar algo del dispositivo (con SHOW activo no se pueden hacer). */
+const DEVICE_STEPS: ReadonlySet<StepId> = new Set<StepId>(['buffer', 'switchAsioHeavy', 'switchAsio', 'checkDevice']);
+
+function stepText(step: StepId, ctx: AdviceContext): string {
+  switch (step) {
+    case 'buffer':
+      return bufferStepText(ctx);
+    case 'lowerLoad':
+      return t('remote.cuts.step.lowerLoad');
+    case 'closeUnused':
+      return t('remote.cuts.step.closeUnused');
+    case 'closeOthers':
+      return t('remote.cuts.step.closeOthers');
+    case 'powerPlug':
+      return t('remote.cuts.step.powerPlug');
+    case 'lowLatencyApi':
+      return t('remote.cuts.step.lowLatencyApi');
+    case 'usbDirect':
+      return t('remote.cuts.step.usbDirect');
+    case 'updateCardDriver':
+      return t('remote.cuts.step.updateCardDriver');
+    case 'tryAsio':
+      return t('remote.cuts.step.tryAsio');
+    case 'bypassHeaviest':
+      return t('remote.cuts.step.bypassHeaviest');
+    case 'powerUsb':
+      return t('remote.cuts.step.powerUsb');
+    case 'usbNoHub':
+      return t('remote.cuts.step.usbNoHub');
+    case 'updateDriver':
+      return t('remote.cuts.step.updateDriver');
+    case 'powerCloseOthers':
+      return t('remote.cuts.step.powerCloseOthers');
+    case 'updateAsioDriver':
+      return t('remote.cuts.step.updateAsioDriver');
+    case 'asioPanel':
+      return t('remote.cuts.step.asioPanel');
+    case 'checkCablePort':
+      return t('remote.cuts.step.checkCablePort');
+    case 'switchAsioHeavy':
+      return t('remote.cuts.step.switchAsioHeavy');
+    case 'removeHeavy':
+      return t('remote.cuts.step.removeHeavy');
+    case 'switchAsio':
+      return t('remote.cuts.step.switchAsio');
+    case 'closePower':
+      return t('remote.cuts.step.closePower');
+    case 'disableSaver':
+      return t('remote.cuts.step.disableSaver');
+    case 'checkDevice':
+      return t('remote.cuts.step.checkDevice');
+    default:
+      return t('remote.cuts.step.powerOnly');
+  }
 }
 
 export function adviceFor(cuts: CutsView, backend: BackendKind, ctx: AdviceContext): Advice {
-  const nothing: Advice = { mode: 'nothing', text: 'No hace falta tocar nada.', items: [], pointsToDevice: false };
+  const nothing: Advice = { mode: 'nothing', text: t('remote.cuts.advice.nothing'), items: [], pointsToDevice: false };
   if (cuts.total === 0) return nothing;
   if (cuts.total < MIN_CUTS_FOR_ADVICE) {
-    return { mode: 'observe', text: 'Con tan pocos cortes puede ser casual. Pon a cero y sigue observando antes de cambiar nada.', items: [], pointsToDevice: false };
+    return { mode: 'observe', text: t('remote.cuts.advice.observe'), items: [], pointsToDevice: false };
   }
   const dominant = dominantCause(cuts);
   if (!dominant) return nothing;
@@ -424,10 +508,10 @@ export function adviceFor(cuts: CutsView, backend: BackendKind, ctx: AdviceConte
   for (const cause of chosen) {
     const texts: string[] = [];
     for (const step of STEPS[backend][cause]) {
-      let text = step === B ? bufferStepText(ctx) : step;
-      if (changesDevice(step)) {
+      let text = stepText(step, ctx);
+      if (DEVICE_STEPS.has(step)) {
         advice.pointsToDevice = true;
-        if (ctx.showMode) text += ' Con SHOW activo no puedes cambiarlo; hazlo en el descanso.';
+        if (ctx.showMode) text = t('remote.cuts.advice.showSuffix', { step: text });
       }
       texts.push(text);
     }

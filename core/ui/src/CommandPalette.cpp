@@ -2,6 +2,7 @@
 
 #include "backlinedsp/ui/ConsoleStyle.h"
 #include "backlinedsp/ui/HelpTexts.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include <algorithm>
 
@@ -58,9 +59,8 @@ public:
         {
             g.setColour(th.textSecondary());
             g.setFont(th.uiFont(d));
-            g.drawFittedText(juce::String::fromUTF8("Sin resultados"),
-                             getLocalBounds().withHeight(rowH).reduced(m.margin, 0), juce::Justification::centredLeft,
-                             1);
+            g.drawFittedText(ui::tr("app.palette.empty"), getLocalBounds().withHeight(rowH).reduced(m.margin, 0),
+                             juce::Justification::centredLeft, 1);
             return;
         }
         const auto clip = g.getClipBounds();
@@ -143,7 +143,7 @@ private:
 
 CommandPalette::CommandPalette()
 {
-    setTitle(utf8("Paleta de comandos"));
+    setTitle(ui::tr("app.palette.title"));
     setWantsKeyboardFocus(true);
     setLookAndFeel(&laf_);
 
@@ -151,7 +151,7 @@ CommandPalette::CommandPalette()
     editor_->setMultiLine(false);
     editor_->setReturnKeyStartsNewLine(false);
     editor_->setInputRestrictions(60);
-    editor_->setTitle(utf8("Buscar comando"));
+    editor_->setTitle(ui::tr("app.palette.search.a11y"));
     editor_->onTextChange = [this] { refilter(); };
     help::set(*editor_, "palette.search"); // WS-160
     addAndMakeVisible(*editor_);
@@ -217,7 +217,7 @@ void CommandPalette::styleChanged()
     editor_->setColour(juce::TextEditor::focusedOutlineColourId, th.focusRing());
     editor_->setColour(juce::CaretComponent::caretColourId, th.textPrimary());
     editor_->setColour(juce::TextEditor::highlightColourId, th.selection());
-    editor_->setTextToShowWhenEmpty(utf8("Buscar comando…"), th.textSecondary());
+    editor_->setTextToShowWhenEmpty(ui::tr("app.palette.search.placeholder"), th.textSecondary());
     editor_->setIndents(metricsFor(d).margin, (metricsFor(d).controlHeight - metricsFor(d).fontHeight) / 2 - 2);
     resized();
     rows_->repaint();
@@ -411,7 +411,6 @@ void CommandPalette::paint(juce::Graphics& g)
     g.drawRoundedRectangle(box_.toFloat().reduced(0.5f), th.cornerRadius(), th.hairline());
     g.setColour(th.textSecondary());
     g.setFont(th.uiFontAt(d, static_cast<float>(metricsFor(d).fontHeight) - 1.0f));
-    g.drawFittedText(utf8("Flechas: elegir  ·  Intro: ejecutar  ·  Esc: cerrar"), footer_,
-                     juce::Justification::centredLeft, 1);
+    g.drawFittedText(ui::tr("app.palette.footer"), footer_, juce::Justification::centredLeft, 1);
 }
 } // namespace backlinedsp::ui

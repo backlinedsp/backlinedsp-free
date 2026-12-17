@@ -157,7 +157,7 @@ describe('estructura: ninguna capa fija sobre los controles de directo', () => {
     expect(read('CortesSheet.svelte')).not.toMatch(/'live'|tab\b/);
     // Directo contiene los controles que `placements` da por presentes en el contenido.
     const live = read('LiveScreen.svelte');
-    for (const label of ['aria-label="Cue anterior"', 'aria-label="Cue siguiente"', 'class="fire primary"', 'store.panicTap()']) {
+    for (const label of ["aria-label={t('remote.cue.prev')}", "aria-label={t('remote.cue.next')}", 'class="fire primary"', 'store.panicTap()']) {
       expect(live).toContain(label);
     }
     expect(isCompactBar(599)).toBe(true);

@@ -4,6 +4,7 @@
 #include "backlinedsp/ui/HelpTexts.h"
 #include "backlinedsp/ui/Icons.h"
 #include "backlinedsp/ui/KeyBridge.h"
+#include "backlinedsp/ui/rack/RackLogic.h"
 #include "backlinedsp/ui/rack/SnapshotLogic.h"
 
 #include <algorithm>
@@ -83,7 +84,8 @@ NumberStepper::NumberStepper(juce::String caption, int minimum, int maximum, boo
     {
         const auto text = (d < 0 ? utf8("\xe2\x88\x92") : juce::String("+")) + juce::String(std::abs(d));
         auto b = std::make_unique<WsButton>(text);
-        b->setTitle(caption_ + ": " + (d < 0 ? "menos " : "mas ") + juce::String(std::abs(d)));
+        b->setTitle(tr(d < 0 ? "app.cues.stepper.minus" : "app.cues.stepper.plus",
+                       {{"caption", caption_.toStdString()}, {"step", std::abs(d)}}));
         help::set(*b, d == -10 ? "stepper.minus10"
                                : (d == -1 ? "stepper.minus1" : (d == 1 ? "stepper.plus1" : "stepper.plus10")));
         b->onClick = [this, d] { step(d); };
@@ -123,7 +125,7 @@ void NumberStepper::updateButtons()
         const bool canMove = stepNumber(value_, deltas_[i], min_, max_) != value_;
         buttons_[i]->setAlpha(canMove ? 1.0f : 0.45f);
     }
-    setDescription(caption_ + " " + juce::String(value_));
+    setDescription(tr("app.cues.stepper.value", {{"caption", caption_.toStdString()}, {"value", value_}}));
 }
 
 int NumberStepper::idealWidth() const
@@ -178,7 +180,7 @@ void SwatchButton::setSwatch(std::uint32_t argb, bool selected, const juce::Stri
     argb_ = argb;
     selected_ = selected;
     setTitle(name);
-    setDescription(selected ? utf8("seleccionado") : juce::String());
+    setDescription(selected ? tr("app.cues.colour.selected") : juce::String());
     setWantsKeyboardFocus(true);
     repaint();
 }
@@ -248,11 +250,17 @@ void SnapshotRow::setData(int number, const SnapshotView& view, bool selected, b
     view_ = view;
     selected_ = selected;
     active_ = active;
-    const auto name = fromStd(view_.name);
-    recall_.setTitle("Recall " + juce::String(number_) + ": " + name);
+    recall_.setTitle(tr("app.cues.row.recall", {{"number", number_}, {"name", view_.name}}));
     setTitle(fromStd(cueLabel(number_, view_.name)));
-    setDescription(juce::String(active_ ? "activo. " : "") + (selected_ ? "seleccionado. " : "") +
-                   fromStd(triggerText(view_.trigger)));
+    const auto trigger = triggerText(view_.trigger);
+    if (active_ && selected_)
+        setDescription(tr("app.cues.row.descActiveSelected", {{"trigger", trigger}}));
+    else if (active_)
+        setDescription(tr("app.cues.row.descActive", {{"trigger", trigger}}));
+    else if (selected_)
+        setDescription(tr("app.cues.row.descSelected", {{"trigger", trigger}}));
+    else
+        setDescription(fromStd(trigger));
     repaint();
 }
 
@@ -324,9 +332,7 @@ void SnapshotRow::paint(juce::Graphics& g)
     if (active_)
     {
         const auto activeFont = t.uiFont(density());
-        juce::String mark = utf8("\xe2\x97\x8f ACTIVO");
-        if (!pc.empty())
-            mark += utf8("  \xc2\xb7  ");
+        const juce::String mark = pc.empty() ? tr("app.cues.row.active") : tr("app.cues.row.activeThenTrigger");
         const int markW = juce::GlyphArrangement::getStringWidthInt(activeFont, mark);
         g.setFont(activeFont);
         g.drawFittedText(mark, area.removeFromLeft(markW), juce::Justification::topLeft, 1);
@@ -343,7 +349,7 @@ void SnapshotRow::paint(juce::Graphics& g)
 // ---------------------------------------------------------------------------------------------------------------------
 SnapshotsView::SnapshotsView(IRackSource& source) : source_(source)
 {
-    setTitle("Cues");
+    setTitle(tr("app.cues.title"));
     for (auto* c : std::initializer_list<juce::Component*>{
              &save_,      &viewport_, &rename_,      &renameOk_,      &renameCancel_,   &renameEditor_,
              &prev_,      &next_,     &recall_,      &update_,        &delete_,         &channel_,
@@ -356,9 +362,9 @@ SnapshotsView::SnapshotsView(IRackSource& source) : source_(source)
     viewport_.setScrollBarsShown(true, false);
     viewport_.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::nonHover);
 
-    prev_.setTitle("Cue anterior");
-    next_.setTitle("Cue siguiente");
-    save_.setTitle("Guardar nuevo cue");
+    prev_.setTitle(tr("app.cues.prev.title"));
+    next_.setTitle(tr("app.cues.next.title"));
+    save_.setTitle(tr("app.cues.save.title"));
     help::set(save_, "cues.save");
     help::set(rename_, "cues.rename");
     help::set(renameOk_, "cues.rename-ok");
@@ -384,7 +390,7 @@ SnapshotsView::SnapshotsView(IRackSource& source) : source_(source)
     renameEditor_.setMultiLine(false);
     renameEditor_.setReturnKeyStartsNewLine(false);
     renameEditor_.setSelectAllWhenFocused(true);
-    renameEditor_.setTitle("Nuevo nombre del cue");
+    renameEditor_.setTitle(tr("app.cues.rename.editor"));
     renameEditor_.onReturnKey = [this] { commitRename(renameEditor_.getText()); };
     renameEditor_.onEscapeKey = [this] { cancelRename(); };
 
@@ -399,7 +405,7 @@ SnapshotsView::SnapshotsView(IRackSource& source) : source_(source)
 
     // WS-103: tecla de disparo y «Sin color»
     noColour_.onClick = [this] { clearColour(); };
-    noColour_.setTitle("Quitar el color del cue");
+    noColour_.setTitle(tr("app.cues.colour.none.title"));
     keyButton_.onClick = [this]
     {
         if (capturing_)
@@ -408,9 +414,9 @@ SnapshotsView::SnapshotsView(IRackSource& source) : source_(source)
             beginKeyCapture();
     };
     keyClear_.onClick = [this] { clearKey(); };
-    keyClear_.setTitle("Quitar la tecla de disparo del cue");
+    keyClear_.setTitle(tr("app.cues.key.clear.title"));
     keyReassign_.onClick = [this] { confirmKeyReassign(); };
-    keyReassign_.setTitle("Quitar la tecla al otro cue y asignarla a este");
+    keyReassign_.setTitle(tr("app.cues.key.reassign.title"));
     keyCancel_.onClick = [this] { cancelKeyReassign(); };
 
     save_.onClick = [this] { saveNew(); };
@@ -424,8 +430,7 @@ SnapshotsView::SnapshotsView(IRackSource& source) : source_(source)
     triggersToggle_.onClick = [this] { setTriggersOpen(!triggersOpen_); };
     showAllButton_.setVisible(false);
     // WS-081: el concepto de «safe» (proteger canales o plugins del recall) es de Pro; en Free solo se explica.
-    recall_.setHelpText(
-        utf8("Aplica el cue. Pro: proteger del recall (canales o plugins \"safe\") no existe en Free."));
+    recall_.setHelpText(tr("app.cues.recall.help"));
     update_.onClick = [this] { updateSelected(); };
     assign_.onClick = [this] { assignTrigger(); };
     clear_.onClick = [this] { clearTrigger(); };
@@ -437,7 +442,7 @@ SnapshotsView::SnapshotsView(IRackSource& source) : source_(source)
     delete_.onArmed = [this]
     {
         if (onStatus)
-            onStatus(utf8("Mant\xc3\xa9n pulsado 1 s para borrar el cue"), NoticeClass::GestureHint);
+            onStatus(tr("app.cues.delete.hint"), NoticeClass::GestureHint);
     };
     delete_.onBlocked = [this]
     {
@@ -501,7 +506,7 @@ bool SnapshotsView::requireSelection()
     if (selectedView() != nullptr)
         return true;
     if (onStatus)
-        onStatus(utf8("No hay ning\xc3\xban cue seleccionado"), NoticeClass::CommandError);
+        onStatus(tr("app.cues.status.noSelection"), NoticeClass::CommandError);
     return false;
 }
 
@@ -584,6 +589,7 @@ void SnapshotsView::refresh()
     rebuildRows();
 
     const auto* sv = selectedView();
+    lines_ = sv != nullptr ? snapshotLines(st, *sv) : SnapshotLines{}; // WS-317
     const float on = sv != nullptr ? 1.0f : 0.45f;
     for (auto* c :
          std::initializer_list<juce::Component*>{&rename_, &recall_, &update_, &assign_, &clear_, &channel_, &program_})
@@ -592,7 +598,7 @@ void SnapshotsView::refresh()
     {
         swatches_[i]->setAlpha(on);
         swatches_[i]->setSwatch(kSnapshotColours[i], sv != nullptr && sv->colourArgb == kSnapshotColours[i],
-                                utf8("Color ") + juce::String(static_cast<int>(i) + 1));
+                                tr("app.cues.colour.name", {{"number", static_cast<int>(i) + 1}}));
     }
     noColour_.setAlpha(on);
     noColour_.setSelected(sv != nullptr && sv->colourArgb == 0);
@@ -632,10 +638,9 @@ juce::String SnapshotsView::diffHeading() const
     if (selectedView() == nullptr)
         return {};
     if (diff_.empty())
-        return selectedIsActive() ? utf8("Sin cambios desde el recall")
-                                  : utf8("Sin cambios: el estado actual ya coincide con este cue");
-    return (selectedIsActive() ? utf8("Cambios desde el recall (") : utf8("Qué cambiará (")) +
-           juce::String(diff_.total) + ")";
+        return selectedIsActive() ? tr("app.cues.diff.noChangesActive") : tr("app.cues.diff.noChanges");
+    return tr(selectedIsActive() ? "app.cues.diff.headingActive" : "app.cues.diff.headingNext",
+              {{"count", diff_.total}});
 }
 
 void SnapshotsView::setShowAll(bool showAll)
@@ -643,7 +648,7 @@ void SnapshotsView::setShowAll(bool showAll)
     if (showAll_ == showAll)
         return;
     showAll_ = showAll;
-    showAllButton_.setText(showAll_ ? utf8("Mostrar menos") : utf8("Mostrar todo"));
+    showAllButton_.setText(showAll_ ? tr("app.cues.showLess") : tr("app.cues.showAll"));
     repaint(diffListArea_);
 }
 
@@ -652,7 +657,7 @@ void SnapshotsView::refreshDiff()
     diff_ = diffAgainstSnapshot(source_.state(), selectedIndex());
     const bool active = selectedIsActive();
     const auto recallText = fromStd(recallButtonText(diff_.total));
-    const auto updateText = active && !diff_.empty() ? utf8("Actualizar con estos cambios") : utf8("Actualizar");
+    const auto updateText = active && !diff_.empty() ? tr("app.cues.update.withChanges") : tr("app.cues.update");
     bool hasDetail = false;
     for (const auto& channel : diff_.channels)
         for (const auto& item : channel.items)
@@ -663,11 +668,10 @@ void SnapshotsView::refreshDiff()
     recallText_ = recallText;
     updateText_ = updateText;
     recall_.setText(recallText);
-    recall_.setTitle(diff_.empty() ? utf8("Recall del cue seleccionado")
-                                   : utf8("Recall del cue seleccionado, ") + fromStd(changesText(diff_.total)));
+    recall_.setTitle(diff_.empty() ? tr("app.cues.recall.title")
+                                   : tr("app.cues.recall.titleChanges", {{"count", diff_.total}}));
     update_.setText(updateText);
-    update_.setTitle(active && !diff_.empty() ? utf8("Actualizar cue con estos cambios")
-                                              : utf8("Actualizar cue con el estado actual"));
+    update_.setTitle(active && !diff_.empty() ? tr("app.cues.update.titleChanges") : tr("app.cues.update.title"));
     showAllButton_.setVisible(showButton);
     if (relayout)
         resized();
@@ -689,7 +693,7 @@ void SnapshotsView::select(int index)
 void SnapshotsView::saveNew()
 {
     const auto r = source_.saveSnapshot("");
-    report(r, utf8("Cue guardado"));
+    report(r, tr("app.cues.status.saved"));
     if (r == CommandResult::Ok)
         select(static_cast<int>(source_.state().snapshots.size()) - 1);
 }
@@ -697,7 +701,7 @@ void SnapshotsView::saveNew()
 void SnapshotsView::updateSelected()
 {
     if (requireSelection())
-        report(source_.updateSnapshot(selectedId_), utf8("Cue actualizado con el estado actual"));
+        report(source_.updateSnapshot(selectedId_), tr("app.cues.status.updated"));
 }
 
 void SnapshotsView::recallSelected()
@@ -712,7 +716,7 @@ void SnapshotsView::recallIndex(int index)
     if (index < 0 || index >= static_cast<int>(st.snapshots.size()))
         return;
     const auto& sv = st.snapshots[static_cast<std::size_t>(index)];
-    report(source_.recallSnapshot(sv.id), utf8("Recall: ") + fromStd(sv.name));
+    report(source_.recallSnapshot(sv.id), tr("app.cues.status.recalled", {{"name", sv.name}}));
 }
 
 void SnapshotsView::step(int delta)
@@ -720,7 +724,8 @@ void SnapshotsView::step(int delta)
     const auto r = source_.stepSnapshot(delta);
     const auto& st = source_.state();
     report(r, st.activeSnapshotIndex >= 0
-                  ? utf8("Recall: ") + fromStd(st.snapshots[static_cast<std::size_t>(st.activeSnapshotIndex)].name)
+                  ? tr("app.cues.status.recalled",
+                       {{"name", st.snapshots[static_cast<std::size_t>(st.activeSnapshotIndex)].name}})
                   : juce::String());
     if (r == CommandResult::Ok)
         select(st.activeSnapshotIndex);
@@ -754,13 +759,13 @@ void SnapshotsView::commitRename(const juce::String& newName)
     if (name.isEmpty())
     {
         if (onStatus)
-            onStatus(utf8("El nombre no puede estar vac\xc3\xado"), NoticeClass::CommandError);
+            onStatus(tr("app.cues.status.nameEmpty"), NoticeClass::CommandError);
         return;
     }
     if (!requireSelection())
         return;
     renaming_ = false;
-    report(source_.renameSnapshot(selectedId_, name.toStdString()), utf8("Cue renombrado"));
+    report(source_.renameSnapshot(selectedId_, name.toStdString()), tr("app.cues.status.renamed"));
     resized();
     repaint();
 }
@@ -769,13 +774,13 @@ void SnapshotsView::setColourIndex(int index)
 {
     if (index < 0 || index >= static_cast<int>(std::size(kSnapshotColours)) || !requireSelection())
         return;
-    report(source_.setSnapshotColour(selectedId_, kSnapshotColours[index]), utf8("Color cambiado"));
+    report(source_.setSnapshotColour(selectedId_, kSnapshotColours[index]), tr("app.cues.status.colourChanged"));
 }
 
 void SnapshotsView::clearColour()
 {
     if (requireSelection())
-        report(source_.setSnapshotColour(selectedId_, 0), utf8("Color quitado"));
+        report(source_.setSnapshotColour(selectedId_, 0), tr("app.cues.status.colourRemoved"));
 }
 
 // ---- WS-103: tecla de disparo
@@ -811,8 +816,7 @@ void SnapshotsView::beginKeyCapture()
     if (!keyCaptureAvailable())
     {
         if (onStatus)
-            onStatus(utf8("La tecla se asigna con un teclado físico: en modo Táctil no hay captura."),
-                     NoticeClass::CommandError);
+            onStatus(tr("app.cues.key.noCaptureTouch"), NoticeClass::CommandError);
         return;
     }
     if (showMode_)
@@ -860,7 +864,7 @@ bool SnapshotsView::handleCaptureKey(const KeyChord& chord)
     case KeyCaptureStep::Kind::Same:
         endCapture();
         if (onStatus)
-            onStatus(utf8("Esa ya es la tecla de este cue"), NoticeClass::CommandError);
+            onStatus(tr("app.cues.status.sameKey"), NoticeClass::CommandError);
         break;
     case KeyCaptureStep::Kind::Conflict:
         capturing_ = false;
@@ -872,7 +876,7 @@ bool SnapshotsView::handleCaptureKey(const KeyChord& chord)
     case KeyCaptureStep::Kind::Assign:
         endCapture();
         report(source_.setSnapshotKeyTrigger(selectedId_, step.assessment.text),
-               utf8("Tecla asignada: ") + fromStd(snapshotKeyText(step.assessment.text, runsOnMac())));
+               tr("app.cues.status.keyAssigned", {{"key", snapshotKeyText(step.assessment.text, runsOnMac())}}));
         break;
     }
     return true;
@@ -883,7 +887,7 @@ void SnapshotsView::clearKey()
     if (!requireSelection())
         return;
     endCapture();
-    report(source_.setSnapshotKeyTrigger(selectedId_, ""), utf8("Tecla quitada"));
+    report(source_.setSnapshotKeyTrigger(selectedId_, ""), tr("app.cues.status.keyRemoved"));
 }
 
 void SnapshotsView::confirmKeyReassign()
@@ -901,8 +905,8 @@ void SnapshotsView::confirmKeyReassign()
         return;
     }
     report(source_.setSnapshotKeyTrigger(selectedId_, text),
-           utf8("Tecla reasignada: ") + fromStd(snapshotKeyText(text, runsOnMac())) + utf8(" (antes la usaba «") +
-               fromStd(verdict.otherName) + utf8("»)"));
+           tr("app.cues.status.keyReassigned",
+              {{"key", snapshotKeyText(text, runsOnMac())}, {"name", verdict.otherName}}));
 }
 
 void SnapshotsView::cancelKeyReassign()
@@ -915,12 +919,12 @@ juce::String SnapshotsView::keyMessage() const
     if (conflict_)
         return fromStd(keyInUseText(*conflict_));
     if (capturing_)
-        return keyReason_.isNotEmpty() ? keyReason_ + utf8(" Esc cancela.")
-                                       : utf8("Esc cancela · Retroceso quita la tecla");
+        return keyReason_.isNotEmpty() ? tr("app.cues.key.captureReason", {{"reason", keyReason_.toStdString()}})
+                                       : tr("app.cues.key.capturing");
     if (showMode_)
-        return utf8("Bloqueado por el modo SHOW");
+        return tr("app.cues.key.showLocked");
     if (!keyCaptureAvailable())
-        return utf8("Sin teclado físico no se puede capturar la tecla");
+        return tr("app.cues.key.noKeyboard");
     return {};
 }
 
@@ -929,12 +933,16 @@ void SnapshotsView::refreshKeyControls()
     const auto* sv = selectedView();
     const bool has = sv != nullptr && !sv->keyTrigger.empty();
     const auto label = sv != nullptr ? fromStd(snapshotKeyText(sv->keyTrigger, runsOnMac())) : juce::String();
-    keyButton_.setText(capturing_ ? utf8("Pulsa una tecla…") : (has ? utf8("Tecla: ") + label : utf8("Sin tecla")));
+    keyButton_.setText(
+        capturing_ ? tr("app.cues.key.press")
+                   : (has ? tr("app.cues.key.button", {{"key", label.toStdString()}}) : tr("app.cues.key.none")));
     keyButton_.setSelected(capturing_);
-    keyButton_.setTitle(utf8("Tecla de disparo del cue: ") + (has ? label : utf8("sin tecla")) +
-                        (keyCaptureAvailable()
-                             ? utf8(". Pulsa para elegir otra")
-                             : utf8(". Asignarla requiere un teclado físico, no disponible en modo Táctil")));
+    if (keyCaptureAvailable())
+        keyButton_.setTitle(has ? tr("app.cues.key.titleSet", {{"key", label.toStdString()}})
+                                : tr("app.cues.key.titleNone"));
+    else
+        keyButton_.setTitle(has ? tr("app.cues.key.titleSetTouch", {{"key", label.toStdString()}})
+                                : tr("app.cues.key.titleNoneTouch"));
     keyButton_.setAlpha(sv == nullptr ? 0.45f : ((showMode_ || !keyCaptureAvailable()) ? 0.6f : 1.0f));
     keyClear_.setAlpha(sv == nullptr || showMode_ ? 0.45f : 1.0f);
     const auto sig = keyButton_.text() + "|" + juce::String(has ? 1 : 0) + juce::String(conflict_ ? 1 : 0) +
@@ -980,14 +988,13 @@ void SnapshotsView::assignTrigger()
     const MidiProgramChange pc{channel_.value(), program_.value()};
     const auto dup = duplicateTriggerIndex(source_.state(), selectedId_, pc);
     report(source_.setSnapshotTrigger(selectedId_, pc),
-           utf8("Program Change asignado") +
-               (dup ? utf8(" (tambi\xc3\xa9n lo usa el cue ") + juce::String(*dup + 1) + ")" : juce::String()));
+           dup ? tr("app.cues.status.pcAssignedAlso", {{"number", *dup + 1}}) : tr("app.cues.status.pcAssigned"));
 }
 
 void SnapshotsView::clearTrigger()
 {
     if (requireSelection())
-        report(source_.setSnapshotTrigger(selectedId_, std::nullopt), utf8("Program Change quitado"));
+        report(source_.setSnapshotTrigger(selectedId_, std::nullopt), tr("app.cues.status.pcRemoved"));
 }
 
 void SnapshotsView::deleteSelected()
@@ -996,7 +1003,7 @@ void SnapshotsView::deleteSelected()
     if (idx < 0)
         return;
     const auto r = source_.deleteSnapshot(selectedId_);
-    report(r, utf8("Cue borrado"));
+    report(r, tr("app.cues.status.deleted"));
     if (r == CommandResult::Ok)
     {
         selectedId_ = SnapshotId{};
@@ -1055,7 +1062,8 @@ void SnapshotsView::resized()
     d.removeFromTop(m.gap);
 
     auto colourRow = d.removeFromTop(ctl);
-    colourLabelArea_ = colourRow.removeFromLeft(console::headerWidth(density(), "Color") + m.gap * 2);
+    colourLabelArea_ =
+        colourRow.removeFromLeft(console::headerWidth(density(), tr("app.cues.colour.heading")) + m.gap * 2);
     for (auto& s : swatches_)
     {
         s->setBounds(colourRow.removeFromLeft(ctl));
@@ -1069,8 +1077,7 @@ void SnapshotsView::resized()
     const int prevW = ctl + 8;
     const int recallW = std::max(recall_.idealWidth(), 120);
     const int updateW = std::max(update_.idealWidth(), 130);
-    const int deleteW =
-        std::max(220, textWidth(theme().uiFont(density()), utf8("Borrar (mantén 1 s)")) + 2 * spacing::l);
+    const int deleteW = std::max(220, textWidth(theme().uiFont(density()), tr("app.cues.delete")) + 2 * spacing::l);
     const int oneRow = prevW + m.gap + recallW + m.gap + prevW + m.gap * 3 + updateW + m.gap + deleteW;
     const bool oneRowFits = oneRow <= d.getWidth();
     auto bottomRow = d.removeFromBottom(ctl);
@@ -1114,7 +1121,7 @@ void SnapshotsView::resized()
     keyReassign_.setVisible(triggersOpen_ && conflict);
     keyCancel_.setVisible(triggersOpen_ && conflict);
     keyMsgArea_ = {};
-    triggersToggle_.setText(utf8("Disparadores · ") + utf8(triggersOpen_ ? "ocultar" : "mostrar"));
+    triggersToggle_.setText(tr(triggersOpen_ ? "app.cues.triggers.hide" : "app.cues.triggers.show"));
     const int toggleW = std::max(triggersToggle_.idealWidth(), 170);
     if (triggersOpen_)
     {
@@ -1253,7 +1260,7 @@ void SnapshotsView::paintDiff(juce::Graphics& g, juce::Rectangle<int> area)
     if (!diff_.missing.empty())
     {
         Line line;
-        line.head = utf8("Faltan en la sesión");
+        line.head = tr("app.cues.diff.missingHead");
         for (const auto& item : diff_.missing)
             line.chips.push_back({Icon::Warning, fromStd(item.chip), true});
         lines.push_back(std::move(line));
@@ -1276,7 +1283,7 @@ void SnapshotsView::paintDiff(juce::Graphics& g, juce::Rectangle<int> area)
         {
             g.setColour(t.textSecondary());
             g.setFont(t.uiFont(density()));
-            g.drawFittedText(utf8("… y ") + juce::String(static_cast<int>(lines.size()) - i) + utf8(" líneas más"), row,
+            g.drawFittedText(tr("app.cues.diff.moreLines", {{"count", static_cast<int>(lines.size()) - i}}), row,
                              juce::Justification::centredLeft, 1);
             break;
         }
@@ -1339,8 +1346,7 @@ void SnapshotsView::paint(juce::Graphics& g)
     {
         g.setColour(t.textSecondary());
         g.setFont(t.uiFont(density()));
-        g.drawFittedText(utf8("No hay cues. Pulsa \xc2\xabGuardar nuevo\xc2\xbb para capturar el estado actual."),
-                         panelArea_.reduced(m.margin * 2), juce::Justification::centred, 3);
+        g.drawFittedText(tr("app.cues.empty"), panelArea_.reduced(m.margin * 2), juce::Justification::centred, 3);
         return;
     }
 
@@ -1359,14 +1365,13 @@ void SnapshotsView::paint(juce::Graphics& g)
                          juce::Justification::centredLeft, 1);
     }
 
-    console::drawHeader(g, t, density(), "Color", colourLabelArea_);
+    console::drawHeader(g, t, density(), tr("app.cues.colour.heading"), colourLabelArea_);
 
     // Qué incluye el snapshot: canales y plugins.
     const auto drawList =
         [&](juce::Rectangle<int> area, const juce::String& heading, const std::vector<std::string>& lines)
     {
-        console::drawHeader(g, t, density(), heading + " (" + juce::String(static_cast<int>(lines.size())) + ")",
-                            area.removeFromTop(m.fontHeight + 8));
+        console::drawHeader(g, t, density(), heading, area.removeFromTop(m.fontHeight + 8));
         const int lineH = m.fontHeight + 8;
         const int fit = std::max(area.getHeight() / lineH, 0);
         const auto uiFont =
@@ -1377,8 +1382,7 @@ void SnapshotsView::paint(juce::Graphics& g)
             const bool last = i == fit - 1 && static_cast<int>(lines.size()) > fit;
             g.setColour(t.textPrimary());
             drawMixedLine(g,
-                          last ? utf8("\xe2\x80\xa6 y ") + juce::String(static_cast<int>(lines.size()) - i) +
-                                     utf8(" m\xc3\xa1s")
+                          last ? tr("app.cues.list.more", {{"count", static_cast<int>(lines.size()) - i}})
                                : fromStd(lines[static_cast<std::size_t>(i)]),
                           area.removeFromTop(lineH), uiFont, monoFont);
         }
@@ -1394,8 +1398,8 @@ void SnapshotsView::paint(juce::Graphics& g)
     }
     if (diff_.empty())
     {
-        drawList(channelsArea_, "Canales", sv->channelLines);
-        drawList(pluginsArea_, "Plugins", sv->pluginLines);
+        drawList(channelsArea_, tr("app.cues.list.channels", {{"count", lines_.channels.size()}}), lines_.channels);
+        drawList(pluginsArea_, tr("app.cues.list.plugins", {{"count", lines_.plugins.size()}}), lines_.plugins);
     }
     else
     {
@@ -1408,8 +1412,10 @@ void SnapshotsView::paint(juce::Graphics& g)
     // WS-103: con los disparadores abiertos la tecla tiene su propia fila; plegados, va en la línea junto al botón.
     juce::String info = fromStd(triggerText(sv->trigger));
     if (const auto dup = duplicateTriggerIndex(source_.state(), sv->id, pending))
-        info = utf8("Aviso: canal ") + juce::String(pending.channel) + ", programa " + juce::String(pending.program) +
-               utf8(" ya es del cue ") + juce::String(*dup + 1) + ". " + info;
+        info = tr("app.cues.trigger.duplicate", {{"channel", pending.channel},
+                                                 {"program", pending.program},
+                                                 {"number", *dup + 1},
+                                                 {"info", triggerText(sv->trigger)}});
     g.setColour(t.textPrimary());
     g.setFont(t.uiFont(density()));
     g.drawFittedText(info, triggerInfoArea_, juce::Justification::centredLeft, 2);

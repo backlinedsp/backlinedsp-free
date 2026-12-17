@@ -3,8 +3,10 @@
 // en una imagen: no se crea ninguna ventana de escritorio, no se abre ningún dispositivo y no se simula ninguna
 // entrada. Uso: backlinedsp-ws200-capture <directorio-de-salida>. No es un test: se lanza a mano.
 
+#include "CaptureLanguage.h"
 #include "backlinedsp/ui/ChainView.h"
 #include "backlinedsp/ui/RackView.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/MockEngine.h"
 
 #include <iostream>
@@ -84,6 +86,7 @@ struct Rig
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-326: BACKLINEDSP_TEST_LANG; sin ella, español
     if (argc < 2)
     {
         std::cerr << "uso: backlinedsp-ws200-capture <directorio>\n";
@@ -168,7 +171,7 @@ int main(int argc, char** argv)
             bool removeOffered = false;
             auto& panel = rig.chain->sidePanel();
             for (int i = 0; i < panel.buttonCount(); ++i)
-                if (panel.button(i)->text().startsWith("Quitar"))
+                if (panel.button(i)->text().startsWith(ui::tr("app.chain.menu.remove"))) // WS-326: «Quitar» / «Remove»
                     removeOffered = true;
             std::cout << "Entrada seleccionada, 'Quitar' en el panel: " << (removeOffered ? "SI (fallo)" : "no")
                       << "\n";

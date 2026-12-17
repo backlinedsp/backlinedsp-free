@@ -98,6 +98,7 @@ XrunHistory::XrunHistory(std::size_t capacity) : slots_(std::max<std::size_t>(1,
         slot.backend.reserve(kXrunEntryTextReserve);
         slot.device.reserve(kXrunEntryTextReserve);
         slot.reason.reserve(kXrunEntryTextReserve);
+        slot.reasonCause.reserve(kXrunCauseReserve);
     }
 }
 
@@ -122,6 +123,7 @@ std::uint64_t XrunHistory::add(const XrunEntry& entry)
     slot.sampleRate = entry.sampleRate;
     slot.bufferSize = entry.bufferSize;
     slot.reason.assign(entry.reason);
+    slot.reasonCause.assign(entry.reasonCause);
     slot.topProcesses = entry.topProcesses; // WS-159: 3 pares como mucho, sólo en cortes con el monitor activo
     return slot.seq;
 }
@@ -221,6 +223,13 @@ json xrunEntryJson(const XrunEntry& entry, bool withProcesses)
         j["backend"] = entry.backend;
         j["device"] = entry.device;
         j["reason"] = entry.reason.empty() ? json(nullptr) : json(entry.reason);
+        // Fase 4: la misma causa que `lastError`; el cliente compone `engine.status.audio.lastError`.
+        if (!entry.reasonCause.empty())
+        {
+            auto cause = json::parse(entry.reasonCause, nullptr, false);
+            if (cause.is_object())
+                j["reasonCause"] = std::move(cause);
+        }
         break;
     }
     return j;

@@ -31,7 +31,9 @@ struct ModuleNotice
     NoticeLevel level = NoticeLevel::Info;
     std::string code;    ///< empieza por "<id>.": "<id>.trialEnding" (ejemplo; ningún módulo real existe aún)
     std::string message; ///< en español (idioma de referencia, ADR-0019 §9)
-    /// Objeto JSON opcional (ADR-0019 §9). Se ignora hasta que `Notice` tenga `args` (tarea «e» de ADR-0019).
+    /// Objeto JSON opcional (ADR-0019 §9, WS-334): pasa tal cual a `Notice::args`. Un objeto JSON plano; el motor no lo
+    /// valida. La clave de un aviso de módulo vivirá en el catálogo del propio módulo (`pro.engine.…`, M4); hasta
+    /// entonces el cliente no la encuentra y muestra `message`.
     JsonText args;
 };
 

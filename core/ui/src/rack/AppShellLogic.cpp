@@ -1,5 +1,7 @@
 #include "backlinedsp/ui/rack/AppShellLogic.h"
 
+#include "backlinedsp/i18n/I18n.h"
+
 #include "backlinedsp/ui/rack/RackLogic.h"
 
 namespace backlinedsp::ui
@@ -32,31 +34,32 @@ ShellView describeShell(const ShellInputs& inputs)
     {
     case ShellPhase::Starting:
         view.kind = NoticeKind::Info;
-        view.title = "Iniciando BacklineDSP";
-        view.detail = "Arrancando el motor de audio\xE2\x80\xA6";
+        view.title = i18n::tr("app.shell.engine.starting.title");
+        view.detail = i18n::tr("app.shell.engine.starting.detail");
         break;
     case ShellPhase::Reconnecting:
         view.kind = NoticeKind::Warning;
-        view.title = "Reconectando, el audio sigue";
+        view.title = i18n::tr("app.shell.engine.reconnecting");
         break;
     case ShellPhase::Lost:
         view.kind = NoticeKind::Error;
-        view.actionLabel = inputs.hasState ? "Relanzar motor" : "Reintentar";
+        view.actionLabel = inputs.hasState ? i18n::tr("app.shell.engine.relaunch") : i18n::tr("app.shell.action.retry");
         if (inputs.hasState)
         {
-            view.title = "Motor perdido";
-            view.detail = "El motor no responde; el audio puede haberse detenido.";
+            view.title = i18n::tr("app.shell.engine.lost.title");
+            view.detail = i18n::tr("app.shell.engine.lost.detail");
         }
         else
         {
-            view.title = "El motor no arranc\xC3\xB3";
-            view.detail = "No hay respuesta del motor de audio.";
+            view.title = i18n::tr("app.shell.engine.notStarted.title");
+            view.detail = i18n::tr("app.shell.engine.notStarted.detail");
         }
         break;
     case ShellPhase::Failed:
         view.kind = NoticeKind::Error;
-        view.actionLabel = inputs.hasState ? "Relanzar motor" : "Reintentar";
-        view.title = inputs.hasState ? "Motor detenido" : "El motor no arranc\xC3\xB3";
+        view.actionLabel = inputs.hasState ? i18n::tr("app.shell.engine.relaunch") : i18n::tr("app.shell.action.retry");
+        view.title =
+            inputs.hasState ? i18n::tr("app.shell.engine.stopped") : i18n::tr("app.shell.engine.notStarted.title");
         view.detail = inputs.launchError;
         break;
     case ShellPhase::Running:
@@ -90,42 +93,50 @@ CloseView describeClose(const CloseInputs& in)
 
     view.confirm = true;
     const bool canSave = in.connection == ConnectionStatus::Connected;
-    const std::string name = in.sessionName.empty() ? "La sesión" : "«" + in.sessionName + "»";
+    // Una frase completa por caso (nombre o sin nombre × qué más hay que decir), nunca trozos unidos en el código.
     std::string unsaved;
     if (in.dirty)
-        unsaved = name + " tiene cambios sin guardar.";
-    if (in.dirty && !in.hasPath && canSave)
-        unsaved += " Aún no tiene archivo: te pedirá el nombre y la carpeta."; // WS-249 (b), S3
-    else if (in.dirty && in.readOnly && canSave)
-        unsaved += " Es de una versión más nueva: se guardará con otro nombre.";
-    if (in.dirty && !canSave)
-        unsaved += " Se perdió el enlace con el motor: ahora no se puede guardar.";
+    {
+        const std::string_view name = in.sessionName;
+        const bool named = !name.empty();
+        if (!canSave)
+            unsaved = named ? i18n::tr("app.shell.close.unsaved.namedLinkLost", {{"name", name}})
+                            : i18n::tr("app.shell.close.unsaved.unnamedLinkLost");
+        else if (!in.hasPath) // WS-249 (b), S3
+            unsaved = named ? i18n::tr("app.shell.close.unsaved.namedNoFile", {{"name", name}})
+                            : i18n::tr("app.shell.close.unsaved.unnamedNoFile");
+        else if (in.readOnly)
+            unsaved = named ? i18n::tr("app.shell.close.unsaved.namedReadOnly", {{"name", name}})
+                            : i18n::tr("app.shell.close.unsaved.unnamedReadOnly");
+        else
+            unsaved = named ? i18n::tr("app.shell.close.unsaved.named", {{"name", name}})
+                            : i18n::tr("app.shell.close.unsaved.unnamed");
+    }
 
     if (in.showMode)
     {
-        view.title = "Modo SHOW activo";
-        view.detail = "Cerrar ahora detiene el audio del show.";
-        if (in.dirty)
-            view.detail += " " + unsaved;
+        view.title = i18n::tr("app.shell.close.show.title");
+        view.detail = in.dirty ? i18n::tr("app.shell.close.show.detailDirty", {{"unsaved", std::string_view(unsaved)}})
+                               : i18n::tr("app.shell.close.show.detail");
         view.kind = NoticeKind::Error;
     }
     else
     {
-        view.title = "¿Guardar los cambios antes de salir?";
+        view.title = i18n::tr("app.shell.close.save.title");
         view.detail = unsaved;
     }
 
     if (in.dirty)
     {
         if (canSave)
-            view.choices.push_back({CloseAction::SaveAndQuit, "Guardar y salir"});
-        view.choices.push_back({CloseAction::DiscardAndQuit, "Salir sin guardar"});
+            view.choices.push_back({CloseAction::SaveAndQuit, i18n::tr("app.shell.close.saveAndQuit")});
+        view.choices.push_back({CloseAction::DiscardAndQuit, i18n::tr("app.shell.close.discard")});
     }
     else
     {
-        view.choices.push_back({CloseAction::Quit, "Salir"});
+        view.choices.push_back({CloseAction::Quit, i18n::tr("app.shell.close.quit")});
     }
-    view.choices.push_back({CloseAction::Cancel, "Cancelar"});
+    view.choices.push_back({CloseAction::Cancel, i18n::tr("app.shell.action.cancel")});
     // La opción segura: en SHOW, no cerrar; si no, guardar (o, sin poder guardar, no cerrar).
     view.focus = (in.showMode || !canSave || !in.dirty) ? view.choices.size() - 1 : 0;
     return view;
@@ -136,8 +147,8 @@ CloseView describeSaving(bool closing)
     CloseView view;
     view.confirm = true;
     view.kind = NoticeKind::Info;
-    view.title = "Guardando la sesión…";
-    view.detail = closing ? "Se cerrará en cuanto el motor termine." : "Seguirá en cuanto el motor termine.";
+    view.title = i18n::tr("app.shell.saving.title");
+    view.detail = closing ? i18n::tr("app.shell.saving.closing") : i18n::tr("app.shell.saving.continuing");
     return view;
 }
 
@@ -146,11 +157,12 @@ CloseView describeSaveFailure(const std::string& message, const std::string& dis
     CloseView view;
     view.confirm = true;
     view.kind = NoticeKind::Error;
-    view.title = "No se pudo guardar la sesión";
-    view.detail = message.empty() ? "El motor no pudo guardar." : message;
-    view.choices = {{CloseAction::SaveAndQuit, "Reintentar"},
-                    {CloseAction::DiscardAndQuit, discardLabel},
-                    {CloseAction::Cancel, "Cancelar"}};
+    view.title = i18n::tr("app.shell.saveFailed.title");
+    view.detail = message.empty() ? i18n::tr("app.shell.saveFailed.detail") : message;
+    view.choices = {
+        {CloseAction::SaveAndQuit, i18n::tr("app.shell.action.retry")},
+        {CloseAction::DiscardAndQuit, discardLabel.empty() ? i18n::tr("app.shell.close.discard") : discardLabel},
+        {CloseAction::Cancel, i18n::tr("app.shell.action.cancel")}};
     view.focus = 2;
     return view;
 }
@@ -169,7 +181,7 @@ std::string defaultSessionFilePath(const std::string& documentsDir, const std::s
     const auto last = name.find_last_not_of(" .");
     name = first == std::string::npos ? std::string{} : name.substr(first, last - first + 1);
     if (name.empty())
-        name = "Sesión";
+        name = i18n::tr("app.shell.session.defaultName");
 
     std::string dir = documentsDir;
     while (!dir.empty() && (dir.back() == '/' || dir.back() == '\\'))
@@ -187,7 +199,7 @@ SessionFileDialogSpec sessionFileDialogSpec(const std::string& documentsDir)
     spec.openFilters = "*.backline;*.wstage";
     spec.saveFilters = "*.backline";
     spec.saveExtension = ".backline";
-    spec.openFilterName = "Sesiones de BacklineDSP (.backline)";
+    spec.openFilterName = i18n::tr("app.shell.dialog.sessionFilter");
     return spec;
 }
 

@@ -5,6 +5,7 @@
   // Rack las manda, también con SHOW); en el teléfono es sólo lectura. Nada de patch, altas, bajas ni orden.
   import { formatMsValue } from '../lib/format';
   import { bufferText, cutsSinceSuffix, cutsSummaryLine, patchSummary, portsText, projectDevice, sampleRateText, trimText } from '../lib/channels';
+  import { t } from '../lib/i18n';
   import { listenSummary } from '../lib/listen';
   import { formatDb } from '../lib/projection';
   import type { Model, RemoteStore } from '../lib/store';
@@ -25,22 +26,27 @@
   const selected = $derived(channels.find((c) => c.id === selectedId) ?? channels[0] ?? null);
   const device = $derived(projectDevice(model.doc));
   const showLocked = $derived(model.rack.showLocked);
+  const note = $derived(
+    interactive
+      ? showLocked ? t('remote.channels.note.interactiveShow') : t('remote.channels.note.interactive')
+      : showLocked ? t('remote.channels.note.readOnlyShow') : t('remote.channels.note.readOnly')
+  );
 </script>
 
-<section class="channels" aria-label="Canales">
+<section class="channels" aria-label={t('remote.mode.channels')}>
   <div class="tabs" role="tablist">
-    <button role="tab" aria-selected={sub === 'channels'} class:selected={sub === 'channels'} onclick={() => (sub = 'channels')}>Canales</button>
-    <button role="tab" aria-selected={sub === 'device'} class:selected={sub === 'device'} onclick={() => (sub = 'device')}>Dispositivo</button>
+    <button role="tab" aria-selected={sub === 'channels'} class:selected={sub === 'channels'} onclick={() => (sub = 'channels')}>{t('remote.mode.channels')}</button>
+    <button role="tab" aria-selected={sub === 'device'} class:selected={sub === 'device'} onclick={() => (sub = 'device')}>{t('remote.channels.tab.device')}</button>
     <span class="grow"></span>
-    <span class="muted count">{channels.length} {channels.length === 1 ? 'canal' : 'canales'}</span>
+    <span class="muted count">{t('remote.channels.count', { count: channels.length })}</span>
   </div>
 <p class="note muted">
-    {#if interactive}Desde el remoto sólo Mute y Solo; {showLocked ? 'con SHOW activo el patch y la estructura están bloqueados en el equipo, y ' : ''}el resto se cambia en el escritorio.{:else}Sólo lectura: {showLocked ? 'con SHOW activo el patch y la estructura están bloqueados en el equipo. ' : ''}los cambios se hacen desde el escritorio.{/if}
+    {note}
   </p>
 
   {#if sub === 'channels'}
     <div class="body">
-      <ul class="list" aria-label="Lista de canales">
+      <ul class="list" aria-label={t('remote.channels.list.a11y')}>
         {#each channels as channel, index (channel.id)}
           <li>
             <button class="row" class:selected={selected?.id === channel.id} class:inactive={!channel.active} aria-pressed={selected?.id === channel.id} onclick={() => (selectedId = channel.id)}>
@@ -54,93 +60,93 @@
             </button>
           </li>
         {:else}
-          <li class="muted empty">La sesión no tiene canales.</li>
+          <li class="muted empty">{t('remote.channels.empty')}</li>
         {/each}
       </ul>
 
       {#if selected}
-        <article class="card" aria-label={`Ficha de ${selected.name}`}>
-          <h2>{selected.bus ? 'Bus' : 'Canal'} {channels.indexOf(selected) + 1} · {selected.name}</h2>
-          {#if !selected.active}<p class="warn">Fuera del límite de la edición: este canal no procesa audio.</p>{/if}
+        <article class="card" aria-label={t('remote.channels.card.a11y', { name: selected.name })}>
+          <h2>{selected.bus ? t('remote.channels.card.titleBus', { n: channels.indexOf(selected) + 1, name: selected.name }) : t('remote.channels.card.titleChannel', { n: channels.indexOf(selected) + 1, name: selected.name })}</h2>
+          {#if !selected.active}<p class="warn">{t('remote.channels.card.inactive')}</p>{/if}
           <dl>
-            <dt>Nombre</dt>
+            <dt>{t('remote.channels.card.name')}</dt>
             <dd>{selected.name}</dd>
-            <dt>Color</dt>
-            <dd><span class="swatch" style:background={selected.color ?? 'transparent'}></span>{selected.color ?? 'sin color'}</dd>
-            <dt>Fader</dt>
+            <dt>{t('remote.channels.card.color')}</dt>
+            <dd><span class="swatch" style:background={selected.color ?? 'transparent'}></span>{selected.color ?? t('remote.channels.card.noColor')}</dd>
+            <dt>{t('remote.channels.card.fader')}</dt>
             <dd class="mono">{trimText(selected.gainDb)}</dd>
             {#if !selected.bus}
-              <dt>Entrada</dt>
-              <dd>{portsText(selected.inputs) || 'sin entrada'}</dd>
+              <dt>{t('remote.channels.card.input')}</dt>
+              <dd>{portsText(selected.inputs) || t('remote.channels.patch.noIn')}</dd>
             {/if}
-            <dt>Salida</dt>
-            <dd>{portsText(selected.outputs) || 'sin salida'}</dd>
-            <dt>Envíos</dt>
+            <dt>{t('remote.channels.card.output')}</dt>
+            <dd>{portsText(selected.outputs) || t('remote.channels.patch.noOut')}</dd>
+            <dt>{t('remote.channels.card.sends')}</dt>
             <dd>
-              {#if selected.sends.length === 0}{selected.bus ? 'Recibe los envíos de otros canales' : 'Sin envíos'}{:else}
-                {#each selected.sends as send (send.id)}<span class="send">{send.text} · {send.pre ? 'pre' : 'post'}-fader</span>{/each}
+              {#if selected.sends.length === 0}{selected.bus ? t('remote.channels.card.busSends') : t('remote.channels.card.noSends')}{:else}
+                {#each selected.sends as send (send.id)}<span class="send">{send.pre ? t('remote.channels.send.pre', { text: send.text }) : t('remote.channels.send.post', { text: send.text })}</span>{/each}
               {/if}
             </dd>
-            <dt>Cadena</dt>
-            <dd>{selected.slots.length} {selected.slots.length === 1 ? 'plugin' : 'plugins'}</dd>
+            <dt>{t('remote.channels.card.chain')}</dt>
+            <dd>{t('remote.channels.card.plugins', { count: selected.slots.length })}</dd>
           </dl>
           <div class="actions">
-            <button aria-pressed={selected.mute} class:on={selected.mute} disabled={!interactive} onclick={() => store.setChannelMute(selected.id, !selected.mute)}>Mute</button>
-            <button aria-pressed={selected.solo} class:on={selected.solo} disabled={!interactive} onclick={() => store.setChannelSolo(selected.id, !selected.solo)}>Solo</button>
+            <button aria-pressed={selected.mute} class:on={selected.mute} disabled={!interactive} onclick={() => store.setChannelMute(selected.id, !selected.mute)}>{t('remote.channel.mute')}</button>
+            <button aria-pressed={selected.solo} class:on={selected.solo} disabled={!interactive} onclick={() => store.setChannelSolo(selected.id, !selected.solo)}>{t('remote.channel.solo')}</button>
           </div>
         </article>
       {/if}
     </div>
   {:else}
-    <article class="card device" aria-label="Dispositivo de audio">
+    <article class="card device" aria-label={t('remote.channels.device.title')}>
       {#if device}
-        <h2 class="caps">Dispositivo de audio</h2>
+        <h2 class="caps">{t('remote.channels.device.title')}</h2>
         <dl>
-          <dt>Estado</dt>
+          <dt>{t('remote.channels.device.state')}</dt>
           <dd class:warn={device.state !== 'running'}>{device.stateText}</dd>
-          <dt>Dispositivo</dt>
-          <dd>{device.deviceName || '(ninguno)'}{device.backend ? ` · ${device.backend}` : ''}</dd>
+          <dt>{t('remote.channels.tab.device')}</dt>
+          <dd>{device.deviceName || t('remote.channels.device.none')}{device.backend ? ` · ${device.backend}` : ''}</dd>
           {#if device.inputDevice && device.outputDevice && device.inputDevice !== device.outputDevice}
-            <dt>Entrada</dt>
+            <dt>{t('remote.channels.card.input')}</dt>
             <dd>{device.inputDevice}</dd>
-            <dt>Salida</dt>
+            <dt>{t('remote.channels.card.output')}</dt>
             <dd>{device.outputDevice}</dd>
           {/if}
-          <dt>Frecuencia de muestreo</dt>
+          <dt>{t('remote.channels.device.sampleRate')}</dt>
           <dd class="mono">{sampleRateText(device.sampleRate)}</dd>
-          <dt>Buffer</dt>
+          <dt>{t('remote.channels.device.buffer.label')}</dt>
           <dd class="mono">{bufferText(device)}</dd>
-          <dt>Latencia informada</dt>
-          <dd class="mono">{device.reportedLatencyMs > 0 ? formatMsValue(device.reportedLatencyMs) : 'sin dato'}</dd>
+          <dt>{t('remote.channels.device.latency')}</dt>
+          <dd class="mono">{device.reportedLatencyMs > 0 ? formatMsValue(device.reportedLatencyMs) : t('remote.channels.device.noData')}</dd>
           <dt>CPU</dt>
-          <dd class="mono">{device.cpuPercent} %</dd>
-          <dt>Cortes de audio</dt>
+          <dd class="mono">{t('remote.channels.device.cpuValue', { load: device.cpuPercent })}</dd>
+          <dt>{t('remote.channels.device.cuts')}</dt>
           <dd class="mono" class:warn={device.xruns > 0}>{device.xruns}{cutsSinceSuffix(device.cuts)}</dd>
           {#if cutsSummaryLine(device.cuts)}
-            <dt>Por causa</dt>
-            <dd>{cutsSummaryLine(device.cuts)}. Toca el contador de la barra para ver qué probar.</dd>
+            <dt>{t('remote.channels.device.byCause')}</dt>
+            <dd>{t('remote.channels.device.causeHint', { summary: cutsSummaryLine(device.cuts) })}</dd>
           {/if}
           {#if device.inputNames.length}
-            <dt>Entradas físicas</dt>
+            <dt>{t('remote.channels.device.inputs')}</dt>
             <dd>{device.inputNames.join(' · ')}</dd>
           {/if}
           {#if device.outputNames.length}
-            <dt>Salidas físicas</dt>
+            <dt>{t('remote.channels.device.outputs')}</dt>
             <dd>{device.outputNames.join(' · ')}</dd>
           {/if}
           {#if device.lastError}
-            <dt>Error</dt>
+            <dt>{t('remote.channels.device.error')}</dt>
             <dd class="warn">{device.lastError}</dd>
           {/if}
         </dl>
         {#if model.rack.listen.known}
-          <h2 class="caps">Escucha (auriculares)</h2>
+          <h2 class="caps">{t('remote.channels.listen.title')}</h2>
           <p>{listenSummary(model.rack.listen, formatDb)}</p>
-          <p class="muted">La salida de la escucha se elige en el escritorio, en Canales › Dispositivo.</p>
+          <p class="muted">{t('remote.channels.listen.hint')}</p>
         {/if}
-        <p class="muted">El dispositivo, la frecuencia y el buffer se cambian desde el escritorio.</p>
+        <p class="muted">{t('remote.channels.device.hint')}</p>
       {:else}
-        <p class="muted">El motor no publica el estado del audio.</p>
+        <p class="muted">{t('remote.audio.unpublished')}</p>
       {/if}
     </article>
   {/if}

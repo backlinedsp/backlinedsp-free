@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/rack/KeyMap.h"
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/rack/ShowModePolicy.h"
 
 #include <algorithm>
@@ -404,11 +405,15 @@ std::string KeyMap::warningText() const
         out += line;
     };
     for (const auto& c : conflicts_)
-        add("Tecla " + keyChordLabel(c.chord) + " repetida: dispara «" + c.winnerName + "» y se ignora «" +
-            c.ignoredName + "».");
+    {
+        const auto chord = keyChordLabel(c.chord);
+        add(i18n::tr("app.shell.keyWarn.duplicate", {{"key", std::string_view(chord)},
+                                                     {"winner", std::string_view(c.winnerName)},
+                                                     {"ignored", std::string_view(c.ignoredName)}}));
+    }
     for (const auto& r : rejected_)
-        add(r.reserved ? "La tecla «" + r.text + "» de «" + r.name + "» está reservada por la app."
-                       : "La tecla «" + r.text + "» de «" + r.name + "» no se entiende.");
+        add(i18n::tr(r.reserved ? "app.shell.keyWarn.reserved" : "app.shell.keyWarn.invalid",
+                     {{"text", std::string_view(r.text)}, {"name", std::string_view(r.name)}}));
     return out;
 }
 } // namespace backlinedsp::ui

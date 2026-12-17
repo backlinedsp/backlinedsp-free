@@ -1,4 +1,6 @@
 #include "backlinedsp/ui/BigFader.h"
+#include "backlinedsp/ui/DesignText.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include "backlinedsp/ui/MeterScale.h"
 #include "backlinedsp/ui/WheelLatch.h"
@@ -12,7 +14,7 @@ namespace backlinedsp::ui
 BigFader::BigFader()
 {
     setWantsKeyboardFocus(true);
-    setTitle("Fader");
+    setTitle(tr("app.rack.fader"));
     grip_.onWheelEnd = [this]
     {
         if (onGesture)
@@ -594,7 +596,8 @@ public:
     }
     void setValueAsString(const juce::String& text) override
     {
-        setValue(text.replaceCharacter(',', '.').getDoubleValue());
+        if (const auto parsed = parseNumberText(text.toRawUTF8())) // WS-297: coma o punto
+            setValue(*parsed);
     }
     AccessibleValueRange getRange() const override
     {

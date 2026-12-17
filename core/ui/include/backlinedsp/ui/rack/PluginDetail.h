@@ -122,6 +122,10 @@ struct PluginDetail
     /// Texto con el que el motor rechazó la última orden `editor.*` de este plugin (p. ej. `plugin.noEditor`); vacío si
     /// la última salió bien o no hubo ninguna (WS-032 b).
     std::string editorError;
+    /// WS-347: código estable de ese rechazo (`error.code` + «.» + `args.form`, p. ej. `plugin.noEditor.createFailed`);
+    /// vacío si no se conoce. La pantalla decide por él si el texto del motor ya es una frase completa, sin mirar el
+    /// idioma del texto.
+    std::string editorErrorCode;
     EditorSizeInfo editorSize; ///< WS-115: tamaño natural del editor (`known = false` si el motor aún no lo publica)
     std::vector<ParamView> params;
 

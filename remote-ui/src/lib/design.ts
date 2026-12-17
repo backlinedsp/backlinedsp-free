@@ -1,3 +1,4 @@
+import { t } from './i18n';
 // Sistema de diseño v2 del remoto (WS-082, ADR-0010 anexos B y C). Es el espejo en TypeScript de `Tokens.h`/`DesignTokens.h`
 // y `LayoutMetrics.h` de la UI de escritorio: colores de los dos temas, métricas por densidad, familias de plugin y
 // paleta de canales. `theme.css` repite los colores como variables CSS y un test comprueba que coinciden con este
@@ -265,15 +266,32 @@ export function familyVar(family: PluginFamily): string {
   return `var(--family-${FAMILY_ORDER.indexOf(family)})`;
 }
 
+/** Nombres de las familias. Con `get` para que el texto salga del idioma vigente al leerlo (no al importar el módulo). */
 export const FAMILY_NAMES: Record<PluginFamily, string> = {
-  dynamics: 'Dinámica',
-  eqFilter: 'EQ y filtro',
-  reverb: 'Reverb y espacio',
-  delayMod: 'Delay y modulación',
-  saturation: 'Saturación',
-  pitch: 'Tono',
-  utility: 'Utilidad y análisis',
-  other: 'Otros'
+  get dynamics() {
+    return t('remote.family.dynamics');
+  },
+  get eqFilter() {
+    return t('remote.family.eqFilter');
+  },
+  get reverb() {
+    return t('remote.family.reverb');
+  },
+  get delayMod() {
+    return t('remote.family.delayMod');
+  },
+  get saturation() {
+    return t('remote.family.saturation');
+  },
+  get pitch() {
+    return t('remote.family.pitch');
+  },
+  get utility() {
+    return t('remote.family.utility');
+  },
+  get other() {
+    return t('remote.family.other');
+  }
 };
 
 // --- contraste (mismo cálculo que `Theme.h`) -----------------------------------------------------------------------

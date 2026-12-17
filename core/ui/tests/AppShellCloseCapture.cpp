@@ -8,6 +8,8 @@
 //   backlinedsp-appshell-c-capture close <directorio-de-salida>           (paneles de cierre: 08-*)
 //   backlinedsp-appshell-c-capture library <directorio-de-salida>         (biblioteca con catalogo real: 09-*)
 
+#include "CaptureLanguage.h" // WS-328
+#include "CaptureSession.h"  // WS-333
 #include "backlinedsp/engine/Engine.h"
 #include "backlinedsp/protocol/ProtocolServer.h"
 #include "backlinedsp/ui/AppShell.h"
@@ -51,7 +53,8 @@ std::unique_ptr<MockEngine> loadMock()
 {
     std::unique_ptr<MockEngine> engine;
     std::string error;
-    if (!MockEngine::loadFile(BACKLINEDSP_RACK_FIXTURE, MockScenario::Demo, kReferenceLimits, engine, error))
+    if (!backlinedsp::ui::capture_lang::loadMockEngine(BACKLINEDSP_RACK_FIXTURE, MockScenario::Demo, kReferenceLimits,
+                                                       engine, error))
         std::cerr << "no se pudo cargar el fixture: " << error << "\n";
     return engine;
 }
@@ -251,6 +254,7 @@ int main(int argc, char** argv)
         return 2;
     }
     juce::ScopedJuceInitialiser_GUI init;
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-328: BACKLINEDSP_TEST_LANG (sin ella, español)
     const juce::String mode(argv[1]);
     const juce::File out(juce::String::fromUTF8(argv[2]));
     if (mode == "top")

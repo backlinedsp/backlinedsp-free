@@ -15,6 +15,7 @@
     valueAfterDrag,
     valueAfterTap
   } from '../lib/paramControl';
+  import { formatPercent } from '../lib/format';
   import { paramValueText, type ParamView } from '../lib/projection';
 
   interface Props {
@@ -42,7 +43,7 @@
 
   const shown = $derived(dragging ? local : param.value);
   const span = $derived(fillSpan(shown, paramIsBipolar(param)));
-  const text = $derived(unavailable ? '—' : dragging && param.text === '' ? `${Math.round(local * 100)} %` : paramValueText({ ...param, value: shown }));
+  const text = $derived(unavailable ? '—' : dragging && param.text === '' ? formatPercent(Math.round(local * 100) / 100) : paramValueText({ ...param, value: shown }));
 
   function down(event: PointerEvent) {
     if (unavailable || param.readOnly || event.button > 0 || !bar) return;

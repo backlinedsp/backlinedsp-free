@@ -1,6 +1,16 @@
 #pragma once
 // ADR-0019: textos de la interfaz por clave estable. C++20 puro (sin JUCE); nlohmann sólo en el .cpp.
 // Hilo: el de mensajes de la UI (o el del test). El motor y el hilo de audio no la usan nunca.
+// REGLA (WS-313, ADR-0019 §2): toda la API de este archivo (`tr`, `trJson`, `has`, `list`, `numberStyle`, `language`,
+// `available`, `resolveInitial`, `setLanguage`, `setUserDirectory`, `addSource`, `setWarningHandler`) comparte un
+// estado global sin cerrojos (caché de catálogos, claves ya avisadas, idioma actual) y sólo se llama desde UN hilo, el
+// «dueño»: el primer hilo que usa la API (en la app, el de mensajes, que fija el idioma en `AppRoot::start` antes de
+// arrancar ningún hilo). `setLanguage` sólo lo reclama si no hay dueño; en los tests lo reclama siempre
+// `resetForTests`. La regla alcanza a lo que llega a la biblioteca directa o indirectamente (p. ej. los formateadores
+// de `DesignText.h` leen `numberStyle`). Un hilo de trabajo no compone texto: entrega datos (ids, códigos, números) y
+// la interfaz los traduce al recibirlos o al pintarlos (como `DeviceScanner`, WS-312; la proyección del rack, WS-317).
+// Se vigila: una llamada desde otro hilo dispara un `assert` en Debug y un aviso (una sola vez por proceso) en Release;
+// sin cerrojo. En los ejecutables de tests, el listener compartido termina con error el caso que la provoque.
 #include <concepts>
 #include <cstdint>
 #include <filesystem>
@@ -81,8 +91,21 @@ bool setLanguage(std::string_view code);          ///< false si no hay catálogo
                                          std::optional<std::string_view> preference,
                                          std::span<const std::string> systemLanguages);
 /// Texto de `key` en el idioma actual con la cadena de reserva de ADR-0019 §6. Nunca lanza.
+/// SÓLO desde el hilo dueño (ver la regla al principio del archivo); vale para toda la API de la biblioteca.
 [[nodiscard]] std::string tr(std::string_view key, std::initializer_list<Arg> args = {});
 [[nodiscard]] bool has(std::string_view key);
+/// ADR-0019 §9, enmienda WS-334. Compone `key` (o `key.<form>` si `argsJson` trae "form") con los argumentos de un
+/// objeto JSON: textos y enteros tal cual (un entero llamado `count` elige el plural); un objeto {"code", "args"} se
+/// compone antes con `causePrefix` + code y entra como texto, hasta DOS niveles (texto -> causa -> causa; un tercero da
+/// nullopt; enmienda de la fase 4). Un objeto número {"number": x, "decimals": n[, "sign": "always"]} (n de 0 a 3, no
+/// es una causa y vale en cualquier nivel) se escribe con n decimales fijos, el separador del idioma y el menos U+2212;
+/// un objeto sin `code` ni `number`, o con `number`/`decimals`/`sign` mal formados, da nullopt. `decimals` puede venir
+/// como `2.0` (vale 2: JSON.parse no distingue); un objeto con `code` y `number` a la vez es un número; las claves que
+/// sobran se ignoran; `count` no puede ser un objeto. nullopt si el JSON no
+/// es un objeto, si ningún catálogo de la cadena de reserva tiene la clave o si un marcador no tiene argumento. Nunca
+/// lanza. Hilo: el dueño de la biblioteca (el de mensajes de la interfaz; §2).
+[[nodiscard]] std::optional<std::string> trJson(std::string_view key, std::string_view argsJson,
+                                                std::string_view causePrefix = "engine.cause.");
 [[nodiscard]] NumberStyle numberStyle() noexcept;
 [[nodiscard]] std::string list(std::span<const std::string> items); ///< «A, B y C» / «A, B and C»
 void resetForTests();                                               ///< vuelve a "es" sin carpeta de usuario

@@ -7,6 +7,7 @@
 // simulada. Con WS_163_OUT=<carpeta> guarda PNG; lo que se cuenta sale por «[08]» para la evidencia. Nombres de
 // TEST_CASE sólo ASCII (ctest/Windows).
 
+#include "OutcomeSupport.h"
 #include "Ws060aSupport.h"
 #include "backlinedsp/ui/AppShell.h"
 #include "backlinedsp/ui/rack/ChainLogic.h"
@@ -225,23 +226,19 @@ TEST_CASE_METHOD(JuceFixture,
     ++taps; // toque 2: «Ent 1»
     REQUIRE(chain->chooseEntry(optionOf({1})));
     REQUIRE(rig.waitFor([&] { return rig.source.state().channels[1].in == std::vector<int>{1}; }));
-    REQUIRE(rig.waitFor(
-        [&]
-        {
-            return static_cast<int>(rig.outcomes.size()) >= ordersBefore + 1;
-        })); // WS-270 r2: la respuesta, no sólo el estado
+    // WS-316: la respuesta de SU orden (`channel.set`), no la última de la lista (puede ser un aviso del motor).
+    (void)backlinedsp::testing::expectAnswer(rig, "channel.set", static_cast<std::size_t>(ordersBefore));
     pump();
     CHECK(taps == 2);
     CHECK(channelSets(rig) == setsBefore + 1);
-    CHECK(static_cast<int>(rig.outcomes.size()) == ordersBefore + 1); // y ninguna otra orden de ningún tipo
-    CHECK(rig.outcomes.back().type == "channel.set");
-    CHECK(rig.outcomes.back().errorCode.empty());
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(ordersBefore),
+                                              1); // y ninguna otra orden de ningún tipo
     cell = chain->canvas().patchCellFor(makeNodeId(NodeSpace::ChannelInput, 2));
     REQUIRE(cell != nullptr);
     CHECK(cell->port() == "Ent 1");
     std::cout << "[08]    toque 2, \"Ent 1\": " << taps
               << " toques; ordenes nuevas al motor: " << (rig.outcomes.size() - static_cast<std::size_t>(ordersBefore))
-              << " (" << rig.outcomes.back().type << " in), canal 2 in [" << rig.source.state().channels[1].in.front()
+              << " (channel.set in), canal 2 in [" << rig.source.state().channels[1].in.front()
               << "], el selector dice \"" << cell->port().toStdString() << "\"\n";
     paintShell(shell, "08-04-entrada-ent1-motor-real.png");
 
@@ -253,7 +250,7 @@ TEST_CASE_METHOD(JuceFixture,
     REQUIRE(chain->overlayOpen());
     CHECK(chain->choicePanel().message().toStdString() == "Los 2 plugins de Bajo se reiniciar\xC3\xA1n");
     (void)rig.waitFor([] { return false; }, std::chrono::milliseconds(150));
-    CHECK(static_cast<int>(rig.outcomes.size()) == ordersStereo); // el aviso no manda nada
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(ordersStereo), 0); // el aviso no manda nada
     CHECK(rig.source.state().channels[1].in == std::vector<int>{1});
     std::cout << "[08] 4. mono -> estereo: aviso previo \"" << chain->choicePanel().message().toStdString()
               << "\"; ordenes nuevas hasta confirmar: "
@@ -262,23 +259,18 @@ TEST_CASE_METHOD(JuceFixture,
     // Cancelar: sigue igual.
     chain->closeOverlay();
     (void)rig.waitFor([] { return false; }, std::chrono::milliseconds(150));
-    CHECK(static_cast<int>(rig.outcomes.size()) == ordersStereo);
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(ordersStereo), 0);
     // Confirmar: una orden.
     chain->canvas().patchCellFor(makeNodeId(NodeSpace::ChannelInput, 2))->onClick();
     REQUIRE(chain->chooseEntry(optionOf({1, 2})));
     REQUIRE(chain->overlayOpen());
     REQUIRE(chain->chooseEntry("apply"));
     REQUIRE(rig.waitFor([&] { return rig.source.state().channels[1].in == std::vector<int>{1, 2}; }));
-    REQUIRE(rig.waitFor(
-        [&]
-        {
-            return static_cast<int>(rig.outcomes.size()) >= ordersStereo + 1;
-        })); // WS-270 r2: la respuesta, no sólo el estado
+    (void)backlinedsp::testing::expectAnswer(rig, "channel.set", static_cast<std::size_t>(ordersStereo));
     pump();
-    CHECK(static_cast<int>(rig.outcomes.size()) == ordersStereo + 1);
-    CHECK(rig.outcomes.back().type == "channel.set");
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(ordersStereo), 1);
     CHECK(chain->canvas().patchCellFor(makeNodeId(NodeSpace::ChannelInput, 2))->port() == "Ent 1-2");
-    std::cout << "[08]    cancelar: 0 ordenes; confirmar: 1 orden (" << rig.outcomes.back().type << "), canal 2 in ["
+    std::cout << "[08]    cancelar: 0 ordenes; confirmar: 1 orden (channel.set), canal 2 in ["
               << rig.source.state().channels[1].in.front() << "," << rig.source.state().channels[1].in.back()
               << "], el selector dice \""
               << chain->canvas().patchCellFor(makeNodeId(NodeSpace::ChannelInput, 2))->port().toStdString() << "\"\n";
@@ -333,7 +325,7 @@ TEST_CASE_METHOD(JuceFixture, "ws163a real: with SHOW the Input list opens dimme
     const int orders = static_cast<int>(rig.outcomes.size());
     REQUIRE(chain->chooseEntry("patch:2"));
     (void)rig.waitFor([] { return false; }, std::chrono::milliseconds(150));
-    CHECK(static_cast<int>(rig.outcomes.size()) == orders); // la orden ni siquiera sale
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(orders), 0); // la orden ni siquiera sale
     CHECK(rig.source.state().channels[1].in == std::vector<int>{2});
     // Y el motor, si se le pidiera, también contesta bloqueado.
     CHECK(rig.source.setChannelPatch(ChannelId{2}, true, {1}) == CommandResult::Locked);

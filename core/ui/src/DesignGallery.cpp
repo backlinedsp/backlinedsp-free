@@ -866,7 +866,7 @@ void DesignGallery::rebuild()
     switch (page_)
     {
     case DesignPage::Themes:
-        title(u("Los cinco temas con los mismos componentes (WS-116 b; valores en tools/themes/themes.json)"));
+        title(u("Los cinco temas con los mismos componentes (valores en tools/themes/themes.json)"));
         note(u("Estudio es el de por defecto. Cada fila usa los tokens, los 12 colores de canal, las 8 familias y las "
                "reglas de acabado de su tema."));
         for (const auto theme : kAllThemes)

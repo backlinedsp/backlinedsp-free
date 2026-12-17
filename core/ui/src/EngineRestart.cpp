@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/EngineRestart.h"
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/protocol/ProtocolServer.h"
 
 #include <chrono>
@@ -117,14 +118,14 @@ std::string describeRestartFailure(const RestartReport& report)
         return {};
     case RestartOutcome::ShutdownFailed:
         if (report.reply == ShutdownReply::Kept)
-            return "otra ventana está usando este motor.";
+            return i18n::tr("app.shell.restart.reason.inUse");
         if (report.error == "no-answer")
-            return "el motor no contestó a tiempo; compruébalo antes de volver a intentarlo.";
-        return "el motor en marcha no aceptó cerrarse; sigue sonando.";
+            return i18n::tr("app.shell.restart.reason.noAnswer");
+        return i18n::tr("app.shell.restart.reason.refused");
     case RestartOutcome::StillRunning:
-        return "el motor en marcha no terminó a tiempo.";
+        return i18n::tr("app.shell.restart.reason.stillRunning");
     case RestartOutcome::LaunchFailed:
-        return report.error.empty() ? "no se pudo lanzar el motor nuevo." : report.error;
+        return report.error.empty() ? i18n::tr("app.shell.restart.reason.launchFailed") : report.error;
     }
     return {};
 }

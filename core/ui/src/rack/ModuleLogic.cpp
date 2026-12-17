@@ -1,5 +1,7 @@
 #include "backlinedsp/ui/rack/ModuleLogic.h"
 
+#include "backlinedsp/i18n/I18n.h"
+
 #include <algorithm>
 #include <cctype>
 
@@ -140,7 +142,7 @@ const char* moduleSketchName(ModuleSketch sketch) noexcept
     return "plate";
 }
 
-ModuleLook moduleLookFor(CardState state, bool missing) noexcept
+ModuleLook moduleLookFor(CardState state, bool missing)
 {
     ModuleLook look;
     switch (state)
@@ -150,20 +152,20 @@ ModuleLook moduleLookFor(CardState state, bool missing) noexcept
     case CardState::Bypass:
         look.tone = ModuleTone::Bypass;
         look.ledFilled = false;
-        look.label = "BYP";
+        look.label = i18n::tr("app.plugin.module.bypass");
         look.stripes = true;
         look.strike = true;
         break;
     case CardState::Loading:
         look.tone = ModuleTone::Neutral;
         look.ledFilled = false;
-        look.label = "CARGA";
+        look.label = i18n::tr("app.plugin.module.loading");
         look.bypassEnabled = false;
         break;
     case CardState::Failed:
         look.tone = ModuleTone::Danger;
         look.ledFilled = true;
-        look.label = missing ? "FALTA" : "FALLO";
+        look.label = i18n::tr(missing ? "app.plugin.module.missing" : "app.plugin.module.failed");
         look.bypassEnabled = false;
         break;
     case CardState::Sanitized:
@@ -173,7 +175,8 @@ ModuleLook moduleLookFor(CardState state, bool missing) noexcept
     case CardState::Inactive:
         look.tone = ModuleTone::Neutral;
         look.ledFilled = false;
-        look.label = "LÍM."; // «LÍM.»: inactivo por el límite de la edición (no confundir con el bypass)
+        look.label = i18n::tr(
+            "app.plugin.module.limit"); // «LÍM.»: inactivo por el límite de la edición (no confundir con el bypass)
         look.dimName = true;
         look.bypassEnabled = false;
         break;

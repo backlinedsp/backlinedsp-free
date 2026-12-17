@@ -11,7 +11,7 @@ El modo SHOW bloquea las acciones que podrían cortar o cambiar el sonido durant
 - Use el interruptor SHOW de la barra superior. Se muestra el indicador "MODO SHOW".
 - Con la barra en su ancho mínimo, el indicador queda sólo con el candado, sin el texto. El botón SHOW de la derecha sigue diciendo «SHOW».
 - Para salir, use el mismo interruptor con pulsación larga o con doble toque.
-- La paleta de comandos (`Ctrl`+`K`) también puede activarlo, con el comando "Activar modo show", mientras el modo está
+- La paleta de comandos (`Ctrl`+`K`) también puede activarlo, con el comando "Activar modo SHOW", mientras el modo está
   desactivado. Para salir hay que usar el interruptor de la barra superior.
 
 ### Qué bloquea
@@ -54,7 +54,7 @@ no la marca como modificada, no entra en los cues y cargar un cue no lo desactiv
 
 - **Activar:** toque el botón rojo **PÁNICO** de la barra superior. Está siempre visible, también con el modo SHOW activo y
   con Ajustes abierto. Un solo toque basta. El botón cambia de color y muestra "activo" con los segundos que lleva.
-- **Desactivar:** mantenga **pulsado** el botón durante 1 segundo (se rellena una barra). Un toque corto no lo desactiva: solo
+- **Desactivar:** mantenga **pulsado** el botón durante 1 segundo (se rellena una barra). Un toque corto no lo desactiva: sólo
   avisa de cómo hacerlo. Así no se apaga por error.
 - **Con el teclado:** `Ctrl`+`Espacio` (`Cmd`+`Espacio` en macOS) lo activa. Para desactivarlo hay que pulsarlo otra vez en
   menos de 1,5 segundos; la primera pulsación avisa.
@@ -77,7 +77,7 @@ no la marca como modificada, no entra en los cues y cargar un cue no lo desactiv
 - El pánico no se guarda con la sesión: al reabrir la aplicación empieza desactivado. Sí sobrevive a cargar otra sesión.
 - En un canal con ramas en paralelo (por ejemplo, compresión paralela), cada rama pasa sin procesar y la suma puede subir hasta
   6 dB. Es una limitación conocida de la beta.
-- Si se pierde el enlace con el motor, la franja de conexión lo indica y el botón no puede mandar la orden. El audio sigue como estuviera.
+- Si se pierde la conexión con el motor, la franja de conexión lo indica y el botón no puede mandar la orden. El audio sigue como estuviera.
 - **Con el foco dentro de la ventana de un plugin** (su editor), `Ctrl`+`Espacio` no llega a BacklineDSP y no avisa. Use el botón
   PÁNICO o el pedal MIDI de pánico.
 - **Con el diálogo de guardar del sistema abierto** (por ejemplo, «Guardar informe de diagnóstico»), PÁNICO no responde hasta

@@ -5,6 +5,7 @@
 // columna, con y sin SHOW. Sin ventanas reales, sin dispositivos de audio y sin entrada simulada. Nombres de caso solo
 // ASCII (ctest/Windows). Lo que se cuenta sale por «[08]» para la evidencia.
 
+#include "OutcomeSupport.h"
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/PluginScreen.h"
@@ -193,7 +194,7 @@ TEST_CASE_METHOD(JuceFixture,
     REQUIRE(rig.waitFor([&] { return !rig.source.state().channels[1].mute; }));
     rig.pump();
     CHECK(rig.ordersOfPrefix("channel.set") == before + 2);
-    CHECK(static_cast<int>(rig.outcomes.size()) - totalBefore == 2); // ninguna otra orden
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(totalBefore), 2); // ninguna otra orden
     CHECK(rig.ordersOfPrefix("routing.") == 0);
     CHECK(rig.ordersOfPrefix("plugin.") == 0);
     CHECK(col.fader().valueDb() == -3.0f);

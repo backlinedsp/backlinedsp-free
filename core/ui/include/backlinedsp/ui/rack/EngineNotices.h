@@ -19,6 +19,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace backlinedsp::ui
@@ -117,9 +118,11 @@ inline constexpr const char* kKeyDataMigration = "data.migration";
 inline constexpr const char* kKeySessionImport = "session.imported";
 /// Aviso de la migración de datos a partir del `notice` `data.*` del motor (el texto de la migración vive en el motor,
 /// que es quien sabe qué archivos se movieron). Cada código sale UNA vez por ventana aunque llegue por dos vías o el
-/// motor lo repita al reconectar. Otro código (o sin texto): nullopt.
+/// motor lo repita al reconectar. Otro código (o sin texto): nullopt. WS-334 (4c): `args` del aviso compone el texto
+/// en el idioma de la interfaz (vacío o ilegible: el del motor); la identidad sigue siendo el código.
 [[nodiscard]] std::optional<EngineNoticePlan> planDataNotice(const std::string& code, const std::string& message,
-                                                             bool warning, EngineNoticeMemory& memory);
+                                                             bool warning, EngineNoticeMemory& memory,
+                                                             std::string_view args = {});
 /// Aviso de importación de una sesión antigua. Una vez por sesión abierta (`sessionId`); al guardar (importedFrom
 /// vacío) la memoria se limpia y `clear` pide quitar el aviso. Devuelve el plan a enseñar, si toca.
 struct SessionImportDecision

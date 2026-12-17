@@ -124,6 +124,15 @@ std::vector<MidiDeviceInfo> listMidiInputs();
 /// Un dispositivo MIDI de entrada abierto que empuja en un MidiInbox. Nunca lo abre en exclusiva (MIDI en Windows y
 /// macOS es compartido). @thread open/close/destructor: main; callback: hilo *midi* @owner el motor
 /// @blocking open/close: sí
+/// WS-334 (3a): por qué falló el último `MidiInputPort::open()`, sin texto: el motor lo compone en
+/// `engine.cause.control.midiNotFound` y `midiOpenFailed`; el texto que devuelve `open()` queda para el registro.
+enum class MidiOpenFailure : std::uint8_t
+{
+    None,      ///< abrió bien (o no se ha intentado)
+    NotFound,  ///< no hay ningún dispositivo con ese id o nombre
+    OpenFailed ///< existe, pero no se pudo abrir
+};
+
 class MidiInputPort
 {
 public:
@@ -137,6 +146,8 @@ public:
     std::string open(const std::string& deviceIdOrName, MidiInbox& inbox);
     void close();
     [[nodiscard]] bool isOpen() const noexcept;
+    /// El fallo del último `open()`; `None` si abrió bien. @thread main
+    [[nodiscard]] MidiOpenFailure lastFailure() const noexcept;
 
 private:
     struct Impl;

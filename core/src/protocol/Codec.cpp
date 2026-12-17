@@ -626,7 +626,7 @@ const std::map<std::string, CommandParser, std::less<>>& commandParsers()
                       c.retiredChainOutGainDb = has(d, "chainOutGainDb");
                       return make(c);
                   });
-        m.emplace("session.new", [](const json&) { return make(SessionNew{}); });
+        m.emplace("session.new", [](const json& d) { return make(SessionNew{getStringOr(d, "name")}); }); // WS-348
         m.emplace("session.load", [](const json& d) { return make(SessionLoad{getString(d, "path")}); });
         m.emplace("session.save",
                   [](const json& d)
@@ -1181,9 +1181,12 @@ struct CommandToJson
             d["chainOutGainDb"] = 0.0;
         return d;
     }
-    json operator()(const SessionNew&) const
+    json operator()(const SessionNew& c) const
     {
-        return json::object();
+        json d = json::object();
+        if (!c.name.empty()) // WS-348: aditivo; sin nombre, `data` queda vacío como antes
+            d["name"] = c.name;
+        return d;
     }
     json operator()(const SessionLoad& c) const
     {
@@ -1575,6 +1578,9 @@ json errorInfoJson(const ErrorInfo& error)
                 {"message", error.message}};
     if (!error.details.empty())
         result["details"] = parseJsonText(error.details);
+    if (!error.args.empty()) // WS-334: sólo los errores con forma en los catálogos del motor
+        if (auto args = json::parse(error.args, nullptr, false); args.is_object())
+            result["args"] = std::move(args); // un texto ilegible o que no es un objeto no se escribe
     return result;
 }
 
@@ -1589,6 +1595,8 @@ ErrorInfo errorInfoFrom(const json& object)
     info.message = getStringOr(object, "message");
     if (has(object, "details"))
         info.details = toJsonText(object.at("details"));
+    if (has(object, "args") && object.at("args").is_object()) // WS-334: sólo se acepta un objeto
+        info.args = toJsonText(object.at("args"));
     return info;
 }
 
@@ -1919,6 +1927,9 @@ std::optional<ServerMessage> parseServerMessage(std::string_view text, ErrorInfo
                     n.nodeId = parsePluginId(d.at("nodeId").get<std::string>()).value_or(PluginId{});
                 if (has(d, "channelId") && d.at("channelId").is_string())
                     n.channelId = parseChannelId(d.at("channelId").get<std::string>()).value_or(ChannelId{});
+                // WS-334: argumentos del texto; sólo un objeto, otro tipo se ignora sin perder el resto del aviso.
+                if (has(d, "args") && d.at("args").is_object())
+                    n.args = toJsonText(d.at("args"));
                 return n;
             }
             if (env.type == MetersFrame::type)
@@ -2029,6 +2040,9 @@ std::string serialize(const ServerMessage& message)
                     data["nodeId"] = toString(m.nodeId);
                 if (m.channelId.isValid())
                     data["channelId"] = toString(m.channelId);
+                if (!m.args.empty()) // WS-334: sólo los avisos con forma en los catálogos del motor
+                    if (auto args = json::parse(m.args, nullptr, false); args.is_object())
+                        data["args"] = std::move(args); // un texto ilegible o que no es un objeto no se escribe
                 return envelope(Notice::type, std::move(data));
             }
             else if constexpr (std::is_same_v<T, MetersFrame>)

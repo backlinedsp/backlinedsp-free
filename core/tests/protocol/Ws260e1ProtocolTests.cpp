@@ -186,8 +186,8 @@ TEST_CASE("ws260e1 codec: a core type is never wrapped", "[ws260e1][codec]")
 TEST_CASE("ws260e1 codec: isExtensionCommandType and commandType", "[ws260e1][codec]")
 {
     static_assert(isExtensionCommandType("a.b.c"));
-    static_assert(isExtensionCommandType("pro.license.state"));
-    static_assert(isExtensionCommandType("pro.diag.runNow2"));
+    static_assert(isExtensionCommandType("test.license.state"));
+    static_assert(isExtensionCommandType("test.diag.runNow2"));
     static_assert(!isExtensionCommandType("a.b"));
     static_assert(!isExtensionCommandType(""));
     static_assert(!isExtensionCommandType("a.b.c."));

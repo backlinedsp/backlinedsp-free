@@ -16,6 +16,10 @@
   import MoreScreen from './components/MoreScreen.svelte';
   import PhoneTabs from './components/PhoneTabs.svelte';
   import TopBar, { type Tab } from './components/TopBar.svelte';
+  import { applyDocumentLanguage, languageFromQuery, loadLanguage, preferredLanguages, resolveInitialLanguage, saveLanguage } from './lib/language';
+  import { setNumberLanguage } from './lib/format';
+  import { locale, setLanguage, t } from './lib/i18n';
+  import { CATALOG_LANGUAGES } from './i18n.generated/catalogs';
   import { applyAppearance, loadAppearance, saveAppearance, resolveDensity, themeFromQuery, type Appearance } from './lib/appearance';
   import { topBarLevel } from './lib/bars';
   import { compactFromQuery, historyAction, layoutKind } from './lib/modes';
@@ -25,7 +29,7 @@
   import { projectPlugin } from './lib/projection';
   import { isLockedByShowMode } from './lib/showPolicy';
   import { RemoteStore } from './lib/store';
-  import { reconnectingText } from './lib/reconnect';
+  import { reconnectingBanner } from './lib/reconnect';
   import { contentInert, isCompactBar, sheetVisible, toastReserved } from './lib/liveControls';
 
   function localStorageOrNull(): Storage | null {
@@ -59,6 +63,30 @@
   $effect(() => {
     applyAppearance(document.documentElement, appearance, pointerFine());
   });
+
+  // WS-295 (d) y WS-311: idioma inicial (`?lang=` > navegador > en > es). La petición explícita acepta cualquier catálogo
+  // (también el inglés, sin publicar); el navegador sólo los publicados. Se fija antes de pintar nada.
+  // WS-344: lo elegido en Ajustes (por dispositivo) va delante del idioma del navegador; `?lang=` manda sobre todo y no se guarda.
+  const initialLanguage = resolveInitialLanguage(
+    languageFromQuery(window.location.search),
+    preferredLanguages(loadLanguage(storage), navigator.languages ?? [navigator.language]),
+    undefined,
+    CATALOG_LANGUAGES
+  );
+  applyLanguageEverywhere(initialLanguage);
+
+  /** Cambia el idioma de la interfaz al instante: textos (el `{#key $locale}` repinta), `<html lang>`, título y números. */
+  function applyLanguageEverywhere(code: string) {
+    setLanguage(code);
+    applyDocumentLanguage(document, code); // `<html lang>`, título, descripción y manifiesto
+    setNumberLanguage(code === 'qps-ploc' ? 'es' : code); // WS-297: separador decimal y «%» (el pseudo-idioma sale del español)
+  }
+
+  /** WS-344: «Idioma» de Ajustes. Sin confirmar ni reiniciar nada: la página se repinta; se guarda sólo en este dispositivo. */
+  function chooseLanguage(code: string) {
+    applyLanguageEverywhere(code);
+    saveLanguage(storage, code);
+  }
 
   function setAppearance(next: Appearance) {
     appearance = next;
@@ -191,6 +219,7 @@
   }
 </script>
 
+{#key $locale}
 {#if !hasState || $store.status === 'rejected' || $store.status === 'limit'}
   <Toasts toasts={$store.toasts} {store} overlay />
   <ConnectScreen model={$store} initialToken={startToken} onconnect={connect} onforget={leave} />
@@ -213,7 +242,7 @@
     {/if}
     {#if $store.status === 'reconnecting'}
       <p class="banner" role="status">
-        {reconnectingText($store.reconnectingSince, clock)} El audio sigue; los controles se desactivan hasta volver.
+        {reconnectingBanner($store.reconnectingSince, clock)}
       </p>
     {/if}
     <!-- `.stage` es el hueco entre las barras: la hoja de cortes vive aquí dentro y nunca puede cubrir las barras (WS-179). -->
@@ -229,7 +258,7 @@
       {:else if tab === 'more'}
         <MoreScreen onopen={navigate} />
       {:else if tab === 'settings'}
-        <SettingsScreen {store} model={$store} {appearance} onappearance={setAppearance} />
+        <SettingsScreen {store} model={$store} {appearance} onappearance={setAppearance} onlanguage={chooseLanguage} />
       {:else if tab === 'snapshots'}
         <SnapshotsView rack={$store.rack} {store} />
       {:else if tab === 'chain'}
@@ -246,7 +275,7 @@
       {:else if plugin}
         <PluginScreen {plugin} model={$store} {store} myClientId={$store.welcome?.clientId ?? null} onback={() => (pluginId = null)} />
       {:else}
-        <main class="rack" aria-label="Rack">
+        <main class="rack" aria-label={t('remote.mode.rack')}>
           {#each $store.rack.channels as channel, index (channel.id)}
             <ChannelColumn
               {channel}
@@ -261,7 +290,7 @@
               onaddplugin={openLibrary}
             />
           {:else}
-            <p class="muted empty">La sesión no tiene canales.</p>
+            <p class="muted empty">{t('remote.rack.empty')}</p>
           {/each}
         </main>
       {/if}
@@ -275,6 +304,7 @@
     {/if}
   </div>
 {/if}
+{/key}
 
 
 <style>

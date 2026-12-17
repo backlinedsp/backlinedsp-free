@@ -393,19 +393,19 @@ TEST_CASE_METHOD(JuceFixture, "ws153 widget panel: summary, breakdown, last cut,
     CHECK(contains(text, "cortes de audio"));
     CHECK(contains(text, "desde que se abrió el audio, a las 21:04"));
     CHECK(contains(text, "Se guardan en el historial."));
-    CHECK(contains(text, "El equipo tardó en procesar"));
+    CHECK(contains(text, "Sobrecarga de CPU"));
     CHECK(contains(text, "Windows llamó tarde al audio"));
-    CHECK(contains(text, "La tarjeta o su driver avisó de un corte"));
+    CHECK(contains(text, "La interfaz o su driver avisó de un corte"));
     CHECK(contains(text, "Suele ser la CPU al límite o un plugin pesado."));
     CHECK(contains(text, "la más frecuente")); // las llamadas tardías (2 de 3)
     CHECK(occurrences(text.toStdString(), "la más frecuente") == 1);
     CHECK(contains(text, "Último: hace 12 s · Windows llamó tarde · 23 ms"));
-    CHECK(contains(text, "Con un búfer de 256 muestras (5,3 ms); llevaba 3 min 40 s con el audio en marcha."));
+    CHECK(contains(text, "Con un buffer de 256 muestras (5,3 ms); llevaba 3 min 40 s con el audio en marcha."));
     CHECK(contains(text, "No cuentan en el total"));
     CHECK(contains(text, "Al arrancar el audio"));
     CHECK(contains(text, "Parones del sistema"));
     CHECK(contains(text, "Qué probar primero"));
-    CHECK(contains(text, "Sube el búfer un escalón en Canales › Dispositivo (de 128 a 256 muestras"));
+    CHECK(contains(text, "Sube el buffer un escalón en Canales › Dispositivo (de 128 a 256 muestras"));
     CHECK(contains(text, "Después:"));
     CHECK(contains(text, "Historial"));
     CHECK(contains(text, "Los últimos 200 sucesos; se guardan aunque pongas a cero."));
@@ -433,8 +433,8 @@ TEST_CASE_METHOD(JuceFixture, "ws153 widget panel: the empty state, with nothing
     CHECK(contains(text, "Todavía no ha habido ningún corte"));
     CHECK(contains(text, "No hace falta tocar nada."));
     CHECK(contains(text, "Nada aparte: 0 al arrancar · 0 parones"));
-    CHECK(contains(text, "El equipo tardó en procesar")); // las tres filas aunque valgan 0
-    CHECK(contains(text, "La tarjeta o su driver avisó de un corte"));
+    CHECK(contains(text, "Sobrecarga de CPU")); // las tres filas aunque valgan 0
+    CHECK(contains(text, "La interfaz o su driver avisó de un corte"));
     CHECK_FALSE(contains(text, "la más frecuente")); // con total 0 ninguna se marca
     CHECK_FALSE(rig.panel.deviceButton().isVisible());
     CHECK(rig.panel.resetButton().isEnabled()); // a cero desde la apertura: se puede reiniciar
@@ -459,7 +459,7 @@ TEST_CASE_METHOD(JuceFixture, "ws153 widget panel: an engine without xruns shows
     CHECK(contains(
         text,
         "Este motor no distingue la causa de los cortes. Actualiza BacklineDSP para ver el desglose y el historial."));
-    CHECK_FALSE(contains(text, "El equipo tardó en procesar"));
+    CHECK_FALSE(contains(text, "Sobrecarga de CPU"));
     CHECK_FALSE(contains(text, "Qué probar primero"));
     CHECK_FALSE(contains(text, "Historial"));
     CHECK(rig.panel.resetButton().isVisible());
@@ -500,13 +500,13 @@ TEST_CASE_METHOD(JuceFixture, "ws153 widget panel: the advice follows the cause 
     rig.open();
     auto text = rig.panel.bodyText();
     CHECK(contains(text, "Revisa el cable y el puerto USB (prueba otro puerto directo, sin concentrador)."));
-    CHECK_FALSE(text.containsIgnoreCase("sube el búfer"));
+    CHECK_FALSE(text.containsIgnoreCase("sube el buffer"));
     CHECK_FALSE(rig.panel.deviceButton().isVisible());
 
     ctx.backend = "ASIO";
     rig.panel.setState(s, ctx);
     text = rig.panel.bodyText();
-    CHECK(contains(text, "Sube el búfer en el panel de control del driver ASIO de la tarjeta"));
+    CHECK(contains(text, "Sube el buffer en el panel de control del driver ASIO de la interfaz"));
 
     // Pocos cortes: observar, sin consejos concretos.
     s.driver = 2;
@@ -582,7 +582,7 @@ TEST_CASE_METHOD(JuceFixture, "ws153 widget history: filters, newest first, mark
     CHECK(rig.panel.filter() == HistoryFilter::SinceReset);
     REQUIRE(rig.panel.historyRows().size() == 2);
     CHECK(rig.panel.historyRows()[0].seq == 7);
-    CHECK(rig.panel.historyRows()[0].text == "El equipo tardó en procesar · 31 ms");
+    CHECK(rig.panel.historyRows()[0].text == "Sobrecarga de CPU · 31 ms");
     CHECK(rig.panel.historyRows()[1].text == "Contador puesto a cero");
     CHECK(rig.panel.filterButton(HistoryFilter::SinceReset).isToggled());
 
@@ -619,7 +619,7 @@ TEST_CASE_METHOD(JuceFixture, "ws153 widget history: dropped events, loading and
     rig.panel.setLog(log);
     CHECK(contains(rig.panel.bodyText(), "No se pudo leer el historial. Se reintenta solo."));
     CHECK(contains(rig.panel.bodyText(), "Sin cortes") == false); // el resumen sigue visible
-    CHECK(contains(rig.panel.bodyText(), "El equipo tardó en procesar"));
+    CHECK(contains(rig.panel.bodyText(), "Sobrecarga de CPU"));
     const auto requestsBefore = rig.requests.size();
     rig.now += 1'000;
     rig.panel.tickOnce();
@@ -995,7 +995,7 @@ TEST_CASE_METHOD(JuceFixture, "ws153 widget panel: the advice uses the buffer an
     rig.tapCounter();
     const auto text = rig.rack->cutsPanel().bodyText();
     CHECK(contains(text, "de 256 a 512 muestras; de 5,8 ms a 11,6 ms de latencia"));
-    CHECK(contains(text, "Con un búfer de 235 muestras (5,3 ms)")); // el periodo del corte con la tasa del motor
+    CHECK(contains(text, "Con un buffer de 235 muestras (5,3 ms)")); // el periodo del corte con la tasa del motor
     CHECK_FALSE(contains(text, "de 128 a 256 muestras"));
     CHECK_FALSE(contains(text, "de 64 a 128 muestras"));
 }

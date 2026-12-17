@@ -9,12 +9,14 @@
 #include "backlinedsp/ui/EngineExit.h"
 #include "backlinedsp/ui/EngineProcess.h"
 #include "backlinedsp/ui/EngineRestart.h"
+#include "backlinedsp/ui/UiRestart.h"
 #include "backlinedsp/ui/rack/ProtocolRackSource.h"
 
 #include <filesystem>
 #include <functional>
 #include <iosfwd>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace backlinedsp::ui
@@ -36,6 +38,9 @@ struct AppRootOptions
     /// WS-061: `--density=` / `--theme=` se pasaron en la línea de comandos y mandan sobre las preferencias de Ajustes.
     bool densityFromCommandLine = false;
     bool themeFromCommandLine = false;
+    /// WS-295 (d): `--lang=<código>` (p. ej. `en`, `qps-ploc`); manda sobre `language` de ui-prefs.json y el idioma del
+    /// sistema. Sin fijar = no se pasó.
+    std::optional<std::string> language;
     /// Carpeta de `ui-prefs.json` (densidad y tema elegidos en Ajustes); vacío = la de `libraryPrefsDir`, o la por
     /// defecto.
     std::filesystem::path uiPrefsDir;
@@ -47,6 +52,12 @@ struct AppRootOptions
     /// Sólo pruebas (WS-198 c2): sustituye al lanzamiento del motor nuevo en «Reiniciar el motor» (recibe la sesión con
     /// la que arrancaría y devuelve si «lanzó»). Vacío en producción: se lanza el ejecutable de verdad.
     std::function<bool(const std::filesystem::path& session, std::string& error)> restartLauncherForTests;
+    /// WS-344: `--settings=<sección>` (p. ej. `language`): Ajustes se abre en esa sección al arrancar (así vuelve la
+    /// interfaz tras reiniciarse para cambiar de idioma). Sin fijar = no se abre.
+    std::optional<SettingsSection> openSettings;
+    /// Sólo pruebas (WS-344): sustituye al lanzamiento de la interfaz nueva en el reinicio por idioma (recibe sus
+    /// argumentos y devuelve si «lanzó»). Vacío en producción: se lanza el ejecutable de verdad.
+    std::function<bool(const std::vector<std::string>& args, std::string& error)> uiRestartLauncherForTests;
     /// WS-190 (b), enchufe de la interfaz (ADR-0015, I1): las extensiones que entrega la edición (la Pro mete aquí
     /// «Procesos», WS-261; la Free, ninguna). El AppRoot se las pasa a la ventana (`AppShellOptions::extensions`).
     /// Vacío = ninguna. @thread main
@@ -54,6 +65,9 @@ struct AppRootOptions
     /// WS-261 (ADR-0015, D5): línea opcional de Ajustes › Datos y sesión › Versiones que aporta la edición; la Free
     /// dice ahí que existe la Pro. core/ui no contiene la frase. Vacío = nada.
     std::string editionNote;
+    /// WS-347: clave del catálogo (`i18n/app`) de esa misma línea. Si no está vacía manda sobre `editionNote` y se
+    /// traduce al idioma de la interfaz cada vez que se construye la información de Ajustes. @thread main
+    std::string editionNoteKey;
 };
 
 class AppRoot final : private juce::Timer
@@ -78,6 +92,11 @@ public:
     void shutdown();
     /// El usuario pulsó cerrar la ventana: confirma si hace falta (sesión sucia, modo SHOW) y luego pide salir.
     void requestClose();
+    /// Sólo pruebas.
+    [[nodiscard]] UiRestart& uiRestart() noexcept
+    {
+        return uiRestart_;
+    }
     /// WS-249 (b), S6: un archivo que entrega el sistema a la ventana ya abierta (doble clic, `anotherInstanceStarted`
     /// en Windows y macOS). Pregunta por los cambios y lo abre; con SHOW lo rechaza con un aviso. Si la ventana aún no
     /// está lista (el motor no ha conectado) lo recuerda y lo abre en cuanto lo esté. Vuelve a poner la ventana al
@@ -129,6 +148,7 @@ private:
     std::unique_ptr<Window> window_;
     AppShell* shell_ = nullptr; ///< propiedad de la ventana
     std::unique_ptr<CloseFlow> closeFlow_;
+    UiRestart uiRestart_;    ///< WS-344: reinicio de la interfaz para cambiar de idioma
     bool saveOnExit_ = true; ///< false tras "Salir sin guardar"
     bool adoptedEngine_ =
         false;                  ///< WS-198 (c2): al arrancar ya había un motor en marcha y esta ventana se conectó a él
@@ -163,8 +183,8 @@ std::string externalSessionFromCommandLine(const juce::String& commandLine);
 std::filesystem::path findThirdPartyNotices(const std::filesystem::path& executableDir);
 
 /// Opciones desde la línea de comandos de la app: `--session=ruta`, `--density=compact|normal|touch`,
-/// `--theme=dark|light`, `--text-scale=normal|large|xlarge`. El producto y la versión los pone cada edición. @thread
-/// main @blocking no
+/// `--theme=dark|light`, `--text-scale=normal|large|xlarge`, `--lang=<código>` (WS-295). El producto y la versión los
+/// pone cada edición. @thread main @blocking no
 AppRootOptions appRootOptionsFromCommandLine(const juce::String& commandLine, std::string product, std::string version);
 
 /// `--selftest-app`: lo mismo que start() pero sin ventana y en una carpeta de datos temporal. Lanza el motor hijo,

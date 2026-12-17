@@ -47,8 +47,8 @@ int sentences(const std::string& text)
 TEST_CASE("ws124 logic: the node help has every topic once with the exact Spanish texts", "[ws124][logic][help]")
 {
     // Las cadenas exactas se escriben con escapes UTF-8 para no depender de la codificación del compilador.
-    // WS-203: la «Suma» pasa a «Unión ⊕» (se crea y se quita sola; ya no hay botón «Suma»).
-    CHECK(helpFor(HelpTopic::Sum).title == "Uni\xC3\xB3n \xE2\x8A\x95");
+    // WS-203: la «Suma» pasa a «Suma ⊕» (antes «Unión ⊕»; se crea y se quita sola; ya no hay botón «Suma»).
+    CHECK(helpFor(HelpTopic::Sum).title == "Suma \xE2\x8A\x95");
     CHECK(helpFor(HelpTopic::Sum).shortText == "Junta varias ramas en una sola se\xC3\xB1"
                                                "al; se crea y se quita sola.");
     // WS-163 (b): Envío, Fader y Salida ya no son nodos del lienzo: viven en la columna y la hoja lo dice.
@@ -163,8 +163,7 @@ TEST_CASE("ws124 logic: the sheet texts name the manual chapter", "[ws124][logic
     CHECK(helpManualFile() == "docs/manual/03-plugins-y-cadenas.md");
     const auto manual = readFile(BACKLINEDSP_DOCS_MANUAL_CHAINS);
     REQUIRE_FALSE(manual.empty());
-    for (const auto* word :
-         {"Fader", "Sidechain", "Uni\xC3\xB3n", "Bus"}) // WS-200: «Fader»; WS-203: «Unión» (antes «Suma»)
+    for (const auto* word : {"Fader", "Sidechain", "Suma", "Bus"}) // WS-200: «Fader»; WS-203: «Suma» (antes «Unión»)
         CHECK(manual.find(word) != std::string::npos);
     CHECK(manual.find("Tipos de nodo") != std::string::npos); // la hoja «?» tiene su apartado en el manual
 }

@@ -2,6 +2,8 @@
 
 #include "audio/DeviceCatalog.h"
 
+#include "audio/DeviceFault.h" // WS-334 (3a)
+
 #include <algorithm>
 #include <chrono>
 #include <exception>
@@ -58,18 +60,20 @@ ResolvedDevices resolveDevices(const AudioDeviceSetup& wanted, const AudioBacken
                                const AudioBackendDevices& system)
 {
     ResolvedDevices r;
-    const auto useSystem = [&](const std::string& why)
+    const auto useSystem = [&](const std::string& missing, const std::string& backendName, bool noBackend)
     {
         r.backend = system.backend;
         r.input = wanted.inputDevice.empty() ? std::string() : system.defaultInput;
         r.output = wanted.outputDevice.empty() ? std::string() : system.defaultOutput;
-        r.warnings.push_back(why + ": se usa '" + system.backend + "' con los dispositivos del sistema (entrada '" +
-                             r.input + "', salida '" + r.output + "')");
+        addWarning(r, noBackend
+                          ? engine_texts::causeDeviceUseSystemNoBackend(missing, system.backend, r.input, r.output)
+                          : engine_texts::causeDeviceUseSystemNoDevice(missing, backendName, system.backend, r.input,
+                                                                       r.output));
     };
 
     if (requested == nullptr || requested->backend.empty())
     {
-        useSystem("no existe el tipo de dispositivo '" + wanted.backend + "' en esta máquina");
+        useSystem(wanted.backend, wanted.backend, true);
         return r;
     }
 
@@ -84,20 +88,18 @@ ResolvedDevices resolveDevices(const AudioDeviceSetup& wanted, const AudioBacken
     if (!hasSystemDefault(*requested))
     {
         const auto& missing = outputMissing ? wanted.outputDevice : wanted.inputDevice;
-        useSystem("no existe '" + missing + "' en " + requested->backend + " en esta máquina");
+        useSystem(missing, requested->backend, false);
         return r;
     }
     if (outputMissing)
     {
         r.output = requested->defaultOutput;
-        r.warnings.push_back("no existe la salida '" + wanted.outputDevice + "' en " + requested->backend +
-                             " en esta máquina: se usa la del sistema ('" + r.output + "')");
+        addWarning(r, engine_texts::causeDeviceSubstituted(false, wanted.outputDevice, requested->backend, r.output));
     }
     if (inputMissing)
     {
         r.input = requested->defaultInput;
-        r.warnings.push_back("no existe la entrada '" + wanted.inputDevice + "' en " + requested->backend +
-                             " en esta máquina: se usa la del sistema ('" + r.input + "')");
+        addWarning(r, engine_texts::causeDeviceSubstituted(true, wanted.inputDevice, requested->backend, r.input));
     }
     return r;
 }
@@ -157,10 +159,9 @@ AudioDeviceDescription DeviceCatalog::describeResolved(DeviceBackend& backend, c
 {
     AudioDeviceDescription d;
     if (input.empty() && output.empty())
-        d.error = "no se indicó dispositivo de entrada ni de salida";
+        DeviceFault::of(engine_texts::causeDeviceNoneGiven()).applyTo(d);
     else if (!names.separateInputsAndOutputs && !input.empty() && !output.empty() && input != output)
-        d.error =
-            backend.name() + " usa el mismo dispositivo para entrada y salida ('" + input + "' / '" + output + "')";
+        DeviceFault::of(engine_texts::causeDeviceSameDevice(backend.name(), input, output)).applyTo(d);
     else if (const auto* cached = openMatch(names.backend, input, output))
     {
         d = *cached;
@@ -179,12 +180,12 @@ AudioDeviceDescription DeviceCatalog::describeResolved(DeviceBackend& backend, c
         catch (const std::exception& e)
         {
             d = {};
-            d.error = std::string("error al describir el dispositivo: ") + e.what();
+            DeviceFault::of(engine_texts::causeDeviceDescribeFailed(e.what())).applyTo(d);
         }
         catch (...)
         {
             d = {};
-            d.error = "error desconocido al describir el dispositivo";
+            DeviceFault::of(engine_texts::causeDeviceDescribeUnknown()).applyTo(d);
         }
     }
     d.backend = names.backend;
@@ -243,6 +244,7 @@ std::vector<AudioDeviceInfo> DeviceCatalog::listDevices(std::string_view backend
         info.defaultSampleRate = d.defaultSampleRate;
         info.defaultBufferSize = d.defaultBufferSize;
         info.error = d.error;
+        info.errorCause = d.errorCause;
         result.push_back(std::move(info));
     }
     return result;
@@ -257,7 +259,7 @@ AudioDeviceDescription DeviceCatalog::describe(const AudioDeviceSetup& setup)
     if (list.empty() || list.front() == nullptr)
     {
         d.backend = setup.backend;
-        d.error = "no hay ningún tipo de dispositivo de audio en esta máquina";
+        DeviceFault::of(engine_texts::causeDeviceNoTypes()).applyTo(d);
         d.elapsedMs = msSince(t0);
         return d;
     }
@@ -271,6 +273,7 @@ AudioDeviceDescription DeviceCatalog::describe(const AudioDeviceSetup& setup)
     const auto& targetNames = target == requested ? requestedNames : systemNames;
     d = describeResolved(*target, targetNames, resolved.input, resolved.output);
     d.warnings.insert(d.warnings.begin(), resolved.warnings.begin(), resolved.warnings.end());
+    d.warningCauses.insert(d.warningCauses.begin(), resolved.warningCauses.begin(), resolved.warningCauses.end());
     d.elapsedMs = msSince(t0);
     return d;
 }

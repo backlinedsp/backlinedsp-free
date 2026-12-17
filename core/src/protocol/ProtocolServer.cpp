@@ -14,6 +14,7 @@
 
 #include "backlinedsp/protocol/Codec.h"
 #include "protocol/ClientOutbox.h"
+#include "protocol/EngineTexts.h"
 
 #include <nlohmann/json.hpp>
 
@@ -1436,7 +1437,9 @@ ServerStartResult ProtocolServerImpl::setAllowLan(bool allow)
     result.httpPort = s.port;
     if (!s.server)
     {
-        result.error = "El servidor no está arrancado";
+        const auto text = engine_texts::networkLanNotStarted();
+        result.error = text.message;
+        result.errorArgs = text.args;
         return result;
     }
     if (s.config.allowLan == allow)
@@ -1468,10 +1471,12 @@ ServerStartResult ProtocolServerImpl::setAllowLan(bool allow)
         result.ok = true;
         return result;
     }
-    result.error = "No se pudo reatar el puerto " + std::to_string(s.port) + " en " +
-                   (allow ? "0.0.0.0" : "127.0.0.1") + ": " + error;
-    if (!rebind(!allow))
-        result.error += " (tampoco se pudo restaurar la escucha anterior)";
+    const std::string detail = error; // `rebind` vuelve a escribir `error`: el motivo es el del primer intento
+    const bool restored = rebind(!allow);
+    const auto text =
+        engine_texts::networkLanFailed(static_cast<int>(s.port), allow ? "0.0.0.0" : "127.0.0.1", detail, !restored);
+    result.error = text.message;
+    result.errorArgs = text.args;
     return result;
 }
 // --- fin WS-037 ---

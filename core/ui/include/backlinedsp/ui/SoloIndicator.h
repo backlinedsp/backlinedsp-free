@@ -19,10 +19,6 @@ class SoloIndicator final : public DesignComponent
 public:
     /// Ancho mínimo de la zona pulsable.
     static constexpr int kMinWidth = 88;
-    /// Rótulo más ancho que el indicador pide (WS-253 ronda 7): «SOLO EN LA PA · » y diez «M». Más ancho se recorta con
-    /// «…».
-    static constexpr const char* kWidestText = "SOLO EN LA PA \xc2\xb7 MMMMMMMMMM";
-
     /// WS-253 (ronda 7b): con poco sitio el nombre del canal cede: se mide con este número de «M» seguidas de «…» (el
     /// nombre real enseña tantas letras como quepan en ese ancho).
     static constexpr int kNameFloorChars = 6;
@@ -38,8 +34,8 @@ public:
     {
         return text_;
     }
-    /// Ancho que pide el texto con su icono y relleno, acotado al de `kWidestText` (nunca menos de `kMinWidth`); 0 si
-    /// no hay solos.
+    /// Ancho que pide el texto con su icono y relleno, acotado al de el rótulo de referencia (nunca menos de
+    /// `kMinWidth`); 0 si no hay solos.
     [[nodiscard]] int idealWidth() const;
     /// Ancho MÍNIMO (ronda 7b): el rótulo con el nombre del canal recortado con «…» al ancho de `kNameFloorChars` «M».
     /// «N canales» y el prefijo («SOLO EN LA PA» / «ESCUCHA») con su icono no se recortan nunca. Nunca más que

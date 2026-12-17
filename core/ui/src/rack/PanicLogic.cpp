@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/rack/PanicLogic.h"
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/rack/SettingsLogic.h"
 
 #include <algorithm>
@@ -27,10 +28,21 @@ std::string formatPanicDuration(std::int64_t elapsedMs)
     const std::int64_t total = std::max<std::int64_t>(0, elapsedMs) / 1000;
     const auto two = [](std::int64_t v) { return (v < 10 ? "0" : "") + std::to_string(v); };
     if (total < 60)
-        return std::to_string(total) + " s";
+    {
+        const auto seconds = std::to_string(total);
+        return i18n::tr("app.panic.duration.seconds", {{"seconds", std::string_view(seconds)}});
+    }
     if (total < 3600)
-        return std::to_string(total / 60) + " min " + two(total % 60) + " s";
-    return std::to_string(total / 3600) + " h " + two((total % 3600) / 60) + " min";
+    {
+        const auto minutes = std::to_string(total / 60);
+        const auto seconds = two(total % 60);
+        return i18n::tr("app.panic.duration.minutes",
+                        {{"minutes", std::string_view(minutes)}, {"seconds", std::string_view(seconds)}});
+    }
+    const auto hours = std::to_string(total / 3600);
+    const auto minutes = two((total % 3600) / 60);
+    return i18n::tr("app.panic.duration.hours",
+                    {{"hours", std::string_view(hours)}, {"minutes", std::string_view(minutes)}});
 }
 
 std::string panicStatusText(const PanicInfo& panic, std::int64_t nowLocalMs)
@@ -38,22 +50,34 @@ std::string panicStatusText(const PanicInfo& panic, std::int64_t nowLocalMs)
     if (!panic.on)
         return {};
     const auto elapsed = panicElapsedMs(panic, nowLocalMs);
-    return elapsed < 0 ? "activo" : "activo \xc2\xb7 " + formatPanicDuration(elapsed);
+    if (elapsed < 0)
+        return i18n::tr("app.panic.status.active");
+    const auto time = formatPanicDuration(elapsed);
+    return i18n::tr("app.panic.status.activeFor", {{"time", std::string_view(time)}});
 }
 
 std::string panicButtonText(const PanicInfo& panic, std::int64_t nowLocalMs)
 {
-    const std::string base = "P\xc3\x81NICO";
-    return panic.on ? base + '\n' + panicStatusText(panic, nowLocalMs) : base;
+    if (!panic.on)
+        return i18n::tr("app.panic.button");
+    const auto status = panicStatusText(panic, nowLocalMs);
+    return i18n::tr("app.panic.button.on", {{"status", std::string_view(status)}});
 }
 
 std::string panicAccessibleName(const PanicInfo& panic, std::int64_t nowLocalMs)
 {
     if (!panic.on)
-        return "Bot\xc3\xb3n de p\xc3\xa1nico, desactivado";
+        return i18n::tr("app.panic.a11y.off");
     const auto elapsed = panicElapsedMs(panic, nowLocalMs);
-    return elapsed < 0 ? "Bot\xc3\xb3n de p\xc3\xa1nico, activo"
-                       : "Bot\xc3\xb3n de p\xc3\xa1nico, activo desde hace " + formatPanicDuration(elapsed);
+    if (elapsed < 0)
+        return i18n::tr("app.panic.a11y.on");
+    const auto time = formatPanicDuration(elapsed);
+    return i18n::tr("app.panic.a11y.onFor", {{"time", std::string_view(time)}});
+}
+
+std::string panicHoldHint()
+{
+    return i18n::tr("app.panic.holdHint");
 }
 
 std::vector<std::uint32_t> panicBindingIds(const ControlInfo& control)
@@ -76,14 +100,12 @@ PanicBindingRow describePanicBinding(const ControlInfo& control, bool learning)
             row.text = describeMidiSource(binding.source);
             return row;
         }
-    row.text = "Sin asignar";
+    row.text = i18n::tr("app.panic.binding.unassigned");
     return row;
 }
 
 std::string panicLearnLockText(bool showMode)
 {
-    return showMode ? "Aprender el MIDI del p\xc3\xa1nico no est\xc3\xa1 disponible con el modo SHOW activo. "
-                      "Un pedal ya asignado sigue funcionando."
-                    : std::string{};
+    return showMode ? i18n::tr("app.panic.learnLock") : std::string{};
 }
 } // namespace backlinedsp::ui

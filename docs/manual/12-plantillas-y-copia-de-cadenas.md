@@ -74,7 +74,7 @@ Importar y mostrar la carpeta no están disponibles con el modo SHOW activo. Cap
 
 ## Pendiente en esta beta
 
-- **Reemplazar no se puede deshacer**: el motor no devuelve el plugin sustituido.
+- **Reemplazar no se puede deshacer**: el motor no devuelve el plugin reemplazado.
 - **Títulos y fechas recortados**: en escritorio, el título del panel "Copiar cadena a…" y la fecha de las plantillas en
   "Aplicar plantilla…" pueden cortarse con «…».
 

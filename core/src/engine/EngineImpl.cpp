@@ -29,6 +29,7 @@
 #include "engine/SystemProcess.h"           // WS-198 (b): vigilante y lanzador del sistema
 #include "engine/UiSupervisor.h"            // WS-198
 #include "engine/UrgentPanicConfirmation.h" // WS-264 (b)
+#include "protocol/EngineTexts.h"           // WS-334
 #include "protocol/Env.h"                   // WS-230 (b)
 #include "session/AtomicFile.h"             // WS-051: diagnostics.save
 #include "system/ProcessSampler.h"          // WS-159
@@ -675,9 +676,10 @@ public:
             if (newWindow && server_)
             {
                 // WS-264 (c1): texto corto para el usuario; la etapa va en `reason` y el detalle, en el informe.
-                Notice notice{NoticeLevel::Warning, "engine.internalError",
-                              "El motor tuvo un error interno y sigue funcionando."};
+                const auto text = engine_texts::engineInternalError(); // WS-334: texto fijo con forma en los catálogos
+                Notice notice{NoticeLevel::Warning, "engine.internalError", text.message};
                 notice.reason = stage;
+                notice.args = text.args;
                 server_->sendNotice(notice);
             }
         }
@@ -759,7 +761,7 @@ public:
                 if (!other.localUi)
                     ++remote;
             if (const auto limit = checkCanAddRemoteClient(remote, options_.limits))
-                return makeLimitError(limit->code, limit->used, limit->max, limit->message);
+                return makeLimitError(*limit);
         }
         clients_.push_back(client);
         // --- WS-198: sólo la interfaz de escritorio local cuenta como interfaz y puede declarar su pid ---
@@ -852,10 +854,7 @@ public:
         {
             if (showMode_ && isLockedByShowMode(command))
             {
-                outcome = failWith(ErrorCode::ShowLocked,
-                                   "El modo SHOW está activo: desactívalo para cambiar el routing, cargar plugins, "
-                                   "cambiar de dispositivo, tocar el control externo, medir la latencia (loopback) o "
-                                   "borrar y actualizar snapshots");
+                outcome = failWith(ErrorCode::ShowLocked, engine_texts::showLocked());
             }
             else
             {
@@ -974,7 +973,7 @@ private:
     EditOutcome startScan(const ScanRequest& request)
     {
         if (!scanner_ || !scanner_->start(request, *this))
-            return failWith(ErrorCode::EngineBusy, "Ya hay un escaneo de plugins en curso");
+            return failWith(ErrorCode::EngineBusy, engine_texts::engineBusyScanRunning());
         scannerState_.running = true;
         scannerState_.filesDone = 0;
         scannerState_.filesTotal = 0;
@@ -1039,11 +1038,13 @@ private:
             // --- WS-025 (b) --- aviso al pasar a "falta" (al cargar la sesión o tras un escaneo)
             if (missing && !plugin.missing && server_)
             {
-                Notice missingNotice{NoticeLevel::Warning, "session.pluginMissing",
-                                     "Falta " + (plugin.ref.name.empty() ? plugin.ref.uid : plugin.ref.name) + " (" +
-                                         std::string(toString(plugin.ref.format)) +
-                                         "); se conservan su estado y sus parámetros"};
+                // WS-334: el mismo nombre y formato en el texto y en `args`; sin nombre ni uid no hay forma que
+                // componer.
+                const auto& shown = plugin.ref.name.empty() ? plugin.ref.uid : plugin.ref.name;
+                const auto text = engine_texts::sessionPluginMissing(shown, toString(plugin.ref.format));
+                Notice missingNotice{NoticeLevel::Warning, "session.pluginMissing", text.message};
                 missingNotice.nodeId = plugin.id; // WS-257
+                missingNotice.args = text.args;
                 notify(std::move(missingNotice));
             }
             // --- fin WS-025 (b) ---
@@ -1053,27 +1054,51 @@ private:
 
     // --- sesión ---------------------------------------------------------------------------------------------
 
-    SessionModel newSession() const
+    /// WS-348: el nombre que `session.new` pide para la sesión sin guardar. Recorta espacios, cambia los caracteres de
+    /// control por espacios y corta en 200 bytes sin partir un carácter UTF-8; vacío = «Sin título».
+    static std::string sanitizedSessionName(const std::string& requested)
+    {
+        std::string text = requested;
+        for (auto& c : text)
+            if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f)
+                c = ' ';
+        constexpr std::size_t kMaxBytes = 200;
+        if (text.size() > kMaxBytes)
+        {
+            std::size_t cut = kMaxBytes;
+            while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0) == 0x80)
+                --cut;
+            text.resize(cut);
+        }
+        const auto first = text.find_first_not_of(' ');
+        if (first == std::string::npos)
+            return "Sin título";
+        const auto last = text.find_last_not_of(' ');
+        return text.substr(first, last - first + 1);
+    }
+
+    SessionModel newSession(const std::string& name = {}) const
     {
         SessionModel model;
         model.id = makeUuid();
-        model.name = "Sin título";
+        model.name = name.empty() ? std::string("Sin título") : name;
         model.savedWith = {options_.product, options_.appVersion, osName()};
         return model;
     }
 
     /// WS-249 (a): abre `file` como sesión de arranque. false si no se pudo leer (el motivo, en `reason`); en ese caso
     /// no toca nada.
-    bool openStartupFile(const fs::path& file, std::string& reason)
+    bool openStartupFile(const fs::path& file, engine_texts::Cause& reason)
     {
         auto loaded = loadSessionFile(file);
         if (!loaded.session)
         {
-            reason = firstIssue(loaded);
+            reason = firstIssueCause(loaded);
             return false;
         }
         loadChangesFile_ = rewriteWouldChange(file, *loaded.session); // WS-233
         session_ = std::move(*loaded.session);
+        unsavedName_.clear(); // WS-348
         readOnly_ = loaded.readOnly;
         adoptSessionPath(file, loaded.importedLegacyFormat);  // WS-230 (b)
         eraseReadOnlyMark(session_.unknown);                  // WS-236 (H5)
@@ -1087,22 +1112,22 @@ private:
 
     /// WS-249 (a): la sesión de arranque no se pudo abrir: sesión vacía y un aviso que dice cuál falló. El arranque
     /// del motor no se detiene (antes un archivo ilegible impedía arrancar y «Reintentar» repetía el fallo).
-    void startEmptyAfterFailure(const fs::path& file, const std::string& reason)
+    void startEmptyAfterFailure(const fs::path& file, const engine_texts::Cause& reason)
     {
         session_ = newSession();
         ++loadId_;
         loadNotices_.clear();
-        const Notice notice{NoticeLevel::Warning, "session.openFailed",
-                            "No se pudo abrir la sesión «" + RecentSessions::toUtf8(file) + "»: " + reason +
-                                ". BacklineDSP ha empezado con una sesión vacía.",
-                            loadId_};
+        // WS-334 (2a3): la ruta y el motivo viajan como datos (el motivo, una causa con forma si es del motor).
+        const auto text = engine_texts::sessionOpenFailedNotice(RecentSessions::toUtf8(file), reason);
+        Notice notice{NoticeLevel::Warning, "session.openFailed", text.message, loadId_};
+        notice.args = text.args;
         loadNotices_.push_back(notice);
         notify(notice);
     }
 
     std::string openInitialSession()
     {
-        std::string reason;
+        engine_texts::Cause reason;
         if (!options_.sessionFile.empty())
         {
             if (!openStartupFile(options_.sessionFile, reason))
@@ -1118,6 +1143,7 @@ private:
                 if (loaded.session)
                 {
                     session_ = std::move(*loaded.session);
+                    unsavedName_.clear(); // WS-348
                     // WS-230 (b): el original de un autoguardado de una versión anterior puede ser un `.wstage`.
                     adoptSessionPath(candidate->originalFile,
                                      candidate->originalFile.extension() == kLegacySessionExtension);
@@ -1246,18 +1272,36 @@ private:
         readOnly_ = true;
         readOnlySchema_ = schema;
         preserveOriginal_ = false;
-        const Notice notice{NoticeLevel::Warning, "session.newerSchema",
-                            newerSchemaText(schema > 0 ? schema : kSessionSchemaVersion + 1), loadId_};
+        const int shownSchema = schema > 0 ? schema : kSessionSchemaVersion + 1;
+        Notice notice{NoticeLevel::Warning, "session.newerSchema", newerSchemaText(shownSchema), loadId_};
+        notice.args = engine_texts::sessionNewerSchema(shownSchema, kSessionSchemaVersion).args;
         loadNotices_.push_back(notice);
         notify(notice);
     }
 
-    static std::string firstIssue(const SessionParseResult& result)
+    /// El motivo de que una sesión no abra: el primer error (o el primer aviso). Con forma si es del motor
+    /// (`session.fileUnreadable`, y desde la fase 4ab los errores del lector que llevan `args`: `{"code", "args"}` con
+    /// `engine.cause.<código>`); si no, su texto (WS-334, 2a3). R4: sólo un error con `args` de un nivel dentro de la
+    /// causa; un aviso (que no es un motivo) o una causa más honda sale como texto.
+    static engine_texts::Cause firstIssueCause(const SessionParseResult& result)
     {
+        const SessionIssue* found = nullptr;
         for (const auto& issue : result.issues)
             if (issue.severity == IssueSeverity::Error)
-                return issue.message;
-        return result.issues.empty() ? "error desconocido" : result.issues.front().message;
+            {
+                found = &issue;
+                break;
+            }
+        if (found == nullptr && !result.issues.empty())
+            found = &result.issues.front();
+        if (found == nullptr)
+            return engine_texts::causeSessionNoReason(); // M2: antes `causeText("error desconocido")`
+        if (found->code == "session.fileUnreadable" && !found->causeForm.empty())
+            return engine_texts::causeSessionFile(found->causeForm);
+        if (found->severity == IssueSeverity::Error && !found->args.empty())
+            if (auto cause = engine_texts::sessionIssueCause(found->code, found->args))
+                return std::move(*cause);
+        return engine_texts::causeText(found->message);
     }
 
     void markDirty()
@@ -1294,15 +1338,14 @@ private:
         const bool exists = std::any_of(session_.channels.begin(), session_.channels.end(),
                                         [&](const ChannelModel& ch) { return ch.id == c.channelId; });
         if (!exists)
-            return failWith(ErrorCode::NotFoundChannel, "No existe el canal " + toString(c.channelId));
+            return failWith(ErrorCode::NotFoundChannel, engine_texts::notFoundChannel(toString(c.channelId)));
         if (c.on)
         {
             // Sin cruce que enseñar (la entrada sólo va como key o el canal genera): pulsar no deja el canal mudo
             if (audioHost_ && audioHost_->inputListenKind(c.channelId) == InputListenKind::Silent)
-                return failWith(ErrorCode::ChannelInputNotAudible,
-                                "La entrada de " + channelName(c.channelId) +
-                                    " no llega a su salida (sólo va como key o el canal genera su propio sonido): no "
-                                    "hay entrada que escuchar");
+                return failWith(
+                    ErrorCode::ChannelInputNotAudible,
+                    engine_texts::channelInputNotAudible(ownChannelName(c.channelId), channelName(c.channelId)));
             listenHolds_.hold(c.channelId, client.clientId, engineClockMs(), kInputListenLeaseMs);
         }
         else
@@ -1312,6 +1355,23 @@ private:
         if (c.on)
             ok.data = json{{"leaseMs", kInputListenLeaseMs}}.dump();
         return ok; // estado de ejecución: no ensucia la sesión
+    }
+
+    /// WS-334 (fase 4): un aviso cuyo texto y `args` salen de EngineTexts.
+    static Notice noticeOf(NoticeLevel level, std::string code, const engine_texts::EngineText& text)
+    {
+        Notice notice{level, std::move(code), text.message};
+        notice.args = text.args;
+        return notice;
+    }
+
+    /// El nombre que el usuario le puso al canal (vacío si no tiene): sólo ése viaja como dato en los `args`.
+    std::string ownChannelName(ChannelId id) const
+    {
+        for (const auto& channel : session_.channels)
+            if (channel.id == id)
+                return channel.name;
+        return {};
     }
 
     std::string channelName(ChannelId id) const
@@ -1369,9 +1429,9 @@ private:
         for (const auto& hold : lost)
             if (hold.channelStopped)
             {
-                Notice expired{NoticeLevel::Warning, "channel.listenExpired",
-                               "«Escuchar entrada» de " + channelName(hold.channel) +
-                                   " se soltó: el cliente dejó de confirmar la pulsación"};
+                Notice expired = noticeOf(
+                    NoticeLevel::Warning, "channel.listenExpired",
+                    engine_texts::channelListenExpired(ownChannelName(hold.channel), channelName(hold.channel)));
                 expired.channelId = hold.channel; // WS-257
                 notify(std::move(expired));
             }
@@ -1385,7 +1445,7 @@ private:
     EditOutcome listenBypass(const ClientInfo& client, const PluginListenBypass& c)
     {
         if (findPlugin(c.pluginId) == nullptr)
-            return failWith(ErrorCode::NotFoundNode, "No existe el nodo " + toString(c.pluginId));
+            return failWith(ErrorCode::NotFoundNode, engine_texts::notFoundNode(toString(c.pluginId)));
         if (c.on)
             pluginHolds_.hold(c.pluginId, client.clientId, engineClockMs(), kInputListenLeaseMs);
         else
@@ -1410,6 +1470,20 @@ private:
             if (std::find(channel.chain.begin(), channel.chain.end(), id) != channel.chain.end())
                 return name + " (" + channelName(channel.id) + ")";
         return name;
+    }
+
+    /// WS-334 (fase 4): el texto de `plugin.listenExpired`, igual que con `pluginDisplayName` y con sus `args`.
+    engine_texts::EngineText pluginListenExpiredText(PluginId id) const
+    {
+        const PluginModel* plugin = findPlugin(id);
+        const std::string name = plugin == nullptr           ? std::string()
+                                 : !plugin->label.empty()    ? plugin->label
+                                 : !plugin->ref.name.empty() ? plugin->ref.name
+                                                             : plugin->ref.uid;
+        for (const auto& channel : session_.channels)
+            if (std::find(channel.chain.begin(), channel.chain.end(), id) != channel.chain.end())
+                return engine_texts::pluginListenExpired(name, true, channel.name, channelName(channel.id));
+        return engine_texts::pluginListenExpired(name, false, {}, {});
     }
 
     /// Lleva al audio los plugins que se escuchan (sólo si el conjunto cambió desde la última vez).
@@ -1447,9 +1521,8 @@ private:
         for (const auto& hold : lost)
             if (hold.channelStopped)
             {
-                Notice expired{NoticeLevel::Warning, "plugin.listenExpired",
-                               "«Escuchar sin plugin» de " + pluginDisplayName(hold.channel) +
-                                   " se soltó: el cliente dejó de confirmar la pulsación"};
+                Notice expired =
+                    noticeOf(NoticeLevel::Warning, "plugin.listenExpired", pluginListenExpiredText(hold.channel));
                 expired.nodeId = hold.channel; // WS-257
                 notify(std::move(expired));
             }
@@ -1466,11 +1539,10 @@ private:
         const auto active = resolveActiveSet(session_, options_.limits);
         if (active.inactiveChannels.empty() && active.inactivePlugins.empty())
             return;
-        notify({NoticeLevel::Warning, "license.overLimit",
-                "La sesión tiene " + std::to_string(session_.channels.size()) + " canales y " +
-                    std::to_string(session_.plugins.size()) + " plugins; " + options_.product + " procesa " +
-                    std::to_string(active.activeChannels.size()) + " y " + std::to_string(active.activePlugins.size()) +
-                    ". El resto se conserva pero no suena."});
+        notify(
+            noticeOf(NoticeLevel::Warning, "license.overLimit",
+                     engine_texts::licenseOverLimit(session_.channels.size(), session_.plugins.size(), options_.product,
+                                                    active.activeChannels.size(), active.activePlugins.size())));
     }
     // --- fin WS-025 (b) ---
 
@@ -1612,17 +1684,15 @@ private:
                     outputs += (outputs.empty() ? "" : ", ") + std::to_string(ch);
             if (outputs.empty())
                 return; // las tiene el dispositivo: se están abriendo
-            Notice notice{NoticeLevel::Warning, "listen.unavailable",
-                          "La escucha no está disponible: el dispositivo no tiene la salida " + outputs +
-                              ". Los solos suenan en la PA hasta que elijas otras salidas."};
+            Notice notice = noticeOf(NoticeLevel::Warning, "listen.unavailable",
+                                     engine_texts::listenUnavailableMissingChannels(outputs));
             notice.reason = toString(status.state);
             notify(std::move(notice));
         }
         else if (status.state == ListenState::Overlap)
         {
-            Notice notice{NoticeLevel::Warning, "listen.unavailable",
-                          "La escucha no está disponible: una de sus salidas es también la de un canal. Los solos "
-                          "suenan en la PA hasta que cambies una de las dos."};
+            Notice notice =
+                noticeOf(NoticeLevel::Warning, "listen.unavailable", engine_texts::listenUnavailableOverlap());
             notice.reason = toString(status.state);
             notify(std::move(notice));
         }
@@ -1640,6 +1710,7 @@ private:
         runtime.oscPort = control_->oscInPort();
         runtime.dropped = control_->dropped();
         runtime.lastError = control_->lastError();
+        runtime.lastErrorCause = control_->lastErrorCause();
         runtime.lastMessage = publishedLastMessage_;
         return runtime;
     }
@@ -1772,7 +1843,7 @@ private:
     void applyControlCommand(const ControlCommand& action, ChangeSource source = ChangeSource::Midi)
     {
         std::optional<Command> command;
-        std::string problem;
+        engine_texts::Cause problem; // `null` = sin problema
         switch (action.kind)
         {
         case ControlActionKind::RecallSnapshot:
@@ -1788,7 +1859,7 @@ private:
         {
             const auto* plugin = findPlugin(action.plugin);
             if (!plugin)
-                problem = "No existe el nodo " + toString(action.plugin);
+                problem = engine_texts::causeControlNoNode(toString(action.plugin));
             else
                 command = PluginBypass{action.plugin, action.toggle ? !plugin->bypass : action.state};
             break;
@@ -1799,7 +1870,7 @@ private:
                                          [&](const ChannelModel& c) { return c.id == action.channel; });
             if (it == session_.channels.end())
             {
-                problem = "No existe el canal " + toString(action.channel);
+                problem = engine_texts::causeControlNoChannel(toString(action.channel));
                 break;
             }
             ChannelSet set;
@@ -1824,7 +1895,8 @@ private:
                     control_->setActionError({});
                     return;
                 }
-                problem = outcome.error->message;
+                // El texto de otra orden (sus formas viven en `engine.error.*`): sin forma aquí.
+                problem = engine_texts::causeText(outcome.error->message);
             }
             catch (const std::exception& error)
             {
@@ -1837,18 +1909,18 @@ private:
                 return;
             }
         }
-        if (!problem.empty())
-            control_->setActionError(problem);
+        if (const auto problemText = engine_texts::causeMessage(problem); !problemText.empty())
+            control_->setActionError(problemText, engine_texts::causeToText(problem));
     }
 
     /// Siguiente o anterior snapshot según el orden de la sesión, dando la vuelta en los extremos (WS-025); nullopt si
     /// no hay a dónde ir (un solo snapshot, ya activo).
-    std::optional<Command> stepCommand(int step, std::string& problem) const
+    std::optional<Command> stepCommand(int step, engine_texts::Cause& problem) const
     {
         const auto& list = session_.snapshots;
         if (list.empty())
         {
-            problem = "No hay snapshots";
+            problem = engine_texts::causeControlNoSnapshots();
             return std::nullopt;
         }
         const auto current = std::find_if(list.begin(), list.end(), [&](const Snapshot& sn)
@@ -1894,6 +1966,14 @@ private:
         return outcome;
     }
 
+    /// WS-334 (2a2): el error con el texto y los `args` de una forma de EngineTexts.
+    static EditOutcome failWith(ErrorCode code, const engine_texts::EngineText& text)
+    {
+        EditOutcome outcome;
+        outcome.error = makeError(code, text);
+        return outcome;
+    }
+
     // --- WS-264 (a, capa 2): barrera por orden ---
     /// Una orden síncrona de un cliente lanzó en la fase de aplicar algo que la barrera de cada llamada al plugin no
     /// contiene (un fallo del host, std::bad_alloc). El motor sigue: `internal` con `details {command, detail}`,
@@ -1906,7 +1986,7 @@ private:
         try
         {
             const auto type = commandType(command);
-            outcome = failWith(ErrorCode::Internal, "Error interno al aplicar «" + type + "»: el motor sigue");
+            outcome = failWith(ErrorCode::Internal, engine_texts::internalCommandError(type));
             outcome.error->details =
                 json{{"command", type}, {"detail", what}}.dump(-1, ' ', false, json::error_handler_t::replace);
         }
@@ -1933,8 +2013,8 @@ private:
             afterStep(command, "control.lastError",
                       [&]
                       {
-                          control_->setActionError("Error interno al aplicar «" + commandType(command) + "» (" +
-                                                   origin + "): el motor sigue (" + what + ")");
+                          const auto cause = engine_texts::causeControlInternal(commandType(command), origin, what);
+                          control_->setActionError(engine_texts::causeMessage(cause), engine_texts::causeToText(cause));
                       });
         afterStep(command, "recordDiagnostics",
                   [&]
@@ -2031,8 +2111,8 @@ private:
     EditOutcome editorUnavailable(PluginId id) const
     {
         if (!findPlugin(id))
-            return failWith(ErrorCode::NotFoundNode, "No existe el nodo " + toString(id));
-        return failWith(ErrorCode::PluginNoEditor, "Este rol del motor aún no tiene ventanas de editor (WS-032)");
+            return failWith(ErrorCode::NotFoundNode, engine_texts::notFoundNode(toString(id)));
+        return failWith(ErrorCode::PluginNoEditor, engine_texts::pluginNoEditorNoWindows());
     }
 
     EditOutcome handleEngineCommand(const ClientInfo& client, const Command& command)
@@ -2046,12 +2126,12 @@ private:
                 {
                     const auto* plugin = findPlugin(c.nodeId);
                     if (!plugin)
-                        return failWith(ErrorCode::NotFoundNode, "No existe el nodo " + toString(c.nodeId));
+                        return failWith(ErrorCode::NotFoundNode, engine_texts::notFoundNode(toString(c.nodeId)));
                     const bool hasParam = std::any_of(plugin->params.begin(), plugin->params.end(),
                                                       [&](const ParamProjection& p) { return p.id == c.paramId; });
                     if (!hasParam)
-                        return failWith(ErrorCode::NotFoundParam, "El plugin " + toString(c.nodeId) +
-                                                                      " no tiene el parámetro " + toString(c.paramId));
+                        return failWith(ErrorCode::NotFoundParam,
+                                        engine_texts::notFoundParam(toString(c.nodeId), toString(c.paramId)));
                     const auto key = std::make_pair(c.nodeId.value, c.paramId.value);
                     if (c.phase == GesturePhase::Begin)
                         gestures_[key] = client.clientId;
@@ -2067,8 +2147,8 @@ private:
                                       : editorUnavailable(c.nodeId);
                 else if constexpr (std::is_same_v<T, SessionNew>)
                 {
-                    dropRecovery(); // WS-249 (a): una sesión nueva abandona lo recuperado
-                    startNewSession();
+                    dropRecovery();                         // WS-249 (a): una sesión nueva abandona lo recuperado
+                    startNewSession("session.new", c.name); // WS-348
                     return ok;
                 }
                 else if constexpr (std::is_same_v<T, SessionLoad>)
@@ -2098,8 +2178,7 @@ private:
                 }
                 // audio.listDevices y audio.describeDevice: AudioCommands, antes de llegar aquí (WS-022).
                 else if constexpr (std::is_same_v<T, AudioSetDevice>)
-                    return failWith(ErrorCode::AudioDeviceFailed,
-                                    "Este rol del motor aún no abre dispositivos de audio (WS-056)");
+                    return failWith(ErrorCode::AudioDeviceFailed, engine_texts::errorAudioDeviceFailedNoRole());
                 else if constexpr (std::is_same_v<T, PluginsList> || std::is_same_v<T, PluginsCatalog>)
                 {
                     ok.data = catalogJson(client.localUi);
@@ -2135,8 +2214,7 @@ private:
                     const fs::path file{std::u8string(c.path.begin(), c.path.end())};
                     // --- WS-025 (b) --- un archivo que no está en la lista es un error explícito, no `removed: false`
                     if (!catalog_ || !catalog_->isBlacklisted(file))
-                        return failWith(ErrorCode::NotFoundBlacklist,
-                                        "El archivo no está en la lista negra: " + c.path);
+                        return failWith(ErrorCode::NotFoundBlacklist, engine_texts::notFoundBlacklist(c.path));
                     catalog_->unblacklist(file);
                     ok.data = json{{"removed", true}}.dump();
                     return ok;
@@ -2148,7 +2226,8 @@ private:
                     const bool exists = std::any_of(session_.channels.begin(), session_.channels.end(),
                                                     [&](const ChannelModel& ch) { return ch.id == c.channelId; });
                     if (!exists)
-                        return failWith(ErrorCode::NotFoundChannel, "No existe el canal " + toString(c.channelId));
+                        return failWith(ErrorCode::NotFoundChannel,
+                                        engine_texts::notFoundChannel(toString(c.channelId)));
                     const auto it = std::find(soloed_.begin(), soloed_.end(), c.channelId);
                     if (c.solo && it == soloed_.end())
                         soloed_.push_back(c.channelId);
@@ -2209,9 +2288,7 @@ private:
                 else if constexpr (std::is_same_v<T, AudioLoopbackStart>)
                 {
                     if (!audioHost_)
-                        return failWith(ErrorCode::AudioDeviceFailed,
-                                        "Este rol del motor no tiene audio (--audio=off): no hay dispositivo con el "
-                                        "que medir la latencia");
+                        return failWith(ErrorCode::AudioDeviceFailed, engine_texts::errorAudioDeviceFailedNoAudio());
                     return audioHost_->startLoopback(c); // bloqueado en SHOW por isLockedByShowMode
                 }
                 else if constexpr (std::is_same_v<T, AudioLoopbackCancel>)
@@ -2481,11 +2558,12 @@ private:
         std::error_code ec;
         fs::create_directories(target.parent_path(), ec);
         if (ec)
-            return failWith(ErrorCode::SessionIo, "No se pudo crear la carpeta del informe: " + ec.message());
+            return failWith(ErrorCode::SessionIo, engine_texts::sessionIoReportFolder(ec.message()));
         const auto text = composeDiagnostics(c.format, c.includeNotices);
         const auto written = session_detail::writeFileAtomic(target, text, false);
         if (!written.ok)
-            return failWith(ErrorCode::SessionIo, "No se pudo escribir el informe: " + written.error);
+            return failWith(ErrorCode::SessionIo, engine_texts::sessionIoReportWrite(engine_texts::causeIo(
+                                                      written.causeCode, written.causeDetail, written.error)));
         const auto utf8 = target.generic_u8string();
         EditOutcome ok;
         ok.data =
@@ -2517,10 +2595,8 @@ private:
             audioHost_->setPanic(on);
         urgentPanic_->setApplied(on); // WS-179 (c): el pedal que alterna (PC) sabe si pulsar es activar
         if (server_)
-            notify(on ? Notice{NoticeLevel::Warning, "panic.on",
-                               "PÁNICO activo: todos los plugins en bypass y los envíos a bus en silencio"}
-                      : Notice{NoticeLevel::Info, "panic.off",
-                               "Pánico desactivado: cada plugin vuelve a su bypass y cada envío a su nivel"});
+            notify(on ? noticeOf(NoticeLevel::Warning, "panic.on", engine_texts::panicOn())
+                      : noticeOf(NoticeLevel::Info, "panic.off", engine_texts::panicOff()));
     }
 
     // --- remoto web (WS-037) ----------------------------------------------------------------------------------
@@ -2546,7 +2622,9 @@ private:
         }
         network_.lan = server_->allowLan();
         publishChanges(std::nullopt);
-        notify({NoticeLevel::Error, "network.lanFailed", outcome.error});
+        Notice failed{NoticeLevel::Error, "network.lanFailed", outcome.error};
+        failed.args = outcome.errorArgs; // WS-334 (fase 4)
+        notify(std::move(failed));
     }
 
     // --- control externo: comandos de la entrega (b) de WS-018 -----------------------------------------------
@@ -2568,8 +2646,7 @@ private:
                 found = std::find_if(devices.begin(), devices.end(),
                                      [&](const MidiDeviceInfo& d) { return d.name == requested; });
             if (found == devices.end())
-                return failWith(ErrorCode::ControlDeviceNotFound,
-                                "No hay ningún dispositivo MIDI \"" + requested + "\"");
+                return failWith(ErrorCode::ControlDeviceNotFound, engine_texts::controlDeviceNotFound(requested));
             id = found->id;
         }
         session_.control.midiDevice = id;
@@ -2586,25 +2663,43 @@ private:
         if (osc.enabled && !control_->oscOpen())
         {
             const auto reason = control_->oscError();
+            const auto failure = control_->oscFailure(); // antes de restaurar: `configure` lo borra
             session_.control.osc = previous;
             control_->configure(session_.control);
-            return failWith(ErrorCode::ControlOscPortBusy,
-                            reason.empty() ? "No se pudo abrir el puerto OSC " + std::to_string(osc.inPort) : reason);
+            // WS-334 (2a3): el motivo lo escribe el motor (`Osc.cpp`, en español, para el registro); aquí sale con la
+            // forma que dice cuál de las tres cosas falló. Sin motivo, la forma base.
+            switch (failure.kind)
+            {
+            case OscOpenFailure::Kind::InPortBusy:
+                return failWith(ErrorCode::ControlOscPortBusy, engine_texts::controlOscInPortBusy(failure.inPort));
+            case OscOpenFailure::Kind::ReceiveFailed:
+                return failWith(ErrorCode::ControlOscPortBusy, engine_texts::controlOscReceiveFailed(failure.inPort));
+            case OscOpenFailure::Kind::OutputFailed:
+                return failWith(ErrorCode::ControlOscPortBusy,
+                                engine_texts::controlOscOutputFailed(failure.outHost, failure.outPort, failure.inPort));
+            case OscOpenFailure::Kind::None:
+                break;
+            }
+            if (reason.empty())
+                return failWith(ErrorCode::ControlOscPortBusy, engine_texts::controlOscPortBusy(osc.inPort));
+            return failWith(ErrorCode::ControlOscPortBusy, reason);
         }
         markDirty();
         return {};
     }
 
     /// WS-249 (a): `session.new`. Sesión vacía «Sin título», sin ruta, limpia y sin avisos de carga.
-    void startNewSession(const char* type = "session.new")
+    void startNewSession(const char* type = "session.new", const std::string& requestedName = {})
     {
+        const std::string name = requestedName.empty() ? std::string() : sanitizedSessionName(requestedName);
         ++loadId_; // WS-195 (f): una sesión nueva no tiene avisos de carga: se vacía la lista de la anterior
         loadNotices_.clear();
-        session_ = newSession();
-        takeBaseline();            // WS-233
-        liveDirty_.clear();        // WS-249 (a): replaceSession() cierra las carátulas
-        liveDirtyOpen_.clear();    // WS-254
-        preserveOriginal_ = false; // WS-233
+        session_ = newSession(name);
+        unsavedName_ = name == "Sin título" ? std::string() : name; // WS-348
+        takeBaseline();                                             // WS-233
+        liveDirty_.clear();                                         // WS-249 (a): replaceSession() cierra las carátulas
+        liveDirtyOpen_.clear();                                     // WS-254
+        preserveOriginal_ = false;                                  // WS-233
         sessionPath_.clear();
         importedFrom_.clear(); // WS-230 (b)
         readOnly_ = false;
@@ -2626,9 +2721,10 @@ private:
     {
         auto loaded = loadSessionFile(file);
         if (!loaded.session)
-            return failWith(ErrorCode::SessionIo, "No se pudo abrir la sesión: " + firstIssue(loaded));
+            return failWith(ErrorCode::SessionIo, engine_texts::sessionIoOpenFailed(firstIssueCause(loaded)));
         loadChangesFile_ = rewriteWouldChange(file, *loaded.session); // WS-233
         session_ = std::move(*loaded.session);
+        unsavedName_.clear(); // WS-348
         readOnly_ = loaded.readOnly;
         adoptSessionPath(file, loaded.importedLegacyFormat);  // WS-230 (b)
         eraseReadOnlyMark(session_.unknown);                  // WS-236 (H5)
@@ -2768,10 +2864,7 @@ private:
                 ok = false;
         }
         if (!ok)
-            notify(
-                {NoticeLevel::Warning, "session.recoveryKept",
-                 "No se pudo apartar un autoguardado: se conserva en su carpeta y se ofrecer\xC3\xA1 otra vez al abrir "
-                 "BacklineDSP."});
+            notify(noticeOf(NoticeLevel::Warning, "session.recoveryKept", engine_texts::sessionRecoveryKept()));
         return ok;
     }
 
@@ -2779,8 +2872,7 @@ private:
     EditOutcome revertSession()
     {
         if (!recovered_)
-            return failWith(ErrorCode::SessionNothingToRevert,
-                            "La sesi\xC3\xB3n no viene de un autoguardado: no hay nada que descartar");
+            return failWith(ErrorCode::SessionNothingToRevert, engine_texts::sessionNothingToRevert());
         const auto original = recovered_->originalFile;
         if (original.empty())
         {
@@ -2798,7 +2890,7 @@ private:
     std::string publishedSessionName() const
     {
         if (sessionPath_.empty())
-            return "Sin título";
+            return unsavedName_.empty() ? std::string("Sin título") : unsavedName_; // WS-348
         return RecentSessions::toUtf8(sessionPath_.stem());
     }
 
@@ -2815,10 +2907,9 @@ private:
         const auto* set = std::get_if<ChannelSet>(&command);
         if (set == nullptr || !set->retiredChainOutGainDb)
             return;
-        const std::string name = channelName(set->channelId);
-        Notice retired{NoticeLevel::Warning, "channel.chainOutGainRetired",
-                       name + ": la ganancia de salida de la cadena ya no existe; chainOutGainDb se ignora. Ajusta el "
-                              "fader si hace falta."};
+        Notice retired = noticeOf(
+            NoticeLevel::Warning, "channel.chainOutGainRetired",
+            engine_texts::channelChainOutGainRetired(ownChannelName(set->channelId), channelName(set->channelId)));
         retired.channelId = set->channelId; // WS-257
         notify(std::move(retired));
     }
@@ -2841,6 +2932,11 @@ private:
             {
                 Notice notice{issue.severity == IssueSeverity::Error ? NoticeLevel::Error : NoticeLevel::Warning,
                               issue.code, issue.message, loadId_};
+                // WS-334 (fase 4ab, C3): sólo un AVISO lleva `args` (su plantilla está en `engine.notice.*`); un error
+                // es un motivo (`engine.cause.*`, va en `firstIssueCause`). R4: pasados de dos niveles, el texto.
+                if (issue.severity == IssueSeverity::Warning && !issue.args.empty() &&
+                    engine_texts::argsDepth(nlohmann::json::parse(issue.args, nullptr, false)) <= 2)
+                    notice.args = issue.args;
                 loadNotices_.push_back(notice);
                 anyWarning = true; // WS-233
                 notify(notice);
@@ -2865,17 +2961,15 @@ private:
         // WS-236: una sesión de sólo lectura nunca se guarda sobre su archivo original, ni sin ruta ni con la ruta
         // explícita (mayúsculas, `..`, barra final, relativa o enlace incluidos): sólo «Guardar como» a otro archivo.
         if (readOnly_ && (!path || sameFile(*path, sessionPath_)))
-            return failWith(ErrorCode::SessionReadOnly, "La sesión es de una versión más nueva: usa Guardar como");
+            return failWith(ErrorCode::SessionReadOnly, engine_texts::sessionReadOnly());
         const fs::path target = path ? *path : sessionPath_;
         if (target.empty())
-            return failWith(ErrorCode::SessionIo, "La sesión aún no tiene ruta: indica una");
+            return failWith(ErrorCode::SessionIo, engine_texts::sessionIoNoPath());
         // WS-236 (H4): ningún guardado (de cualquier sesión, «Guardar como» incluido) escribe sobre un archivo que YA
         // existe y es una sesión de un esquema más nuevo que el que esta versión entiende. Lectura mínima del destino;
         // si no se puede leer o no es una sesión, se permite como siempre.
         if (schemaOfFile(target) > kSessionSchemaVersion)
-            return failWith(ErrorCode::SessionReadOnly,
-                            "Ese archivo es de una versi\xC3\xB3n m\xC3\xA1s nueva de BacklineDSP y no se "
-                            "puede sobrescribir: elige otro nombre");
+            return failWith(ErrorCode::SessionReadOnly, engine_texts::sessionReadOnlyTargetNewer());
         session_.savedWith = {options_.product, options_.appVersion, osName()};
         // WS-249 (a): «Guardar como» con otra ruta: el nombre guardado dentro del archivo es el del archivo nuevo. Con
         // la misma ruta no se toca (la sesión se reescribe byte a byte igual si no cambió nada).
@@ -2898,7 +2992,8 @@ private:
         }
         const auto written = saveSessionFile(target, session_, true);
         if (!written.ok)
-            return failWith(ErrorCode::SessionIo, "No se pudo guardar la sesión: " + written.error);
+            return failWith(ErrorCode::SessionIo, engine_texts::sessionIoSaveFailed(engine_texts::causeIo(
+                                                      written.causeCode, written.causeDetail, written.error)));
         sessionPath_ = target;
         importedFrom_.clear(); // WS-230 (b): ya hay un archivo nuevo; el original antiguo sigue como estaba
         readOnly_ = false;
@@ -2924,9 +3019,8 @@ private:
         autosave_->setOriginalFile(sessionPath_);
         recordRecent(); // WS-249 (a)
         if (originalCopyFailed)
-            notify({NoticeLevel::Warning, "session.originalCopyFailed",
-                    "No se pudo guardar una copia del archivo original de \xC2\xAB" + target.filename().string() +
-                        "\xC2\xBB; la sesi\xC3\xB3n se guard\xC3\xB3 igualmente."});
+            notify(noticeOf(NoticeLevel::Warning, "session.originalCopyFailed",
+                            engine_texts::sessionOriginalCopyFailed(target.filename().string())));
         notifyObservers("onSessionSaved", // WS-260 (e4): sólo el guardado explícito (el autoguardado no pasa por aquí)
                         [&target](EngineObserver& observer) { observer.onSessionSaved(target); });
         return {};
@@ -3029,10 +3123,7 @@ private:
     /// Aviso de esquema más nuevo igual que el de la carga normal (SessionIo.cpp, `session.newerSchema`).
     static std::string newerSchemaText(int schema)
     {
-        return "Esta sesi\xC3\xB3n se guard\xC3\xB3 con una versi\xC3\xB3n m\xC3\xA1s nueva de BacklineDSP. Se abre en "
-               "s\xC3\xB3lo lectura: usa \xC2\xABGuardar como\xC2\xBB para conservarla (esquema " +
-               std::to_string(schema) + "; esta versi\xC3\xB3n entiende hasta " +
-               std::to_string(kSessionSchemaVersion) + ").";
+        return engine_texts::sessionNewerSchema(schema, kSessionSchemaVersion).message;
     }
 
     /// WS-233: ¿la sesión viva difiere de la línea base? Hace lo mismo que el guardado (`flushParamUpdates` +
@@ -3232,12 +3323,7 @@ private:
             pumped.stateChanged = true;
             // WS-257: el texto dice la causa; sin causa conocida, el genérico de WS-253.
             const std::string& cause = *pumped.soloCleared;
-            const char* text =
-                cause == "listenOutputsChanged" ? "Se han quitado los solos: la salida de escucha cambió o se quitó."
-                : cause == "deviceChanged"
-                    ? "Se han quitado los solos: el dispositivo de audio cambió o dejó de estar disponible."
-                    : "Se han quitado los solos: ha cambiado por dónde suenan (la salida de escucha o el dispositivo).";
-            Notice notice{NoticeLevel::Warning, "solo.cleared", text};
+            Notice notice = noticeOf(NoticeLevel::Warning, "solo.cleared", engine_texts::soloCleared(cause));
             notice.reason = cause; // WS-252 (b) y WS-257: "listenOutputsChanged" o "deviceChanged"
             notify(std::move(notice));
         }
@@ -3308,11 +3394,11 @@ private:
             return;
         }
         if (request.nodeId && !findPlugin(*request.nodeId))
-            respond(failWith(ErrorCode::NotFoundNode, "No existe el nodo " + toString(*request.nodeId)));
+            respond(failWith(ErrorCode::NotFoundNode, engine_texts::notFoundNode(toString(*request.nodeId))));
         else if (request.ref && !(catalog_ && catalog_->find(request.ref->format, request.ref->uid)))
-            respond(failWith(ErrorCode::NotFoundPlugin, "El catálogo no tiene el plugin " + request.ref->uid));
+            respond(failWith(ErrorCode::NotFoundPlugin, engine_texts::notFoundPlugin(request.ref->uid)));
         else
-            respond(failWith(ErrorCode::PluginNoThumbnail, "Este rol del motor no tiene editores ni miniaturas"));
+            respond(failWith(ErrorCode::PluginNoThumbnail, engine_texts::pluginNoThumbnailNoRole()));
     }
 
     /// `audio.setDevice`: la preferencia de la sesión cambia sólo si el dispositivo abre; si falla, el motor queda sin
@@ -3415,7 +3501,9 @@ private:
             out.level = notice.level;
             out.code = std::move(notice.code);
             out.message = std::move(notice.message);
-            // `notice.args` se ignora hasta que Notice lleve `args` (tarea «e» de ADR-0019, §9).
+            // WS-334: sólo se difunde un objeto JSON válido; otra cosa se descarta y los clientes muestran `message`.
+            if (const auto args = json::parse(notice.args, nullptr, false); args.is_object())
+                out.args = std::move(notice.args);
             engine_.notify(out);
             return true;
         }
@@ -3532,10 +3620,7 @@ private:
             if (threw)
                 error = internalError();
             else if (!allowed)
-                error = ErrorInfo{ErrorCode::ShowLocked,
-                                  "El modo SHOW está activo: «" + name + "» no se puede usar durante un show",
-                                  {},
-                                  {}};
+                error = makeError(ErrorCode::ShowLocked, engine_texts::showLockedModule(name));
             else
             {
                 ExtensionResult response;
@@ -3645,8 +3730,9 @@ private:
         Notice notice;
         notice.level = NoticeLevel::Warning;
         notice.code = "engine.moduleUnavailable";
-        notice.message = "El módulo «" + (id.empty() ? std::string("sin id") : id) +
-                         "» no se pudo arrancar; BacklineDSP sigue sin él.";
+        const auto text = engine_texts::moduleUnavailable(id);
+        notice.message = text.message;
+        notice.args = text.args;
         notice.reason = reason;
         moduleNotices_.push_back(notice);
         notify(notice);
@@ -4038,6 +4124,8 @@ private:
     EngineOptions options_;
     SessionModel session_;
     fs::path sessionPath_;
+    std::string unsavedName_; ///< WS-348: nombre pedido por `session.new` mientras la sesión no tiene ruta; vacío =
+                              ///< «Sin título»
     std::unique_ptr<RecentSessions> recent_; ///< WS-249 (a): `<datos>/recent-sessions.json`
     std::vector<RecentView> recentView_;     ///< WS-249 (a): lo publicado en `session.recent`
     std::chrono::steady_clock::time_point lastRecentCheck_{};

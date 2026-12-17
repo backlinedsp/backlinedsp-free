@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { patchSummary } from '../src/lib/channels';
-import { formatDbUnit, formatHz, formatMsValue, formatPercent } from '../src/lib/format';
+import {
+  formatDbUnit,
+  formatHz,
+  formatMsValue,
+  formatNumber,
+  formatPercent,
+  formatSampleRate,
+  parseNumber,
+  setNumberLanguage
+} from '../src/lib/format';
 import { formatDb, originText } from '../src/lib/projection';
 
 // WS-140: los mismos textos que `core/ui/tests/Ws140Tests.cpp` (CA2) y la misma convención Ent/Sal (CA3).
@@ -47,5 +56,52 @@ describe('políticas de WS-140 (latencias con un decimal, kHz, borde de Hz)', ()
     expect(formatHz(999.7)).toBe('1,00 kHz');
     expect(formatHz(999.4)).toBe('999 Hz');
     expect(formatHz(1000)).toBe('1,00 kHz');
+  });
+});
+
+// WS-297 (c): números por idioma y número escrito con coma o punto (espejo de `core/ui/tests/Ws297Tests.cpp`).
+describe('números por idioma', () => {
+  afterEach(() => setNumberLanguage('es'));
+
+  it('en: punto y «50%»; de y fr: coma y «50 %»; pt-BR e it: coma y «50%»', () => {
+    setNumberLanguage('en');
+    expect([formatDbUnit(-3.04), formatHz(3100), formatMsValue(2.7), formatPercent(0.5)]).toEqual([
+      '−3.0 dB',
+      '3.10 kHz',
+      '2.7 ms',
+      '50%'
+    ]);
+    expect(formatSampleRate(44100)).toBe('44.1 kHz');
+    expect(formatSampleRate(48000)).toBe('48 kHz');
+    expect(formatNumber(-0.04)).toBe('0.0');
+    for (const code of ['de', 'fr']) {
+      setNumberLanguage(code);
+      expect([formatDbUnit(1.5), formatPercent(0.5), formatSampleRate(44100)]).toEqual(['+1,5 dB', '50 %', '44,1 kHz']);
+    }
+    for (const code of ['pt-BR', 'it']) {
+      setNumberLanguage(code);
+      expect([formatDbUnit(1.5), formatPercent(0.5), formatSampleRate(44100)]).toEqual(['+1,5 dB', '50%', '44,1 kHz']);
+    }
+  });
+
+  it('es no cambia sin llamar a setNumberLanguage', () => {
+    expect([formatDbUnit(-3.04), formatPercent(0.5), formatSampleRate(44100)]).toEqual(['−3,0 dB', '50 %', '44,1 kHz']);
+  });
+
+  it('parseNumber acepta coma o punto en cualquier idioma', () => {
+    for (const code of ['es', 'en', 'de', 'pt-BR']) {
+      setNumberLanguage(code);
+      expect(parseNumber('-3,5')).toBe(-3.5);
+      expect(parseNumber('-3.5')).toBe(-3.5);
+      expect(parseNumber('+1,25')).toBe(1.25);
+      expect(parseNumber('−3,5 dB')).toBe(-3.5);
+      expect(parseNumber(' 50 %')).toBe(50);
+      expect(parseNumber('44.1 kHz')).toBe(44.1);
+      expect(parseNumber('12')).toBe(12);
+      expect(parseNumber('')).toBeNull();
+      expect(parseNumber('abc')).toBeNull();
+      expect(parseNumber('1,2,3')).toBeNull();
+      expect(parseNumber('−∞')).toBeNull();
+    }
   });
 });

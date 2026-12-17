@@ -2,6 +2,7 @@
 // vista: se pinta en una imagen, sin crear ninguna ventana de escritorio, sin abrir dispositivos y sin simular entrada.
 // Uso: backlinedsp-ws154-capture <directorio-de-salida>. No es un test: se lanza a mano.
 
+#include "CaptureLanguage.h"
 #include "backlinedsp/ui/HelpLayer.h"
 #include "backlinedsp/ui/RackView.h"
 #include "backlinedsp/ui/rack/MockEngine.h"
@@ -84,6 +85,7 @@ struct Rig
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-346: BACKLINEDSP_TEST_LANG=en saca las ayudas en inglés
     if (argc < 2)
     {
         std::cerr << "uso: backlinedsp-ws154-capture <directorio>\n";

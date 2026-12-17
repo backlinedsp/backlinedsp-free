@@ -1,4 +1,6 @@
 #include "backlinedsp/ui/ListenLevelBar.h"
+#include "backlinedsp/ui/DesignText.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include "backlinedsp/ui/rack/ListenLogic.h"
 
@@ -26,7 +28,7 @@ constexpr int kThumbWidth = 18;
 ListenLevelBar::ListenLevelBar()
 {
     setWantsKeyboardFocus(true);
-    setTitle("Nivel de la escucha");
+    setTitle(tr("app.plugin.listen.levelBar"));
 }
 
 float ListenLevelBar::fractionOf(float db) noexcept
@@ -380,7 +382,8 @@ public:
     }
     void setValueAsString(const juce::String& text) override
     {
-        setValue(text.getDoubleValue());
+        if (const auto parsed = parseNumberText(text.toRawUTF8())) // WS-297: coma o punto
+            setValue(*parsed);
     }
     AccessibleValueRange getRange() const override
     {

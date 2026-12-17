@@ -1,4 +1,12 @@
 {
+  "en": {
+    "decimal": ".",
+    "listAnd": "and",
+    "name": "English",
+    "official": false,
+    "plural": "en",
+    "spaceBeforePercent": false
+  },
   "es": {
     "decimal": ",",
     "listAnd": "y",

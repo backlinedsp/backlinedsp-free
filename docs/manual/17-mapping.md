@@ -16,7 +16,7 @@ dispositivos", con un botón "Abrir Mapping". La tecla de cada cue se sigue pudi
 
 - **Título y recuento**: "8 asignaciones". Cuenta las filas asignadas.
 - **"Ajustes › MIDI"**: abre Ajustes en la sección MIDI, para elegir el dispositivo.
-- **Dispositivo**: "Conectado: nombre", "No encontrado: nombre", "Sin dispositivo MIDI" o "Sin enlace con el motor". Es el mismo
+- **Dispositivo**: "Conectado: nombre", "No encontrado: nombre", "Sin dispositivo MIDI" o "Sin conexión con el motor". Es el mismo
   indicador que en Ajustes.
 - **Último mensaje**: el último mensaje MIDI que llegó al motor, por ejemplo "CC 7 · canal 1 · valor 87". Sirve para comprobar que el
   mando llega y qué número usa antes de asignarlo. El motor lo publica como mucho diez veces por segundo.
@@ -29,9 +29,9 @@ Cada fila es **una fuente** que dispara una acción:
 
 | Columna | Qué dice |
 |---|---|
-| **Fuente** | Program Change, CC, Nota, Tecla o Remoto. |
+| **Fuente** | Program Change, CC, Nota, Tecla o OSC. |
 | **Detalle** | El mensaje: "PC 5 · canal 1", "CC 7 · cualquier canal", "Nota 36 · canal 10", la tecla ("Ctrl+1") o la dirección OSC. |
-| **Acción** | Recuperar cue, Siguiente o Anterior cue, Pánico, Parámetro de plugin, Bypass de plugin o Mute de canal. |
+| **Acción** | Recuperar cue, Cue siguiente o anterior, Pánico, Parámetro de plugin, Bypass de plugin o Mute de canal. |
 | **Objetivo** | El cue ("2 · Estrofa"), el canal ("2 · Bajo") o el plugin y el parámetro ("1 · Voz › EQ › Ganancia"). |
 | **Opciones** | Para un parámetro, el rango ("10 % a 90 %, invertido"). Para bypass y mute, cómo responde: un CC activa desde 64, una nota o un Program Change alterna. |
 | **Valor** | El último valor recibido por ese origen (CC o nota). |
@@ -64,7 +64,7 @@ Salir del modo cancela la captura.
 ## Filtrar
 
 - **Filtrar por texto**: busca en todas las columnas, sin distinguir mayúsculas ni tildes. "panico" encuentra "Pánico".
-- **Todas, PC, CC, Nota, Tecla, Remoto**: enseña sólo esa fuente. Pulsar la misma ficha otra vez quita el filtro.
+- **Todas, PC, CC, Nota, Tecla, OSC**: enseña sólo esa fuente. Pulsar la misma ficha otra vez quita el filtro.
 - **Sin asignar**: oculta o enseña los huecos. Apagado, la tabla es sólo lo que ya funciona.
 - **Selector de canal**: "Todos" y un botón por canal, con su color y un medidor fino de la salida. Elegir un canal enseña sólo las
   asignaciones de ese canal: mute del canal y bypass o parámetros de sus plugins.
@@ -75,7 +75,7 @@ Salir del modo cancela la captura.
 
 El botón **Añadir asignación** abre un panel en tres pasos. Para volver al paso anterior use **Atrás**; **Cancelar** cierra el panel.
 
-1. **Qué hace.** Parámetro de plugin, Bypass de plugin, Mute de canal, Recuperar cue, Siguiente cue, Anterior cue o
+1. **Qué hace.** Parámetro de plugin, Bypass de plugin, Mute de canal, Recuperar cue, Cue siguiente, Cue anterior o
    Pánico. **Fader de canal** sale atenuado con "En la 1.1": la ganancia de un canal con un fader MIDI llega más adelante y por ahora
    no se envía nada.
 2. **Sobre qué.** Según la acción: el cue; el canal; el canal y el plugin; o el canal, el plugin y el parámetro. La lista de
@@ -107,7 +107,7 @@ actualizando, así que sirve para comprobar un mando durante el show. Prepare la
 
 ## Las direcciones OSC
 
-Si el control OSC está activo, la tabla enseña al final tres filas **Remoto**, de sólo lectura, con las direcciones que el motor
+Si el control OSC está activo, la tabla enseña al final tres filas **OSC**, de sólo lectura, con las direcciones que el motor
 entiende: `/ws/snapshot/recall` (con el número del cue), `/ws/snapshot/step` (+1 o −1) y `/ws/param/<plugin>/<parámetro>`
 (valor de 0 a 1). Son informativas: no se aprenden ni se quitan.
 

@@ -8,12 +8,15 @@
 // backlinedsp-ws253a-capture <directorio-de-salida> [--ws258]. No es un test: se lanza a mano. Termina con código 1 si
 // alguna comprobación de los propios estados falla.
 
+#include "CaptureLanguage.h"
+#include "CaptureSession.h" // WS-333
 #include "backlinedsp/ui/AppShell.h"
 #include "backlinedsp/ui/Density.h"
 #include "backlinedsp/ui/FontRegistry.h"
 #include "backlinedsp/ui/RackBars.h"
 #include "backlinedsp/ui/RackView.h"
 #include "backlinedsp/ui/Theme.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/MockEngine.h"
 #include "backlinedsp/ui/rack/WindowLogic.h"
 
@@ -58,7 +61,8 @@ std::unique_ptr<MockEngine> makeEngine()
 {
     std::unique_ptr<MockEngine> engine;
     std::string error;
-    if (!MockEngine::loadFile(BACKLINEDSP_RACK_FIXTURE, MockScenario::Demo, EditionLimits::unlimited(), engine, error))
+    if (!backlinedsp::ui::capture_lang::loadMockEngine(BACKLINEDSP_RACK_FIXTURE, MockScenario::Demo,
+                                                       EditionLimits::unlimited(), engine, error))
     {
         std::cerr << "no se pudo cargar el fixture: " << error << "\n";
         std::exit(1);
@@ -183,8 +187,11 @@ void someAlerts(Window& win)
 {
     win.shell->showOutcome(notice("solo.cleared", "texto del motor"));
     win.shell->showOutcome(
-        notice("plugin.latencyDiffers", "«Reverb sala» añade 2,4 ms de latencia: el canal 4 va retrasado."));
-    win.shell->showSessionProblem("No se pudo guardar «Gira otoño»: el disco está lleno.");
+        notice("plugin.latencyDiffers",
+               backlinedsp::ui::capture_lang::sample("«Reverb sala» añade 2,4 ms de latencia: el canal 4 va retrasado.",
+                                                     "\"Room reverb\" adds 2.4 ms of latency: channel 4 is delayed.")));
+    win.shell->showSessionProblem(backlinedsp::ui::capture_lang::sample(
+        "No se pudo guardar «Gira otoño»: el disco está lleno.", "Couldn't save \"Autumn tour\": the disk is full."));
     win.refresh();
 }
 
@@ -276,7 +283,11 @@ std::unique_ptr<Window> openCase(MockEngine& engine, const Case& c, ThemeMode th
     if (c.alerts >= 1)
         someAlerts(*win);
     if (c.alerts >= 2)
-        win->shell->postAlert("device.lost", "Se perdió la interfaz de audio: los canales no suenan.", {}, true);
+        win->shell->postAlert(
+            "device.lost",
+            backlinedsp::ui::capture_lang::sample("Se perdió la interfaz de audio: los canales no suenan.",
+                                                  "The audio interface was lost: the channels aren't playing."),
+            {}, true);
     win->refresh();
     return win;
 }
@@ -464,6 +475,7 @@ int main(int argc, char** argv)
         return 2;
     }
     juce::ScopedJuceInitialiser_GUI init;
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-326: BACKLINEDSP_TEST_LANG; sin ella, español
     FontRegistry::instance().ensureLoaded();
     const juce::File out(juce::String::fromUTF8(argv[1]));
     const int desktopBefore = juce::Desktop::getInstance().getNumComponents();
@@ -504,17 +516,26 @@ int main(int argc, char** argv)
                 savePng(win.crop(top), out.getChildFile("01-indicador-1-sin-avisos-0-cortes-" + tag + ".png"));
                 engine->injectXruns(7);
                 win.refresh();
-                check(ind.label().cuts == "7 cortes" && ind.label().alerts.empty(), tag + ": 7 cortes, sin avisos");
+                check(ind.label().cuts == i18n::tr("app.topbar.cuts.counter", {{"count", 7}}) &&
+                          ind.label().alerts.empty(),
+                      tag + ": 7 cortes, sin avisos");
                 savePng(win.crop(top), out.getChildFile("01-indicador-2-sin-avisos-7-cortes-" + tag + ".png"));
                 win.shell->showOutcome(notice("solo.cleared", "texto del motor"));
                 win.refresh();
-                check(ind.alerts().look == AlertsLook::Amber && ind.label().alerts == "1 aviso",
+                check(ind.alerts().look == AlertsLook::Amber &&
+                          ind.label().alerts == i18n::tr("app.topbar.alerts.label", {{"count", 1}, {"number", "1"}}),
                       tag + ": un aviso sin ver: «7 cortes · 1 aviso»");
                 someAlerts(win);
-                check(ind.label().alerts == "3 avisos" && !ind.filled() || ind.label().alerts == "3 avisos",
-                      tag + ": «7 cortes · 3 avisos» (avisos en ámbar)");
+                const std::string alerts3 = i18n::tr(
+                    "app.topbar.alerts.label", {{"count", 3}, {"number", "3"}}); // WS-326: «3 avisos» / «3 alerts»
+                check(ind.label().alerts == alerts3 && ind.alerts().look == AlertsLook::Amber && !ind.filled(),
+                      tag + ": «7 cortes · 3 avisos» (avisos en ámbar, sin relleno)");
                 savePng(win.crop(top), out.getChildFile("01-indicador-3-ambar-" + tag + ".png"));
-                win.shell->postAlert("device.lost", "Se perdió la interfaz de audio: los canales no suenan.", {}, true);
+                win.shell->postAlert(
+                    "device.lost",
+                    backlinedsp::ui::capture_lang::sample("Se perdió la interfaz de audio: los canales no suenan.",
+                                                          "The audio interface was lost: the channels aren't playing."),
+                    {}, true);
                 win.refresh();
                 check(ind.alerts().look == AlertsLook::Red && ind.filled(),
                       tag + ": un fallo que afecta al sonido: relleno rojo");
@@ -527,7 +548,8 @@ int main(int argc, char** argv)
                 engine->injectEngineState(EngineState::Closed);
                 Window win(*engine, density, theme, w, h);
                 auto& top = win.shell->rack().topBar();
-                check(top.indicator().isVisible() && !top.cutsVisible() && top.indicator().label().alerts == "Avisos",
+                check(top.indicator().isVisible() && !top.cutsVisible() &&
+                          top.indicator().label().alerts == i18n::tr("app.topbar.alerts.idle"),
                       tag + ": audio cerrado y sin cortes: el indicador dice «Avisos» (la entrada a la lista)");
                 savePng(win.crop(top), out.getChildFile("01-indicador-5-audio-cerrado-" + tag + ".png"));
             }
@@ -727,20 +749,26 @@ int main(int argc, char** argv)
                 rack.tickReason(juce::Time::getMillisecondCounter() + 1000);
                 check(!rack.flashVisible(), tag + ": el realce se apaga solo a los pocos instantes");
                 // Un motivo largo y otro corto, para ver cómo se corta.
-                win.shell->showNotice({NoticeKind::Error, "Hay cambios sin guardar que no se pueden guardar aquí. "
-                                                          "Guarda la sesión con otro nombre y vuelve a intentarlo."});
+                win.shell->showNotice({NoticeKind::Error, backlinedsp::ui::capture_lang::sample(
+                                                              "Hay cambios sin guardar que no se pueden guardar aquí. "
+                                                              "Guarda la sesión con otro nombre y vuelve a intentarlo.",
+                                                              "There are unsaved changes that can't be saved here. "
+                                                              "Save the session under another name and try again.")});
                 win.refresh();
                 savePng(win.crop(rack.modeBar()), out.getChildFile("04-linea-motivo-larga-1a1-" + tag + ".png"));
-                win.shell->showNotice({NoticeKind::Warning, "Bloqueado en modo SHOW"});
+                win.shell->showNotice({NoticeKind::Warning, backlinedsp::ui::capture_lang::sample(
+                                                                "Bloqueado en modo SHOW", "Blocked in SHOW mode")});
                 win.refresh();
                 savePng(win.crop(rack.modeBar()), out.getChildFile("04-linea-motivo-corta-1a1-" + tag + ".png"));
                 // La franja de modos a la ventana mínima con el motivo largo.
                 const auto minimum = minimumWindowSize(density);
                 auto engine2 = makeEngine();
                 Window small(*engine2, density, theme, minimum.width, minimum.height);
-                small.shell->rack().showReason(
+                small.shell->rack().showReason(backlinedsp::ui::capture_lang::sample(
                     "Bloqueado por el modo SHOW: este cambio puede cortar el audio del directo. "
-                    "Sal de SHOW para hacerlo y vuelve a intentarlo cuando estés seguro.");
+                    "Sal de SHOW para hacerlo y vuelve a intentarlo cuando estés seguro.",
+                    "Blocked by SHOW mode: this change could cut the live audio. "
+                    "Leave SHOW to do it and try again when you're sure."));
                 small.refresh();
                 check(small.shell->rack().modeBar().plan().fits &&
                           !small.shell->rack().modeBar().reasonArea().isEmpty(),

@@ -1,6 +1,7 @@
 #include "backlinedsp/ui/SoloIndicator.h"
 
 #include "backlinedsp/ui/HelpTexts.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include <algorithm>
 
@@ -17,7 +18,7 @@ int iconSideFor(int ctl)
 SoloIndicator::SoloIndicator()
 {
     setWantsKeyboardFocus(true);
-    setTitle(juce::String::fromUTF8("Solo. Tocar para quitar todos los solos"));
+    setTitle(ui::tr("app.shell.solo.a11y"));
     help::set(*this, "topbar.solo-pa");
 }
 
@@ -47,7 +48,12 @@ int SoloIndicator::idealWidth() const
     // glifos anchos); un nombre más ancho se recorta con «…» (el nombre entero va en el nombre accesible). Así el
     // mínimo de la ventana tiene un peor caso acotado y la letra normal no lo sube.
     const int natural = textWidth(strong, text_) + 2;
-    const int widest = textWidth(strong, juce::String::fromUTF8(kWidestText)) + 2;
+    // Rótulo de referencia: el nombre de diez «M» en las dos formas (escucha y PA); pide el más ancho de los dos.
+    const std::string wideName(10, 'M');
+    const int widest =
+        std::max(textWidth(strong, juce::String::fromUTF8(listen::chipText(false, 1, wideName).c_str())),
+                 textWidth(strong, juce::String::fromUTF8(listen::chipText(true, 1, wideName).c_str()))) +
+        2;
     return std::max(kMinWidth, 2 * pad + side + 4 + std::min(natural, widest));
 }
 
@@ -61,9 +67,9 @@ int SoloIndicator::minWidth() const
     if (chip_.count == 1 && chip_.channel.size() > static_cast<std::size_t>(kNameFloorChars) + 1)
     {
         // El suelo se mide con «M» (un glifo ancho): el nombre real enseña tantas letras como quepan en ese ancho.
-        const auto prefix = text_.upToFirstOccurrenceOf(juce::String::fromUTF8(" \xc2\xb7 "), true, false);
-        floorText =
-            prefix + juce::String::repeatedString("M", kNameFloorChars) + juce::String::fromUTF8("\xe2\x80\xa6");
+        // El rótulo lo compone la lógica con un nombre de «M» seguidas de «…»; aquí no se busca nada en el texto.
+        const auto floorName = std::string(kNameFloorChars, 'M') + "\xe2\x80\xa6";
+        floorText = juce::String::fromUTF8(listen::chipText(chip_.onListen, 1, floorName).c_str());
     }
     const int floorW = std::max(kMinWidth, 2 * pad + side + 4 + textWidth(font(TypeRole::BodyStrong), floorText) + 2);
     return std::min(floorW, idealWidth());

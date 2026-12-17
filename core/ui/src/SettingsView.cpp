@@ -1,6 +1,8 @@
 #include "backlinedsp/ui/SettingsView.h"
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/ConsoleStyle.h"
 #include "backlinedsp/ui/HelpTexts.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/DiagnosticsLogic.h"
 
 #include "backlinedsp/ui/rack/PairingLogic.h"
@@ -141,10 +143,10 @@ protected:
 // ---- SettingsView ---------------------------------------------------------------------------------------------------
 
 SettingsView::SettingsView(IRackSource& source)
-    : source_(source), close_("Cerrar"), content_(std::make_unique<Content>())
+    : source_(source), close_(tr("app.settings.close")), content_(std::make_unique<Content>())
 {
     setWantsKeyboardFocus(true);
-    setTitle(utf8("Ajustes"));
+    setTitle(tr("app.settings.title"));
     close_.onClick = [this]
     {
         if (onClose)
@@ -153,8 +155,8 @@ SettingsView::SettingsView(IRackSource& source)
     addAndMakeVisible(close_);
     help::set(close_, "settings.close"); // WS-160
     static constexpr const char* kSectionHelp[kSettingsSectionCount] = {
-        "settings.section-midi", "settings.section-tablet", "settings.section-appearance", "settings.section-plugins",
-        "settings.section-data"};
+        "settings.section-midi",     "settings.section-tablet",  "settings.section-appearance",
+        "settings.section-language", "settings.section-plugins", "settings.section-data"};
     for (std::size_t i = 0; i < kSettingsSectionCount; ++i)
     {
         const auto section = static_cast<SettingsSection>(i);
@@ -203,6 +205,8 @@ void SettingsView::styleChanged()
 
 void SettingsView::setSection(SettingsSection section)
 {
+    if (section != section_)
+        languageChoice_.cancel(); // WS-344: la confirmación no sobrevive a un cambio de sección
     section_ = section;
     extSection_.clear();  // WS-269: una sección de core
     foldersDirty_ = true; // WS-087: al entrar se vuelve a mirar el disco
@@ -230,6 +234,8 @@ std::string SettingsView::signature() const
     std::string sig;
     sig += std::to_string(static_cast<int>(section_)) + '|' + (st.showMode ? "S" : "-") + (linked_ ? "L" : "-") + '|';
     sig += "X" + extSection_;
+    sig +=
+        "|L" + std::string(i18n::language()) + (languageChoice_.pending() ? *languageChoice_.pending() : "-"); // WS-344
     for (const auto& e : extSections_)
         sig += ';' + e.id + (e.locked ? "!" : "=");
     sig += '|';
@@ -292,6 +298,12 @@ void SettingsView::refresh(juce::uint32 nowMs)
         layoutChrome();
         rebuild();
     }
+}
+
+void SettingsView::chooseLanguage(const std::string& code)
+{
+    languageChoice_.choose(i18n::language(), code); // WS-344: sólo deja la elección pendiente
+    scheduleRefresh();
 }
 
 void SettingsView::report(CommandResult result)
@@ -386,7 +398,7 @@ void SettingsView::paint(juce::Graphics& g)
     g.fillAll(th.background());
     g.setColour(th.textPrimary());
     g.setFont(th.uiFontAt(d, static_cast<float>(m.fontHeight) * 1.5f, true));
-    g.drawFittedText(utf8("Ajustes"), titleArea_, juce::Justification::centredLeft, 1);
+    g.drawFittedText(tr("app.settings.title"), titleArea_, juce::Justification::centredLeft, 1);
     if (!lockArea_.isEmpty())
     {
         g.setColour(th.warnText());
@@ -446,6 +458,8 @@ void SettingsView::rebuild()
         t = nullptr;
     for (auto& t : compactModeBar_)
         t = nullptr;
+    language_.clear(); // WS-344
+    languageConfirm_ = languageCancel_ = nullptr;
     content_->reset();
     if (!extSection_.empty()) // WS-269: la vista de una sección aportada
     {
@@ -500,7 +514,7 @@ void SettingsView::rebuild()
     {
     case SettingsSection::Midi:
     {
-        heading("Entrada MIDI");
+        heading(i18n::tr("app.settings.midi.heading"));
         {
             const char* mark = midi_.indicator == MidiIndicator::Ok
                                    ? "●  "
@@ -511,15 +525,15 @@ void SettingsView::rebuild()
             text(std::string(mark) + midi_.status, kind);
         }
         if (!midi_.error.empty())
-            text("Último error: " + midi_.error, Kind::Warn);
+            text(i18n::tr("app.settings.midi.lastError", {{"error", std::string_view(midi_.error)}}), Kind::Warn);
         if (!midi_.learnLine.empty())
             text(midi_.learnLine, Kind::Ok);
 
-        heading("Dispositivo de entrada");
+        heading(i18n::tr("app.settings.midi.deviceHeading"));
         {
             const int w = juce::jmin(inner, 520);
             noDevice_ = button(
-                "Ninguno", w,
+                i18n::tr("app.settings.midi.none"), w,
                 [this]
                 {
                     if (editable_)
@@ -528,13 +542,14 @@ void SettingsView::rebuild()
                 editable, source_.state().control.midiDevice.empty(), x0);
             y += m.controlHeight + m.gap;
             if (midi_.noDevices)
-                text("No se encontró ningún dispositivo MIDI de entrada. Conecta uno y pulsa «Buscar dispositivos».",
-                     Kind::Muted);
+                text(i18n::tr("app.settings.midi.noDevices"), Kind::Muted);
             for (const auto& dev : midi_.devices)
             {
                 const auto id = dev.id;
                 devices_.push_back(button(
-                    dev.name + (dev.active ? "  ·  en uso" : ""), w,
+                    dev.active ? i18n::tr("app.settings.midi.deviceInUse", {{"name", std::string_view(dev.name)}})
+                               : dev.name,
+                    w,
                     [this, id]
                     {
                         if (editable_)
@@ -544,7 +559,7 @@ void SettingsView::rebuild()
                 y += m.controlHeight + m.gap;
             }
             refreshDevices_ = button(
-                "Buscar dispositivos", juce::jmax(180, m.controlHeight * 4),
+                i18n::tr("app.settings.midi.scan"), juce::jmax(180, m.controlHeight * 4),
                 [this]
                 {
                     report(source_.refreshMidiDevices());
@@ -562,12 +577,10 @@ void SettingsView::rebuild()
 
         // ---- WS-114 (d): las asignaciones (Program Change por snapshot, pánico, teclas y mandos) viven en el modo
         // Mapping; aquí sólo queda el dispositivo de entrada.
-        heading("Asignaciones");
-        text("El Program Change de cada cue, el pánico, las teclas y los mandos que mueven parámetros se "
-             "asignan en el modo Mapping.",
-             Kind::Muted);
+        heading(i18n::tr("app.settings.midi.assignHeading"));
+        text(i18n::tr("app.settings.midi.assignText"), Kind::Muted);
         openMapping_ = button(
-            "Abrir Mapping", juce::jmax(180, m.controlHeight * 4),
+            i18n::tr("app.settings.midi.openMapping"), juce::jmax(180, m.controlHeight * 4),
             [this]
             {
                 if (onOpenMapping)
@@ -580,26 +593,27 @@ void SettingsView::rebuild()
     case SettingsSection::Tablet:
     {
         const auto& net = source_.state().network;
-        heading("Tablets y remoto web");
+        heading(i18n::tr("app.settings.tablet.heading"));
         std::string status;
         if (net.lan)
         {
             const auto addresses = orderAddresses(net.addresses);
-            status = "Red local abierta";
             if (!addresses.empty())
-                status += ": " + buildPairingUrl(addresses.front(), net.port);
+            {
+                const auto url = buildPairingUrl(addresses.front(), net.port);
+                status = i18n::tr("app.settings.tablet.lanOpenUrl", {{"url", std::string_view(url)}});
+            }
             else
-                status += ", pero esta máquina no tiene una dirección de red que mostrar.";
+                status = i18n::tr("app.settings.tablet.lanOpenNoAddress");
         }
         else
         {
-            status = "Red local cerrada: las tablets no pueden conectar. El remoto sigue disponible en este ordenador.";
+            status = i18n::tr("app.settings.tablet.lanClosed");
         }
         text(status, net.lan ? Kind::Ok : Kind::Muted);
-        text("El panel de emparejamiento abre o cierra la red local y muestra el código QR para la tablet.",
-             Kind::Muted);
+        text(i18n::tr("app.settings.tablet.pairingText"), Kind::Muted);
         pairing_ = button(
-            "Abrir emparejamiento de tablets", juce::jmin(inner, 420),
+            i18n::tr("app.settings.tablet.openPairing"), juce::jmin(inner, 420),
             [this]
             {
                 if (onOpenPairing)
@@ -611,9 +625,8 @@ void SettingsView::rebuild()
     }
     case SettingsSection::Appearance:
     {
-        heading("Densidad");
-        text("Compacto: controles de 32 px, pensado para ratón. Normal: 44 px. Táctil: 56 px, para pantallas táctiles.",
-             Kind::Muted);
+        heading(i18n::tr("app.settings.appearance.densityHeading"));
+        text(i18n::tr("app.settings.appearance.densityText"), Kind::Muted);
         {
             const Density all[3] = {Density::Compact, Density::Normal, Density::Touch};
             const int w = juce::jmax(140, (inner - 2 * m.gap) / 3);
@@ -633,14 +646,8 @@ void SettingsView::rebuild()
             }
             y += m.controlHeight + m.gap;
         }
-        heading("Tema");
-        text(
-            "Clásico oscuro es el tema por defecto de una instalación nueva: carbón neutro y color sólo para el estado "
-            "(el aspecto «Consola» del rediseño). Clásico claro es el mismo en claro. Estudio es negro neutro con un "
-            "acento cian. Escenario es de alto contraste para poca luz y pantalla táctil. Consola (v2) es el tema "
-            "antiguo de grafito cálido con acento bermellón. "
-            "El cambio se aplica al instante; los colores de canal guardados en la sesión no cambian.",
-            Kind::Muted);
+        heading(i18n::tr("app.settings.appearance.themeHeading"));
+        text(i18n::tr("app.settings.appearance.themeText"), Kind::Muted);
         {
             const int w = juce::jmax(140, (inner - 2 * m.gap) / 3);
             int x = x0;
@@ -666,10 +673,8 @@ void SettingsView::rebuild()
             }
             y += m.controlHeight + m.gap;
         }
-        heading("Tamaño del texto");
-        text("Agranda la tipografía sin cambiar el tamaño de los controles. Normal, Grande (+15 por ciento) o Muy "
-             "grande (+30 por ciento). Va aparte de la densidad.",
-             Kind::Muted);
+        heading(i18n::tr("app.settings.appearance.textHeading"));
+        text(i18n::tr("app.settings.appearance.textText"), Kind::Muted);
         {
             const TextScale all[3] = {TextScale::Normal, TextScale::Large, TextScale::XLarge};
             const int w = juce::jmax(140, (inner - 2 * m.gap) / 3);
@@ -689,11 +694,8 @@ void SettingsView::rebuild()
             }
             y += m.controlHeight + m.gap;
         }
-        heading("Miniaturas de los plugins");
-        text("Con S\xc3\xad, se usan las capturas de los editores en la biblioteca y en la Cadena (con su bot\xc3\xb3n "
-             "\xc2\xabMiniaturas\xc2\xbb encendido); con No, el dibujo de la familia. "
-             "Se piden al motor, nunca cuestan audio.",
-             Kind::Muted);
+        heading(i18n::tr("app.settings.appearance.thumbsHeading"));
+        text(i18n::tr("app.settings.appearance.thumbsText"), Kind::Muted);
         {
             const int w = juce::jmax(140, (inner - 2 * m.gap) / 3);
             int x = x0;
@@ -701,7 +703,7 @@ void SettingsView::rebuild()
             {
                 const bool value = i == 1;
                 thumbnails_[i] = button(
-                    value ? "S\xc3\xad" : "No", w,
+                    value ? i18n::tr("app.settings.option.yes") : i18n::tr("app.settings.option.no"), w,
                     [this, value]
                     {
                         if (editable_ && onThumbnails)
@@ -712,10 +714,8 @@ void SettingsView::rebuild()
             }
             y += m.controlHeight + m.gap;
         }
-        heading("Reducir movimiento");
-        text("Con S\xc3\xad, las transiciones desaparecen: el caj\xc3\xb3n de la biblioteca se abre de golpe en vez de "
-             "deslizarse. Por defecto, No.",
-             Kind::Muted);
+        heading(i18n::tr("app.settings.appearance.motionHeading"));
+        text(i18n::tr("app.settings.appearance.motionText"), Kind::Muted);
         {
             const int w = juce::jmax(140, (inner - 2 * m.gap) / 3);
             int x = x0;
@@ -723,7 +723,7 @@ void SettingsView::rebuild()
             {
                 const bool value = i == 1;
                 reduceMotion_[i] = button(
-                    value ? "S\xc3\xad" : "No", w,
+                    value ? i18n::tr("app.settings.option.yes") : i18n::tr("app.settings.option.no"), w,
                     [this, value]
                     {
                         if (editable_ && onReduceMotion)
@@ -734,11 +734,8 @@ void SettingsView::rebuild()
             }
             y += m.controlHeight + m.gap;
         }
-        heading("Barra de modos compacta");
-        text("Con S\xc3\xad, la franja de modos (Rack, Cadena, Cues, Canales, Mapping) ense\xc3\xb1"
-             "a solo los "
-             "iconos, con el mismo alto. Por defecto, No: iconos con r\xc3\xb3tulo cuando caben.",
-             Kind::Muted);
+        heading(i18n::tr("app.settings.appearance.compactHeading"));
+        text(i18n::tr("app.settings.appearance.compactText"), Kind::Muted);
         {
             const int w = juce::jmax(140, (inner - 2 * m.gap) / 3);
             int x = x0;
@@ -746,7 +743,7 @@ void SettingsView::rebuild()
             {
                 const bool value = i == 1;
                 compactModeBar_[i] = button(
-                    value ? "S\xc3\xad" : "No", w,
+                    value ? i18n::tr("app.settings.option.yes") : i18n::tr("app.settings.option.no"), w,
                     [this, value]
                     {
                         if (editable_ && onCompactModeBar)
@@ -757,21 +754,89 @@ void SettingsView::rebuild()
             }
             y += m.controlHeight + m.gap;
         }
-        text("Los cambios se aplican al momento y se guardan para el próximo arranque. "
-             "Si se arranca con --density=, --theme= o --text-scale=, esa opción manda en ese arranque.",
-             Kind::Muted);
+        text(i18n::tr("app.settings.appearance.footer"), Kind::Muted);
+        break;
+    }
+    case SettingsSection::Language:
+    {
+        // ---- WS-344: «Idioma». Una fila con cada idioma en su propia lengua (el activo, resaltado), igual que
+        // Densidad o Tema. Elegir otro deja una confirmación bilingüe DENTRO del panel; no cambia nada hasta «Confirmar
+        // / Confirm».
+        const std::string active(i18n::language());
+        heading(i18n::tr("app.settings.language.heading"));
+        text(i18n::tr("app.settings.language.text"), Kind::Muted);
+        const auto options = languageOptions(active);
+        {
+            const int w = juce::jmax(140, (inner - 2 * m.gap) / 3);
+            int x = x0;
+            int inRow = 0;
+            for (const auto& option : options)
+            {
+                if (inRow == 3)
+                {
+                    y += m.controlHeight + m.gap;
+                    x = x0;
+                    inRow = 0;
+                }
+                const auto code = option.code;
+                language_.emplace_back(
+                    code,
+                    button(
+                        option.name, w,
+                        [this, code]
+                        {
+                            if (editable_)
+                                chooseLanguage(code);
+                        },
+                        editable, languageChoice_.pending() ? *languageChoice_.pending() == code : option.active, x));
+                x += w + m.gap;
+                ++inRow;
+            }
+            y += m.controlHeight + m.gap;
+        }
+        if (const auto& pending = languageChoice_.pending())
+        {
+            std::string targetName = *pending;
+            for (const auto& option : options)
+                if (option.code == *pending)
+                    targetName = option.name;
+            const auto view = describeLanguageConfirm(targetName);
+            text(view.text, Kind::Body, true);
+            const int w = juce::jmax(180, m.controlHeight * 4);
+            languageConfirm_ = button(
+                view.confirmLabel, w,
+                [this]
+                {
+                    if (!editable_)
+                        return;
+                    if (const auto code = languageChoice_.confirm())
+                    {
+                        scheduleRefresh();
+                        if (onLanguage)
+                            onLanguage(*code);
+                    }
+                },
+                editable, true, x0);
+            languageCancel_ = button(
+                view.cancelLabel, w,
+                [this]
+                {
+                    languageChoice_.cancel();
+                    scheduleRefresh();
+                },
+                true, false, x0 + w + m.gap);
+            y += m.controlHeight + m.gap;
+        }
         break;
     }
     case SettingsSection::Plugins:
     {
         // ---- WS-087: carpetas de escaneo
-        heading("Carpetas de plugins");
-        text("BacklineDSP busca plugins en las carpetas estándar del sistema. Si los tienes en otro disco o carpeta, "
-             "añádela aquí: se escaneará junto con las estándar y la lista se recuerda entre sesiones.",
-             Kind::Muted);
+        heading(i18n::tr("app.settings.plugins.heading"));
+        text(i18n::tr("app.settings.plugins.text"), Kind::Muted);
         if (folderPrefs_ == nullptr)
         {
-            text("La biblioteca de plugins no está disponible en este momento.", Kind::Warn);
+            text(i18n::tr("app.settings.plugins.unavailable"), Kind::Warn);
             break;
         }
         const bool canEdit = settingsEditable(showMode_);
@@ -793,33 +858,37 @@ void SettingsView::rebuild()
             content_->texts.push_back(std::move(second));
         };
 
-        heading("Carpetas estándar");
+        heading(i18n::tr("app.settings.plugins.standardHeading"));
         for (std::size_t i = 0; i < standardFolders_.size(); ++i)
         {
             const bool present = i < standardPresent_.size() && standardPresent_[i];
             content_->rows.push_back({x0, y, inner, rowH});
             rowTexts(y, juce::jmax(80, inner - 2 * m.gap), standardFolders_[i].path, Kind::Body, false,
-                     standardFolders_[i].formats + (present ? "" : "  ·  no existe en este equipo"), Kind::Muted);
+                     present ? standardFolders_[i].formats
+                             : i18n::tr("app.settings.plugins.standardMissing",
+                                        {{"formats", std::string_view(standardFolders_[i].formats)}}),
+                     Kind::Muted);
             y += rowH + m.gap;
         }
-        text("Son de sólo lectura: el sistema las escanea siempre.", Kind::Muted);
+        text(i18n::tr("app.settings.plugins.standardNote"), Kind::Muted);
 
-        heading("Tus carpetas");
+        heading(i18n::tr("app.settings.plugins.mineHeading"));
         if (folderRows_.empty())
-            text("Aún no has añadido ninguna carpeta.", Kind::Muted);
+            text(i18n::tr("app.settings.plugins.mineNone"), Kind::Muted);
         for (std::size_t i = 0; i < folderRows_.size(); ++i)
         {
             const auto& row = folderRows_[i];
             content_->rows.push_back({x0, y, inner, rowH});
             const bool ok = row.status == FolderStatus::Ok;
-            const std::string line2 =
-                ok ? (row.found.empty() ? std::string("Aún no se ha encontrado ningún plugin aquí") : row.found)
-                   : ("▲  " + describeFolderStatus(row.status) + "  ·  se omite del escaneo");
+            const std::string line2 = ok ? (row.found.empty() ? i18n::tr("app.settings.plugins.noneFound") : row.found)
+                                         : i18n::tr("app.settings.plugins.skipped",
+                                                    {{"status", std::string_view(describeFolderStatus(row.status))}});
             rowTexts(y, juce::jmax(80, inner - removeW - 3 * m.gap), row.path, Kind::Body, true, line2,
                      ok ? (row.found.empty() ? Kind::Muted : Kind::Ok) : Kind::Warn);
             const auto path = row.path;
             removeFolder_.push_back(content_->add(
-                "Quitar", {x0 + inner - m.gap - removeW, y + (rowH - m.controlHeight) / 2, removeW, m.controlHeight},
+                tr("app.settings.plugins.remove"),
+                {x0 + inner - m.gap - removeW, y + (rowH - m.controlHeight) / 2, removeW, m.controlHeight},
                 [this, path]
                 {
                     removeScanFolder(path);
@@ -835,7 +904,7 @@ void SettingsView::rebuild()
             const int addW = juce::jmax(220, m.controlHeight * 5);
             const int scanW = juce::jmax(200, m.controlHeight * 4);
             addFolder_ = button(
-                "Añadir carpeta…", addW,
+                i18n::tr("app.settings.plugins.add"), addW,
                 [this]
                 {
                     if (!showMode_)
@@ -847,7 +916,7 @@ void SettingsView::rebuild()
                 y += m.controlHeight + m.gap;
             const bool scanning = folderScanner_.running;
             scanNow_ = button(
-                scanning ? "Escaneando…" : "Escanear ahora", scanW,
+                scanning ? i18n::tr("app.settings.plugins.scanning") : i18n::tr("app.settings.plugins.scanNow"), scanW,
                 [this]
                 {
                     report(scanNow());
@@ -861,41 +930,44 @@ void SettingsView::rebuild()
             text(describeScanProgress(folderScanner_), Kind::Ok);
         else if (folderScanner_.lastSummary)
             text(describeScanSummary(*folderScanner_.lastSummary), Kind::Muted);
-        text("También puedes arrastrar una carpeta desde el explorador a esta ventana. Las carpetas que no se "
-             "encuentran (un disco desconectado, por ejemplo) se conservan y se omiten hasta que vuelvan.",
-             Kind::Muted);
+        text(i18n::tr("app.settings.plugins.dragNote"), Kind::Muted);
 
         // ---- WS-083: colecciones de plugins
-        heading("Colecciones");
-        text("Carpetas tuyas para ordenar plugins («Voz», «Guitarra»…). Se llenan desde la vista previa de cada plugin "
-             "en "
-             "la biblioteca, con «Colección…». Un plugin puede estar en varias.",
-             Kind::Muted);
+        heading(i18n::tr("app.settings.plugins.collectionsHeading"));
+        text(i18n::tr("app.settings.plugins.collectionsText"), Kind::Muted);
         const auto& catalog = folderLibrary_ != nullptr ? folderLibrary_->catalog() : std::vector<PluginDescription>{};
         const auto& collections = folderPrefs_->collections();
         if (collections.empty())
-            text("Aún no tienes colecciones.", Kind::Muted);
+            text(i18n::tr("app.settings.plugins.collectionsNone"), Kind::Muted);
         const int smallRowH = m.controlHeight + m.gap;
         for (const auto& collection : collections)
         {
             const auto missing = missingCollectionItems(collection, catalog);
             content_->rows.push_back({x0, y, inner, rowH});
-            std::string line2 =
-                std::to_string(collection.items.size()) + (collection.items.size() == 1 ? " plugin" : " plugins");
-            if (!missing.empty())
-                line2 += "  ·  ▲ " + std::to_string(missing.size()) +
-                         (missing.size() == 1 ? " no instalado" : " no instalados");
+            // Una clave por forma (plugins, con o sin no instalados; singular y plural de cada cuenta).
+            std::string line2;
+            if (missing.empty())
+                line2 = i18n::tr("app.settings.plugins.collection.items", {{"count", collection.items.size()}});
+            else if (missing.size() == 1)
+                line2 = collection.items.size() == 1 ? i18n::tr("app.settings.plugins.collection.oneMissingOne")
+                                                     : i18n::tr("app.settings.plugins.collection.manyMissingOne",
+                                                                {{"count", collection.items.size()}});
+            else
+                line2 = i18n::tr("app.settings.plugins.collection.manyMissingMany",
+                                 {{"count", collection.items.size()}, {"missing", missing.size()}});
             rowTexts(y, juce::jmax(80, inner - 2 * removeW - 4 * m.gap), collection.name, Kind::Body, true, line2,
                      missing.empty() ? Kind::Muted : Kind::Warn);
             const auto id = collection.id;
             const auto name = collection.name;
             const int by = y + (rowH - m.controlHeight) / 2;
             renameCollection_.push_back(content_->add(
-                "Renombrar", {x0 + inner - 2 * removeW - 2 * m.gap, by, removeW, m.controlHeight},
+                tr("app.settings.plugins.collection.rename"),
+                {x0 + inner - 2 * removeW - 2 * m.gap, by, removeW, m.controlHeight},
                 [this, id, name]
                 {
                     pendingRemove_.clear();
-                    openNameEntry(utf8("Renombrar la colección"), "Renombrar", utf8(name),
+                    openNameEntry(tr("app.settings.plugins.collection.renameTitle"),
+                                  tr("app.settings.plugins.collection.rename"), utf8(name),
                                   [this, id](const juce::String& newName) -> juce::String
                                   {
                                       const auto r = renameCollection(id, newName.toStdString());
@@ -907,7 +979,7 @@ void SettingsView::rebuild()
                 canEdit, false));
             const bool confirming = pendingRemove_ == "c:" + id;
             removeCollection_.push_back(content_->add(
-                confirming ? utf8("¿Quitar?") : juce::String("Quitar"),
+                confirming ? tr("app.settings.plugins.confirmRemove") : tr("app.settings.plugins.remove"),
                 {x0 + inner - removeW - m.gap, by, removeW, m.controlHeight},
                 [this, id]
                 {
@@ -916,8 +988,7 @@ void SettingsView::rebuild()
                     else
                     {
                         pendingRemove_ = "c:" + id;
-                        libraryMessage_ =
-                            "Toca otra vez «¿Quitar?» para borrar la colección (los plugins no se borran)";
+                        libraryMessage_ = i18n::tr("app.settings.plugins.collection.removeHint");
                         libraryMessageOk_ = true;
                     }
                     scheduleRefresh();
@@ -931,13 +1002,17 @@ void SettingsView::rebuild()
                 content_->rows.push_back({x0 + m.gap, y, inner - m.gap, smallRowH});
                 Content::Text line;
                 line.area = {x0 + 2 * m.gap, y + (smallRowH - lh) / 2, juce::jmax(80, inner - removeW - 5 * m.gap), lh};
-                line.text = utf8((absent ? "▲  " : "") + (item.name.empty() ? item.key.uid : item.name) + "  ·  " +
-                                 std::string(toString(item.key.format)) + (absent ? "  ·  no instalado" : ""));
+                const std::string itemName = item.name.empty() ? item.key.uid : item.name;
+                const std::string itemFormat(toString(item.key.format));
+                // i18n-keys: app.settings.plugins.collection.item, app.settings.plugins.collection.itemAbsent
+                line.text = utf8(i18n::tr(
+                    absent ? "app.settings.plugins.collection.itemAbsent" : "app.settings.plugins.collection.item",
+                    {{"name", std::string_view(itemName)}, {"format", std::string_view(itemFormat)}}));
                 line.kind = absent ? Kind::Warn : Kind::Body;
                 content_->texts.push_back(std::move(line));
                 const auto key = item.key;
                 removeItem_.push_back(content_->add(
-                    "Quitar",
+                    tr("app.settings.plugins.remove"),
                     {x0 + inner - removeW - m.gap, y + (smallRowH - m.controlHeight) / 2, removeW, m.controlHeight},
                     [this, id, key]
                     {
@@ -951,11 +1026,12 @@ void SettingsView::rebuild()
                 y += m.gap;
         }
         newCollection_ = button(
-            "Nueva colección…", juce::jmax(220, m.controlHeight * 5),
+            i18n::tr("app.settings.plugins.collection.new"), juce::jmax(220, m.controlHeight * 5),
             [this]
             {
                 pendingRemove_.clear();
-                openNameEntry(utf8("Nueva colección"), "Crear", {},
+                openNameEntry(tr("app.settings.plugins.collection.newTitle"),
+                              tr("app.settings.plugins.collection.create"), {},
                               [this](const juce::String& name) -> juce::String
                               {
                                   const auto r = createCollection(name.toStdString());
@@ -966,19 +1042,15 @@ void SettingsView::rebuild()
         y += m.controlHeight + m.gap;
 
         // ---- WS-083: plantillas de canal
-        heading("Plantillas de canal");
-        text(
-            "Cadenas guardadas con el estado de cada plugin, en la carpeta «<datos>/templates». Son archivos .RfxChain "
-            "de Reaper: puedes llevarlos a otro equipo o abrirlos allí. Se crean con «⋯ › Guardar como plantilla…» y "
-            "se aplican desde el menú «⋯» del canal o desde el cajón de la biblioteca.",
-            Kind::Muted);
+        heading(i18n::tr("app.settings.templates.heading"));
+        text(i18n::tr("app.settings.templates.text"), Kind::Muted);
         if (templates_ == nullptr)
-            text("Las plantillas no están disponibles en este momento.", Kind::Warn);
+            text(i18n::tr("app.settings.templates.unavailable"), Kind::Warn);
         else
         {
             const auto& list = templates_->templates();
             if (list.empty())
-                text("Aún no hay plantillas.", Kind::Muted);
+                text(i18n::tr("app.settings.templates.none"), Kind::Muted);
             for (const auto& info : list)
             {
                 const int extra = info.description.empty() ? 0 : 1;
@@ -986,7 +1058,9 @@ void SettingsView::rebuild()
                 content_->rows.push_back({x0, y, inner, h});
                 auto summary = transferSummary(static_cast<int>(info.plugins.size()), info.latencyMs, info.sampleRate);
                 if (!info.created.empty())
-                    summary += "  ·  " + info.created;
+                    summary =
+                        i18n::tr("app.settings.templates.summaryCreated",
+                                 {{"summary", std::string_view(summary)}, {"created", std::string_view(info.created)}});
                 const auto textW = juce::jmax(80, inner - 2 * removeW - 4 * m.gap);
                 Content::Text first;
                 first.area = {x0 + m.gap, y + m.gap / 2, textW, lh};
@@ -1009,11 +1083,13 @@ void SettingsView::rebuild()
                 const auto name = info.name;
                 const int by = y + (h - m.controlHeight) / 2;
                 renameTemplate_.push_back(content_->add(
-                    "Renombrar", {x0 + inner - 2 * removeW - 2 * m.gap, by, removeW, m.controlHeight},
+                    tr("app.settings.plugins.collection.rename"),
+                    {x0 + inner - 2 * removeW - 2 * m.gap, by, removeW, m.controlHeight},
                     [this, name]
                     {
                         pendingRemove_.clear();
-                        openNameEntry(utf8("Renombrar la plantilla"), "Renombrar", utf8(name),
+                        openNameEntry(tr("app.settings.templates.renameTitle"),
+                                      tr("app.settings.plugins.collection.rename"), utf8(name),
                                       [this, name](const juce::String& newName) -> juce::String
                                       {
                                           const auto r = renameTemplate(name, newName.toStdString());
@@ -1025,7 +1101,7 @@ void SettingsView::rebuild()
                     canEdit, false));
                 const bool confirming = pendingRemove_ == "t:" + name;
                 removeTemplate_.push_back(content_->add(
-                    confirming ? utf8("¿Quitar?") : juce::String("Quitar"),
+                    confirming ? tr("app.settings.plugins.confirmRemove") : tr("app.settings.plugins.remove"),
                     {x0 + inner - removeW - m.gap, by, removeW, m.controlHeight},
                     [this, name]
                     {
@@ -1034,7 +1110,7 @@ void SettingsView::rebuild()
                         else
                         {
                             pendingRemove_ = "t:" + name;
-                            libraryMessage_ = "Toca otra vez «¿Quitar?» para borrar la plantilla y su archivo";
+                            libraryMessage_ = i18n::tr("app.settings.templates.removeHint");
                             libraryMessageOk_ = true;
                         }
                         scheduleRefresh();
@@ -1045,7 +1121,7 @@ void SettingsView::rebuild()
             const int importW = juce::jmax(260, m.controlHeight * 6);
             const int revealW = juce::jmax(280, m.controlHeight * 6);
             importTemplate_ = button(
-                "Importar .RfxChain…", importW,
+                i18n::tr("app.settings.templates.import"), importW,
                 [this]
                 {
                     if (showMode_)
@@ -1058,7 +1134,7 @@ void SettingsView::rebuild()
             if (!sameRow)
                 y += m.controlHeight + m.gap;
             revealTemplates_ = button(
-                "Mostrar en el explorador", revealW,
+                i18n::tr("app.settings.templates.reveal"), revealW,
                 [this]
                 {
                     if (!showMode_)
@@ -1082,10 +1158,10 @@ void SettingsView::rebuild()
         data.engineVersion = info_.engineVersion;
         data.noticesPath = info_.noticesPath;
         const int copyW = juce::jmax(150, m.controlHeight * 3);
-        heading("Carpeta de datos");
-        text(data.dataDir.empty() ? std::string("No disponible") : data.dataDir, Kind::Mono, false);
+        heading(i18n::tr("app.settings.data.dirHeading"));
+        text(data.dataDir.empty() ? i18n::tr("app.settings.data.unavailable") : data.dataDir, Kind::Mono, false);
         copyData_ = button(
-            "Copiar ruta", copyW,
+            i18n::tr("app.settings.data.copyPath"), copyW,
             [this, path = data.dataDir]
             {
                 if (!path.empty())
@@ -1094,11 +1170,11 @@ void SettingsView::rebuild()
             !data.dataDir.empty(), false, x0);
         y += m.controlHeight + m.gap;
 
-        heading("Sesión actual");
+        heading(i18n::tr("app.settings.data.sessionHeading"));
         text(data.sessionPath.empty() ? describeSessionPath(data) : nativeSession,
              data.sessionPath.empty() ? Kind::Muted : Kind::Mono);
         copySession_ = button(
-            "Copiar ruta", copyW,
+            i18n::tr("app.settings.data.copyPath"), copyW,
             [this, path = nativeSession]
             {
                 if (!path.empty())
@@ -1112,7 +1188,7 @@ void SettingsView::rebuild()
             if (!sameRow)
                 y += m.controlHeight + m.gap;
             revealSession_ = button(
-                "Mostrar en el explorador", revealW,
+                i18n::tr("app.settings.data.reveal"), revealW,
                 [this, path = data.sessionPath]
                 {
                     if (!path.empty() && onRevealFile)
@@ -1122,15 +1198,15 @@ void SettingsView::rebuild()
         }
         y += m.controlHeight + m.gap;
 
-        heading("Versiones");
+        heading(i18n::tr("app.settings.data.versionsHeading"));
         text(describeVersions(data), Kind::Body);
         if (!info_.editionNote.empty()) // WS-261: la línea de la edición (la aporta la app, no core/ui)
             text(info_.editionNote, Kind::Muted);
 
-        heading("Licencias");
-        text("BacklineDSP usa componentes de terceros. Sus licencias están en THIRD_PARTY_NOTICES.md.", Kind::Muted);
+        heading(i18n::tr("app.settings.data.licensesHeading"));
+        text(i18n::tr("app.settings.data.licensesText"), Kind::Muted);
         notices_ = button(
-            "Ver avisos de terceros", juce::jmax(220, m.controlHeight * 5),
+            i18n::tr("app.settings.data.openNotices"), juce::jmax(220, m.controlHeight * 5),
             [this]
             {
                 if (onOpenNotices)
@@ -1139,14 +1215,12 @@ void SettingsView::rebuild()
             !data.noticesPath.empty(), false, x0);
         y += m.controlHeight + m.gap;
         if (data.noticesPath.empty())
-            text("No se encontró THIRD_PARTY_NOTICES.md junto a la aplicación.", Kind::Muted);
+            text(i18n::tr("app.settings.data.noNotices"), Kind::Muted);
 
         // WS-051 (b): el informe sólo lee del motor, así que vale también con el modo SHOW activo.
-        heading("Informe de diagnóstico");
-        text("Un archivo de texto con la versión, el audio, los plugins y los últimos avisos, para mandarlo si algo "
-             "falla. " +
-                 diagnosticsPrivacyNotice(),
-             Kind::Muted);
+        heading(i18n::tr("app.settings.diagnostics.heading"));
+        // dos frases completas unidas por un espacio
+        text(i18n::tr("app.settings.diagnostics.text") + " " + diagnosticsPrivacyNotice(), Kind::Muted);
         {
             const int exportW = juce::jmax(300, m.controlHeight * 7);
             const int asW = juce::jmax(160, m.controlHeight * 3);
@@ -1348,6 +1422,10 @@ void SettingsView::applyHelp()
     mark(refreshDevices_, "settings.midi-refresh");
     mark(openMapping_, "settings.midi-mapping");
     mark(pairing_, "settings.tablet-pairing");
+    for (const auto& entry : language_)
+        mark(entry.second, "settings.language-option"); // WS-344
+    mark(languageConfirm_, "settings.language-confirm");
+    mark(languageCancel_, "settings.language-cancel");
     static constexpr const char* kDensity[3] = {"settings.density-compact", "settings.density-normal",
                                                 "settings.density-touch"};
     for (int i = 0; i < 3; ++i)
@@ -1451,6 +1529,21 @@ WsButton* SettingsView::themeButton(ThemeMode mode) noexcept
 {
     return theme_[static_cast<int>(mode)];
 }
+WsButton* SettingsView::languageButton(std::string_view code) noexcept
+{
+    for (const auto& entry : language_)
+        if (entry.first == code)
+            return entry.second;
+    return nullptr;
+}
+WsButton* SettingsView::languageConfirmButton() noexcept
+{
+    return languageConfirm_;
+}
+WsButton* SettingsView::languageCancelButton() noexcept
+{
+    return languageCancel_;
+}
 WsButton* SettingsView::pairingButton() noexcept
 {
     return pairing_;
@@ -1552,7 +1645,11 @@ AddFolderResult SettingsView::addScanFolder(const std::string& path)
         return AddFolderResult::Empty;
     const auto result = folderPrefs_->addScanFolder(path);
     const auto name = normalizeFolderPath(path);
-    folderMessage_ = describeAddFolderResult(result) + (result == AddFolderResult::Added ? ": " + name : "");
+    folderMessage_ = result == AddFolderResult::Added
+                         ? i18n::tr("app.settings.plugins.folderAdded",
+                                    {{"result", std::string_view(describeAddFolderResult(result))},
+                                     {"path", std::string_view(name)}})
+                         : describeAddFolderResult(result);
     folderMessageOk_ = result == AddFolderResult::Added || result == AddFolderResult::Duplicate;
     offerScan_ = result == AddFolderResult::Added;
     foldersDirty_ = true;
@@ -1568,13 +1665,13 @@ int SettingsView::dropFolders(const std::vector<std::string>& paths)
             ++added;
     if (added > 1)
     {
-        folderMessage_ = std::to_string(added) + " carpetas añadidas";
+        folderMessage_ = i18n::tr("app.settings.plugins.foldersAdded", {{"count", added}});
         folderMessageOk_ = true;
         offerScan_ = true;
     }
     else if (added == 0 && paths.size() > 1)
     {
-        folderMessage_ = "No se añadió ninguna carpeta";
+        folderMessage_ = i18n::tr("app.settings.plugins.noneAdded");
         folderMessageOk_ = false;
         offerScan_ = false;
     }
@@ -1588,7 +1685,8 @@ bool SettingsView::removeScanFolder(const std::string& path)
     const bool removed = folderPrefs_->removeScanFolder(path);
     if (removed)
     {
-        folderMessage_ = "Carpeta quitada: " + normalizeFolderPath(path);
+        folderMessage_ =
+            i18n::tr("app.settings.plugins.folderRemoved", {{"path", std::string_view(normalizeFolderPath(path))}});
         folderMessageOk_ = true;
         offerScan_ = false;
         foldersDirty_ = true;
@@ -1607,7 +1705,7 @@ CommandResult SettingsView::scanNow()
     const auto result = folderLibrary_->startScan(false);
     if (result == CommandResult::Ok)
     {
-        folderMessage_ = "Escaneo iniciado";
+        folderMessage_ = i18n::tr("app.settings.plugins.scanStarted");
         folderMessageOk_ = true;
         offerScan_ = false;
     }
@@ -1625,7 +1723,7 @@ void SettingsView::pickRfxFile()
         self->scheduleRefresh();
     };
     // Diálogo nativo (sólo desde un clic real en «Importar .RfxChain…»), por la guarda única de diálogos del sistema.
-    runPicker(onPickRfxFile, rfxChooser_, "Elige una cadena de Reaper (.RfxChain)", "*.RfxChain;*.rfxchain", false,
+    runPicker(onPickRfxFile, rfxChooser_, i18n::tr("app.settings.templates.pickTitle"), "*.RfxChain;*.rfxchain", false,
               chosen);
 }
 
@@ -1640,11 +1738,11 @@ void SettingsView::pickFolder()
         self->scheduleRefresh();
     };
     // Diálogo nativo: sólo se llega aquí desde un clic real en "Añadir carpeta…".
-    runPicker(onPickFolder, folderChooser_, "Elige una carpeta de plugins", "*", true, chosen);
+    runPicker(onPickFolder, folderChooser_, i18n::tr("app.settings.plugins.pickTitle"), "*", true, chosen);
 }
 
 void SettingsView::runPicker(const std::function<void(std::function<void(const std::string&)>)>& injected,
-                             std::shared_ptr<juce::FileChooser>& holder, const char* title, const char* filters,
+                             std::shared_ptr<juce::FileChooser>& holder, const std::string& title, const char* filters,
                              bool folder, std::function<void(const std::string&)> chosen)
 {
     // WS-249 (b), ronda 3 (B2-bis): nunca dos diálogos del sistema a la vez y, con uno abierto, cerrar la ventana
@@ -1744,7 +1842,7 @@ void SettingsView::openNameEntry(const juce::String& title, const juce::String& 
 {
     TextEntryPanel::Config config;
     config.title = title;
-    config.nameLabel = "Nombre";
+    config.nameLabel = tr("app.settings.plugins.nameLabel");
     config.initialName = initial;
     config.confirmText = confirm;
     entry_.onSubmit = [accept = std::move(accept)](const juce::String& name, const juce::String&)
@@ -1760,7 +1858,7 @@ CollectionResult SettingsView::createCollection(const std::string& name)
         return CollectionResult::NotFound;
     const auto r = folderPrefs_->createCollection(name);
     if (r == CollectionResult::Ok)
-        libraryChanged("Colección creada: " + name, true);
+        libraryChanged(i18n::tr("app.settings.collection.created", {{"name", std::string_view(name)}}), true);
     else
         libraryChanged(describeCollectionResult(r), false);
     return r;
@@ -1772,7 +1870,7 @@ CollectionResult SettingsView::renameCollection(const std::string& id, const std
         return CollectionResult::NotFound;
     const auto r = folderPrefs_->renameCollection(id, name);
     if (r == CollectionResult::Ok)
-        libraryChanged("Colección renombrada: " + name, true);
+        libraryChanged(i18n::tr("app.settings.collection.renamed", {{"name", std::string_view(name)}}), true);
     else if (r != CollectionResult::NoChange)
         libraryChanged(describeCollectionResult(r), false);
     return r;
@@ -1786,7 +1884,7 @@ bool SettingsView::removeCollection(const std::string& id)
     const auto name = found != nullptr ? found->name : std::string{};
     const bool removed = folderPrefs_->removeCollection(id);
     if (removed)
-        libraryChanged("Colección quitada: " + name, true);
+        libraryChanged(i18n::tr("app.settings.collection.removed", {{"name", std::string_view(name)}}), true);
     return removed;
 }
 
@@ -1796,7 +1894,7 @@ bool SettingsView::removeCollectionItem(const std::string& id, const PluginKey& 
         return false;
     const bool removed = folderPrefs_->removeFromCollection(id, key);
     if (removed)
-        libraryChanged("Plugin quitado de la colección", true);
+        libraryChanged(i18n::tr("app.settings.collection.itemRemoved"), true);
     return removed;
 }
 
@@ -1806,7 +1904,7 @@ TemplateResult SettingsView::renameTemplate(const std::string& name, const std::
         return TemplateResult::NotFound;
     const auto r = templates_->rename(name, newName);
     if (r == TemplateResult::Ok)
-        libraryChanged("Plantilla renombrada: " + newName, true);
+        libraryChanged(i18n::tr("app.settings.templates.renamed", {{"name", std::string_view(newName)}}), true);
     else if (r != TemplateResult::NoChange)
         libraryChanged(describeTemplateResult(r), false);
     return r;
@@ -1818,7 +1916,7 @@ TemplateResult SettingsView::removeTemplate(const std::string& name)
         return TemplateResult::NotFound;
     const auto r = templates_->remove(name);
     if (r == TemplateResult::Ok)
-        libraryChanged("Plantilla quitada: " + name, true);
+        libraryChanged(i18n::tr("app.settings.templates.removed", {{"name", std::string_view(name)}}), true);
     else
         libraryChanged(describeTemplateResult(r), false);
     return r;
@@ -1832,7 +1930,7 @@ TemplateResult SettingsView::importTemplate(const std::string& path)
     const auto r = templates_->importFile(std::filesystem::path(std::u8string(path.begin(), path.end())), {},
                                           currentDateTimeText(), &name);
     if (r == TemplateResult::Ok)
-        libraryChanged("Plantilla importada: " + name, true);
+        libraryChanged(i18n::tr("app.settings.templates.imported", {{"name", std::string_view(name)}}), true);
     else
         libraryChanged(describeTemplateResult(r), false);
     return r;

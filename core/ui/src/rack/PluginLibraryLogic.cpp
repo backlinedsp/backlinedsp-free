@@ -1,4 +1,5 @@
 #include "backlinedsp/ui/rack/PluginLibraryLogic.h"
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/protocol/ProtocolServer.h" // userDataDirectory()
 #include "backlinedsp/ui/DesignText.h"
 
@@ -177,11 +178,11 @@ std::string categoryLabel(const PluginDescription& plugin)
     const auto& raw = plugin.category;
     const auto lower = lowerAscii(raw);
     if (plugin.isInstrument || lower.rfind("instrument", 0) == 0)
-        return "Instrumento";
+        return i18n::tr("app.library.category.instrument");
     if (lower.empty())
-        return "Otros";
+        return i18n::tr("app.library.category.other");
     if (lower == "audio-effect" || lower == "fx" || lower == "effect")
-        return "Efecto";
+        return i18n::tr("app.library.category.effect");
     std::string sub = raw;
     const auto bar = raw.find('|');
     if (bar != std::string::npos)
@@ -191,27 +192,27 @@ std::string categoryLabel(const PluginDescription& plugin)
         sub = sub.substr(0, nextBar);
     const auto s = lowerAscii(sub);
     if (s == "eq")
-        return "EQ";
+        return i18n::tr("app.library.category.eq");
     if (s == "dynamics")
-        return "Dinámica";
+        return i18n::tr("app.library.category.dynamics");
     if (s == "reverb")
-        return "Reverb";
+        return i18n::tr("app.library.category.reverb");
     if (s == "delay")
-        return "Delay";
+        return i18n::tr("app.library.category.delay");
     if (s == "distortion")
-        return "Distorsión";
+        return i18n::tr("app.library.category.distortion");
     if (s == "filter")
-        return "Filtro";
+        return i18n::tr("app.library.category.filter");
     if (s == "modulation")
-        return "Modulación";
+        return i18n::tr("app.library.category.modulation");
     if (s == "pitch shift")
-        return "Tono";
+        return i18n::tr("app.library.category.pitch");
     if (s == "analyzer")
-        return "Analizador";
+        return i18n::tr("app.library.category.analyzer");
     if (s == "tools")
-        return "Utilidades";
+        return i18n::tr("app.library.category.tools");
     if (sub.empty())
-        return "Efecto";
+        return i18n::tr("app.library.category.effect");
     return sub;
 }
 
@@ -481,13 +482,13 @@ std::string describeCollectionResult(CollectionResult result)
     switch (result)
     {
     case CollectionResult::Empty:
-        return "Escribe un nombre para la colección";
+        return i18n::tr("app.library.collection.result.empty");
     case CollectionResult::Duplicate:
-        return "Ya existe una colección con ese nombre";
+        return i18n::tr("app.library.collection.result.duplicate");
     case CollectionResult::TooLong:
-        return "El nombre es demasiado largo (máximo " + std::to_string(kMaxCollectionNameChars) + " caracteres)";
+        return i18n::tr("app.library.collection.result.tooLong", {{"max", kMaxCollectionNameChars}});
     case CollectionResult::NotFound:
-        return "Esa colección ya no existe";
+        return i18n::tr("app.library.collection.result.notFound");
     case CollectionResult::Ok:
     case CollectionResult::NoChange:
         break;
@@ -622,8 +623,10 @@ std::string collectionLabel(const Collection& collection, const std::vector<Plug
     const auto total = collection.items.size();
     const auto missing = missingCollectionItems(collection, catalog).size();
     if (missing == 0)
-        return collection.name + " (" + std::to_string(total) + ")";
-    return collection.name + " (" + std::to_string(total - missing) + " de " + std::to_string(total) + ")";
+        return i18n::tr("app.library.collection.label",
+                        {{"name", std::string_view(collection.name)}, {"total", total}});
+    return i18n::tr("app.library.collection.labelMissing",
+                    {{"name", std::string_view(collection.name)}, {"present", total - missing}, {"total", total}});
 }
 
 int LibraryPrefs::recentRank(const PluginKey& key) const
@@ -705,11 +708,11 @@ std::string describeFolderStatus(FolderStatus status)
     case FolderStatus::Ok:
         return {};
     case FolderStatus::Missing:
-        return "No se encuentra (¿disco desconectado?)";
+        return i18n::tr("app.library.folder.status.missing");
     case FolderStatus::NotAFolder:
-        return "No es una carpeta";
+        return i18n::tr("app.library.folder.status.notAFolder");
     case FolderStatus::Unreadable:
-        return "Sin permiso de lectura";
+        return i18n::tr("app.library.folder.status.unreadable");
     }
     return {};
 }
@@ -719,17 +722,17 @@ std::string describeAddFolderResult(AddFolderResult result)
     switch (result)
     {
     case AddFolderResult::Added:
-        return "Carpeta añadida";
+        return i18n::tr("app.library.folder.add.added");
     case AddFolderResult::Duplicate:
-        return "Esa carpeta ya está en la lista";
+        return i18n::tr("app.library.folder.add.duplicate");
     case AddFolderResult::Empty:
-        return "No se indicó ninguna carpeta";
+        return i18n::tr("app.library.folder.add.empty");
     case AddFolderResult::Missing:
-        return "La carpeta no existe";
+        return i18n::tr("app.library.folder.add.missing");
     case AddFolderResult::NotAFolder:
-        return "Eso no es una carpeta";
+        return i18n::tr("app.library.folder.add.notAFolder");
     case AddFolderResult::Unreadable:
-        return "No se puede leer esa carpeta";
+        return i18n::tr("app.library.folder.add.unreadable");
     }
     return {};
 }
@@ -1005,27 +1008,29 @@ double scanFraction(const ScannerState& state)
 std::string describeScanProgress(const ScannerState& state)
 {
     if (state.filesTotal <= 0)
-        return "Preparando el escaneo…";
-    return "Escaneando " + std::to_string(state.filesDone) + " de " + std::to_string(state.filesTotal);
+        return i18n::tr("app.library.scan.preparing");
+    return i18n::tr("app.library.scan.progress", {{"done", state.filesDone}, {"total", state.filesTotal}});
 }
 
 std::string describeScanSummary(const ScanSummaryView& summary)
 {
-    std::string text = summary.cancelled ? "Escaneo cancelado: " : "";
-    text += std::to_string(summary.found) + (summary.found == 1 ? " plugin" : " plugins");
-    text += " · " + std::to_string(summary.fromCache) + " de la caché";
+    // Piezas autónomas unidas con « · »; con la cancelación, el conjunto entra como marcador de su frase.
+    std::string text = i18n::tr("app.library.scan.summary.found", {{"count", summary.found}});
+    text += " · " + i18n::tr("app.library.scan.summary.fromCache", {{"n", summary.fromCache}});
     if (summary.failed > 0)
-        text += " · " + std::to_string(summary.failed) + (summary.failed == 1 ? " falló" : " fallaron");
+        text += " · " + i18n::tr("app.library.scan.summary.failed", {{"count", summary.failed}});
+    if (summary.cancelled)
+        return i18n::tr("app.library.scan.summary.cancelled", {{"summary", std::string_view(text)}});
     return text;
 }
 
 std::string describeBlacklistReason(const std::string& reason)
 {
     if (reason == "crashed")
-        return "Se cerró al cargarlo";
+        return i18n::tr("app.library.blacklist.crashed");
     if (reason == "timedOut")
-        return "Tardó demasiado en responder";
-    return "No se pudo cargar";
+        return i18n::tr("app.library.blacklist.timedOut");
+    return i18n::tr("app.library.blacklist.failed");
 }
 
 std::string fileNameOf(const std::string& path)
@@ -1037,8 +1042,8 @@ std::string fileNameOf(const std::string& path)
 std::string describeSidechain(int channels)
 {
     if (channels <= 0)
-        return "Sin sidechain";
-    return channels == 1 ? "Sidechain mono" : "Sidechain estéreo";
+        return i18n::tr("app.library.sidechain.none");
+    return channels == 1 ? i18n::tr("app.library.sidechain.mono") : i18n::tr("app.library.sidechain.stereo");
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1084,18 +1089,25 @@ std::string latencyDetailText(const PluginDescription& plugin, double sampleRate
 {
     const auto ms = pluginLatencyMs(plugin);
     if (!ms)
-        return "sin medir";
+        return i18n::tr("app.library.latency.unmeasured");
     const double rate = sampleRate > 0.0 ? sampleRate : 48000.0;
-    std::string text = formatMs(*ms) + " (" + std::to_string(*pluginLatencySamplesAt(plugin, rate)) + " muestras a " +
-                       rateText(rate) + ")";
-    if (plugin.latencyVariesWithBuffer)
-        text += " · varía con el buffer";
-    return text;
+    const std::string msText = formatMs(*ms);
+    const std::string rateTextValue = rateText(rate);
+    const int samples = *pluginLatencySamplesAt(plugin, rate);
+    return plugin.latencyVariesWithBuffer
+               ? i18n::tr("app.library.latency.detailVaries", {{"ms", std::string_view(msText)},
+                                                               {"samples", samples},
+                                                               {"rate", std::string_view(rateTextValue)}})
+               : i18n::tr("app.library.latency.detail", {{"ms", std::string_view(msText)},
+                                                         {"samples", samples},
+                                                         {"rate", std::string_view(rateTextValue)}});
 }
 
 std::string latencyFilterText(std::optional<double> maxMs)
 {
-    return maxMs ? "≤ " + formatMs(*maxMs) : "Cualquiera";
+    if (!maxMs)
+        return i18n::tr("app.library.latency.filterAny");
+    return i18n::tr("app.library.latency.filterMax", {{"ms", std::string_view(formatMs(*maxMs))}});
 }
 
 double channelOwnLatencyMs(const ChainState& chain)
@@ -1131,15 +1143,18 @@ std::string insertWarningText(const InsertLatencyCheck& check)
 {
     if (!check.exceeds)
         return {};
-    return "Superará el presupuesto de " + formatMs(check.budgetMs) + ": " + formatMs(check.totalMs);
+    return i18n::tr("app.library.insert.warning", {{"budget", std::string_view(formatMs(check.budgetMs))},
+                                                   {"total", std::string_view(formatMs(check.totalMs))}});
 }
 
 std::string insertPreviewText(const InsertLatencyCheck& check)
 {
     if (!check.known || check.budgetMs <= 0.0)
         return {};
-    return "Canal: " + formatMs(check.channelMs) + " + " + formatMs(check.pluginMs) + " = " + formatMs(check.totalMs) +
-           " de " + formatMs(check.budgetMs);
+    return i18n::tr("app.library.insert.preview", {{"channel", std::string_view(formatMs(check.channelMs))},
+                                                   {"plugin", std::string_view(formatMs(check.pluginMs))},
+                                                   {"total", std::string_view(formatMs(check.totalMs))},
+                                                   {"budget", std::string_view(formatMs(check.budgetMs))}});
 }
 
 BudgetBar budgetBar(float budgetMs, double usedMs)
@@ -1153,17 +1168,17 @@ BudgetBar budgetBar(float budgetMs, double usedMs)
     if (tenths(used) > tenths(budget))
     {
         bar.level = BudgetLevel::Over;
-        bar.word = "excede";
+        bar.word = i18n::tr("app.library.budget.over");
     }
     else if (tenths(used) * 10 >= 7 * tenths(budget)) // 70 % del presupuesto, en décimas (sin errores de coma flotante)
     {
         bar.level = BudgetLevel::Warning;
-        bar.word = "cerca del límite";
+        bar.word = i18n::tr("app.library.budget.near");
     }
     else
     {
         bar.level = BudgetLevel::Ok;
-        bar.word = "dentro";
+        bar.word = i18n::tr("app.library.budget.within");
     }
     bar.text = formatMs(used);
     bar.text.erase(bar.text.size() - 3); // quita " ms" del primero: "4,2 / 5 ms"
@@ -1182,6 +1197,6 @@ std::vector<float> latencyBudgetChoices(float current)
 
 std::string latencyBudgetChoiceText(float budgetMs)
 {
-    return budgetMs > 0.0f ? formatMs(static_cast<double>(budgetMs)) : "Sin presupuesto";
+    return budgetMs > 0.0f ? formatMs(static_cast<double>(budgetMs)) : i18n::tr("app.library.budget.none");
 }
 } // namespace backlinedsp::ui

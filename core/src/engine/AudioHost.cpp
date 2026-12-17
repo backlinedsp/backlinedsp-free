@@ -3,6 +3,7 @@
 #include "engine/AudioHost.h"
 
 #include "audio/DeviceCatalog.h"
+#include "audio/DeviceFault.h"   // WS-334 (3a)
 #include "audio/DeviceProber.h"  // WS-060 (b): hilo de dispositivos del host
 #include "audio/LoopbackProbe.h" // WS-054
 #include "backlinedsp/session/ActiveSet.h"
@@ -16,12 +17,14 @@
 #include "plugins/JucePluginEditorHost.h"
 #include "plugins/ParamProjection.h"
 #include "plugins/ThumbnailScheduler.h" // WS-086 (b)
+#include "protocol/EngineTexts.h"       // WS-334: textos y argumentos de los avisos y errores
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cassert>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -42,6 +45,7 @@ namespace
 {
 using Clock = std::chrono::steady_clock;
 using json = nlohmann::json;
+using audio_detail::DeviceFault; // WS-334 (3a)
 using plugins_detail::asHostedPluginInstance;
 
 constexpr auto kMaintenanceInterval = std::chrono::milliseconds(kGraphMaintenanceIntervalMs);
@@ -127,10 +131,54 @@ const char* actionOf(PluginCall call) noexcept
     return "responder";
 }
 
-// Lo que pasa después, al final del aviso.
-constexpr const char* kRecallWhole = "El recall se aplicó entero.";
-constexpr const char* kRawText = "Se muestra el valor sin formato.";
-constexpr const char* kStoppedRecall = "Ese parámetro conserva su valor; el resto del recall se aplicó."; // ronda 2
+/// Lo que pasa después, al final del aviso `plugin.exception` (WS-334: su forma y su operación salen de
+/// engine_texts::Consequence, en un solo sitio).
+using engine_texts::Consequence;
+constexpr Consequence kRecallWhole = Consequence::RecallWhole;
+constexpr Consequence kRawText = Consequence::RawText;
+constexpr Consequence kStoppedRecall = Consequence::StoppedRecall; // ronda 2
+constexpr Consequence kKeepsValue = Consequence::KeepsValue;
+constexpr Consequence kDefaultValue = Consequence::DefaultValue;
+constexpr Consequence kGestureNotPassed = Consequence::GestureNotPassed;
+constexpr Consequence kNoEditor = Consequence::NoEditor;
+constexpr Consequence kEditorNoSize = Consequence::EditorNoSize;
+constexpr Consequence kKeepsPlaying = Consequence::KeepsPlaying;
+
+/// La operación a la que pertenece cada consecuencia: `notePluginException` la deduce de aquí (el texto de la forma ya
+/// lleva la acción), así que `reason`, el bit de «ya avisado» y el texto no pueden contradecirse.
+constexpr PluginCall callOf(Consequence consequence) noexcept
+{
+    switch (consequence)
+    {
+    case Consequence::RecallWhole:
+    case Consequence::RawText:
+        return PluginCall::ValueToText;
+    case Consequence::StoppedRecall:
+    case Consequence::KeepsValue:
+    case Consequence::DefaultValue:
+        return PluginCall::SetValue;
+    case Consequence::GestureNotPassed:
+        return PluginCall::Gesture;
+    case Consequence::NoEditor:
+        return PluginCall::HasEditor;
+    case Consequence::EditorNoSize:
+        return PluginCall::Editor;
+    case Consequence::KeepsPlaying:
+        return PluginCall::Events;
+    }
+    // Un `Consequence` fuera de la lista (un valor nuevo sin `case` aquí, o un valor corrupto) no es una operación
+    // conocida: en depuración se para aquí; en Release cae en `Events`, la más inocua (sólo fija qué bit de «ya
+    // avisado» se usa y el `reason` del aviso). El `static_assert` de abajo fija una consecuencia de cada operación.
+    assert(false && "Consequence sin operación en callOf()");
+    return PluginCall::Events;
+}
+static_assert(callOf(Consequence::RecallWhole) == PluginCall::ValueToText &&
+                  callOf(Consequence::KeepsValue) == PluginCall::SetValue &&
+                  callOf(Consequence::GestureNotPassed) == PluginCall::Gesture &&
+                  callOf(Consequence::NoEditor) == PluginCall::HasEditor &&
+                  callOf(Consequence::EditorNoSize) == PluginCall::Editor &&
+                  callOf(Consequence::KeepsPlaying) == PluginCall::Events,
+              "callOf(): cada consecuencia lleva a su operación");
 
 /// Texto de reserva de un parámetro cuyo plugin no lo dio (lanzó en valueToText): el valor normalizado con tres
 /// decimales, el mismo que escribe el editor de sesión sin plugin (SessionEditor).
@@ -381,12 +429,16 @@ struct DeviceJob
         catch (const std::exception& e)
         {
             opened.ok = false;
-            opened.error = std::string("error del driver al abrir el dispositivo: ") + e.what();
+            const auto fault = DeviceFault::of(engine_texts::causeDeviceOpenThrew(e.what()));
+            opened.error = fault.text;
+            opened.errorCause = fault.cause;
         }
         catch (...)
         {
             opened.ok = false;
-            opened.error = "error desconocido del driver al abrir el dispositivo";
+            const auto fault = DeviceFault::of(engine_texts::causeDeviceOpenUnknown());
+            opened.error = fault.text;
+            opened.errorCause = fault.cause;
         }
         elapsedMs = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
     }
@@ -519,7 +571,7 @@ public:
             busy.backend = setup.backend;
             busy.inputDevice = setup.inputDevice;
             busy.outputDevice = setup.outputDevice;
-            busy.error = "el motor está abriendo el dispositivo de audio: vuelve a pedirlo cuando termine";
+            DeviceFault::of(engine_texts::causeDeviceBusyOpening()).applyTo(busy);
             return busy;
         }
         return target_.describeDevice(setup);
@@ -600,15 +652,15 @@ std::string deviceFailedDetails(bool restored, const std::string& restoreError)
 
 /// audio.setDevice es estricto (WS-060 b): lo pedido por nombre que no existe en esta máquina es un fallo; sustituirlo
 /// por el del sistema (ADR-0004) queda para la preferencia de una sesión.
-std::optional<std::string> missingDevice(const AudioDeviceSetup& wanted, const AudioDeviceDescription& d)
+std::optional<audio_detail::DeviceFault> missingDevice(const AudioDeviceSetup& wanted, const AudioDeviceDescription& d)
 {
     const std::string& backend = wanted.backend.empty() ? d.backend : wanted.backend;
     if (!wanted.backend.empty() && d.backend != wanted.backend)
-        return "no existe el backend de audio '" + wanted.backend + "' en esta máquina";
+        return audio_detail::DeviceFault::of(engine_texts::causeDeviceNoBackend(wanted.backend));
     if (!wanted.outputDevice.empty() && d.outputDevice != wanted.outputDevice)
-        return "no existe la salida '" + wanted.outputDevice + "' en " + backend;
+        return audio_detail::DeviceFault::of(engine_texts::causeDeviceNoOutput(wanted.outputDevice, backend));
     if (!wanted.inputDevice.empty() && d.inputDevice != wanted.inputDevice)
-        return "no existe la entrada '" + wanted.inputDevice + "' en " + backend;
+        return audio_detail::DeviceFault::of(engine_texts::causeDeviceNoInput(wanted.inputDevice, backend));
     return std::nullopt;
 }
 
@@ -777,7 +829,9 @@ struct AudioHost::Impl final : public AudioEngineListener,
         std::uint64_t droppedSeen = 0;
         bool nonFiniteNotified = false;
         bool missingNotified = false;
-        std::string error;
+        /// WS-334: por qué falló la instancia: un texto (del cargador del plugin) o `{"code", "args"}`; null = sin
+        /// fallo. Su español sale de engine_texts::causeMessage().
+        engine_texts::Cause errorCause;
         // --- WS-115 ---
         std::string version;                  ///< versión del catálogo con la que se cargó (caché del editor)
         std::optional<EditorSize> editorSize; ///< de la caché, de la medida en frío o de la ventana
@@ -1011,8 +1065,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
             {
                 const LongOperation busy(options.longOperation); // WS-112: crear el editor bloquea main
                 record.size = guardPlugin( // WS-264 (a): sin medida, como un editor que no se pudo crear
-                    PluginId{id}, nullptr, PluginCall::Editor, "Su editor se abrirá sin tamaño guardado.",
-                    [&] { return hosted->measureEditor(record.stats); },
+                    PluginId{id}, nullptr, kEditorNoSize, [&] { return hosted->measureEditor(record.stats); },
                     [&]
                     {
                         record.stats.error = "el plugin lanzó una excepción al medir el editor";
@@ -1073,7 +1126,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
     void onPluginException(PluginInstance& instance, const std::string& what) override
     {
         if (const auto it = instanceIds.find(&instance); it != instanceIds.end())
-            notePluginException(PluginId{it->second}, nullptr, PluginCall::Events, what, "Sigue sonando.");
+            notePluginException(PluginId{it->second}, nullptr, what, kKeepsPlaying);
     }
 
     // --- Instancias --------------------------------------------------------------------------------------------------
@@ -1109,12 +1162,31 @@ struct AudioHost::Impl final : public AudioEngineListener,
     }
 
     /// Aviso de esta vuelta. WS-257: `plugin` o `channel` dicen de quién habla (como mucho uno; sin asignar = ninguno).
-    void notice(NoticeLevel level, std::string code, std::string message, PluginId plugin = {}, ChannelId channel = {})
+    /// WS-334: `args` (texto JSON; vacío = el aviso no tiene forma en los catálogos) viaja junto al texto en español.
+    void notice(NoticeLevel level, std::string code, std::string message, PluginId plugin = {}, ChannelId channel = {},
+                JsonText args = {})
     {
         Notice n{level, std::move(code), std::move(message)};
         n.nodeId = plugin;
         n.channelId = channel;
+        n.args = std::move(args);
         notices.push_back(std::move(n));
+    }
+
+    /// WS-334: aviso cuyo texto y `args` salen de EngineTexts.
+    void notice(NoticeLevel level, std::string code, const engine_texts::EngineText& text, PluginId plugin = {},
+                ChannelId channel = {})
+    {
+        notice(level, std::move(code), text.message, plugin, channel, text.args);
+    }
+
+    /// El nombre propio de un canal; vacío si no lo tiene (WS-334: ese aviso sale sin `args`, no se inventa «Canal N»).
+    static std::string ownNameOf(const SessionModel& s, ChannelId id)
+    {
+        for (const auto& channel : s.channels)
+            if (channel.id == id)
+                return channel.name;
+        return {};
     }
 
     /// Nombre de un canal para el usuario (WS-257): el suyo o «Canal N» (la regla de channel.add).
@@ -1132,8 +1204,8 @@ struct AudioHost::Impl final : public AudioEngineListener,
     /// (nullptr = la guardada al adoptar la instancia). Sin excepción no cuesta nada (excepciones por tablas). Nunca en
     /// el hilo de audio. @thread main @blocking lo que tarde el plugin
     template <typename Fn, typename Fallback>
-    auto guardPlugin(PluginId id, const PluginModel* model, PluginCall call, const char* consequence, Fn&& fn,
-                     Fallback&& fallback) const -> decltype(fn())
+    auto guardPlugin(PluginId id, const PluginModel* model, Consequence consequence, Fn&& fn, Fallback&& fallback) const
+        -> decltype(fn())
     {
         try
         {
@@ -1141,20 +1213,22 @@ struct AudioHost::Impl final : public AudioEngineListener,
         }
         catch (const std::exception& error)
         {
-            notePluginException(id, model, call, error.what(), consequence);
+            notePluginException(id, model, error.what(), consequence);
         }
         catch (...)
         {
-            notePluginException(id, model, call, "excepción desconocida", consequence);
+            notePluginException(id, model, "excepción desconocida", consequence);
         }
         return fallback();
     }
 
-    /// Aviso `plugin.exception` (warning, `reason` = la operación) si esa instancia aún no lo dio para `call`. Va a
+    /// Aviso `plugin.exception` (warning, `reason` = la operación) si esa instancia aún no lo dio para esa operación.
+    /// La operación sale de la consecuencia (`callOf`, también en Release: no hay par que pueda descuadrarse). Va a
     /// `guardNotices` (mutable: también desde runtime()) y sale con los demás avisos del pump(). @thread main
-    void notePluginException(PluginId id, const PluginModel* model, PluginCall call, const std::string& what,
-                             const char* consequence) const
+    void notePluginException(PluginId id, const PluginModel* model, const std::string& what,
+                             Consequence consequence) const
     {
+        const PluginCall call = callOf(consequence);
         // WS-264 (b, H11): primero el bit; la etiqueta (memoria) sólo para el aviso que sí sale. Un plugin que lanza
         // en cada actualización o en cada vuelta de su temporizador no paga más que la excepción.
         const Instance* entry = nullptr;
@@ -1167,13 +1241,15 @@ struct AudioHost::Impl final : public AudioEngineListener,
             entry = &it->second;
         }
         // WS-264 (c1): aviso corto para el usuario (nombre, sin `plN`, sin formato y sin el detalle de la excepción).
-        const std::string name = model != nullptr                           ? nameOf(*model)
-                                 : entry != nullptr && !entry->name.empty() ? entry->name
-                                                                            : std::string("Un plugin");
-        Notice notice{NoticeLevel::Warning, "plugin.exception",
-                      name + " dio un error interno al " + actionOf(call) + ". " + consequence};
+        const bool known = model != nullptr || (entry != nullptr && !entry->name.empty());
+        const std::string name = model != nullptr ? nameOf(*model) : known ? entry->name : std::string();
+        // WS-334: el texto y los `args` salen de la misma forma; sin nombre, «Un plugin» y sin `args`.
+        const auto text =
+            engine_texts::pluginException(known ? std::string_view(name) : std::string_view(), consequence);
+        Notice notice{NoticeLevel::Warning, "plugin.exception", text.message};
         notice.reason = reasonOf(call);
         notice.nodeId = id; // WS-257
+        notice.args = text.args;
         guardNotices.push_back(std::move(notice));
         // El detalle, sólo al informe (no se difunde): la etiqueta completa y lo que dijo la excepción.
         const std::string label = model != nullptr                            ? labelOf(*model)
@@ -1188,9 +1264,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
     /// hasEditor() a través de la barrera: si lanza, «sin editor». @thread main
     bool pluginHasEditor(PluginId id, const PluginInstance& instance, const PluginModel* model) const
     {
-        return guardPlugin(
-            id, model, PluginCall::HasEditor, "Se trata como un plugin sin editor.",
-            [&] { return instance.hasEditor(); }, [] { return false; });
+        return guardPlugin(id, model, kNoEditor, [&] { return instance.hasEditor(); }, [] { return false; });
     }
     // --- fin WS-264 (a, capa 1) ---
 
@@ -1227,10 +1301,10 @@ struct AudioHost::Impl final : public AudioEngineListener,
         const auto& setup = entry->second.setup;
         const double expected = description->latencySamples48k * setup.sampleRate / 48000.0;
         if (std::abs(static_cast<double>(real) - expected) > static_cast<double>(setup.maxBlockSize))
-            notice(NoticeLevel::Warning, "plugin.latencyDiffers",
-                   nameOf(*model) + ": la latencia real es de " + std::to_string(real) +
-                       " muestras y el catálogo anunciaba " + std::to_string(std::lround(expected)) + ".",
-                   model->id);
+        {
+            const auto text = engine_texts::pluginLatencyDiffers(nameOf(*model), real, std::lround(expected));
+            notice(NoticeLevel::Warning, "plugin.latencyDiffers", text, model->id);
+        }
     }
     // --- fin WS-048 (a) ---
 
@@ -1275,11 +1349,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
                     entry.missingNotified = true;
                     if (!wasMissing)
                         notice(NoticeLevel::Warning, "plugin.notInCatalog",
-                               nameOf(plugin) +
-                                   (catalogKnown ? " no está en el catálogo de plugins de esta máquina"
-                                                 : " no se puede cargar: el catálogo de plugins está vacío") +
-                                   ". Suena en seco. Escanea los plugins o sustitúyelo.",
-                               plugin.id);
+                               engine_texts::pluginNotInCatalog(nameOf(plugin), catalogKnown), plugin.id);
                 }
             }
             else
@@ -1292,15 +1362,12 @@ struct AudioHost::Impl final : public AudioEngineListener,
         return changed;
     }
 
-    /// «no acepta N canales a R Hz[ (excepción del plugin: …)]» (WS-257: sin el nombre, que va en «No se pudo cargar
-    /// <nombre>: …»): el motivo de un prepare() rechazado, al
-    /// crear la instancia (adoptNew) o al volver a prepararla cuando se abre el dispositivo (WS-268: el mismo texto).
-    static std::string rejectedText(const ProcessSetup& setup, const std::string& thrown)
+    /// Causa de un prepare() rechazado, al crear la instancia (adoptNew) o al volver a prepararla cuando se abre el
+    /// dispositivo (WS-268: la misma). WS-257: sin el nombre, que va en «No se pudo cargar <nombre>: …». WS-334: su
+    /// español («no acepta N canales a R Hz[ (excepción del plugin: …)]») sale de la forma `plugin.rejected[Threw]`.
+    static engine_texts::Cause rejectedCause(const ProcessSetup& setup, const std::string& thrown)
     {
-        return std::string("no acepta ") + std::to_string(setup.numChannels) +
-               (setup.numChannels == 1 ? " canal" : " canales") + " a " +
-               std::to_string(static_cast<int>(setup.sampleRate)) + " Hz" +
-               (thrown.empty() ? std::string() : " (excepción del plugin: " + thrown + ")");
+        return engine_texts::causeRejected(setup.numChannels, static_cast<int>(setup.sampleRate), thrown);
     }
 
     /// Prepara y adopta una instancia recién creada; actualiza la proyección del modelo. false = fallo (en `entry`).
@@ -1323,16 +1390,14 @@ struct AudioHost::Impl final : public AudioEngineListener,
             const auto thrown = pluginThrew([&] { accepted = instance->setState(*model->state); });
             if (!accepted)
                 notice(NoticeLevel::Warning, "plugin.stateRejected",
-                       nameOf(*model) + " rechazó su estado guardado: arranca con sus valores por defecto" +
-                           (thrown ? " (excepción del plugin: " + *thrown + ")" : std::string()) + ".",
-                       model->id);
+                       engine_texts::pluginStateRejected(nameOf(*model), thrown), model->id);
         }
         bool prepared = false;
         const auto prepareThrew = pluginThrew([&] { prepared = instance->prepare(setup); });
         if (!prepared)
         {
             entry.status = InstanceStatus::LayoutUnsupported;
-            entry.error = rejectedText(setup, prepareThrew ? *prepareThrew : std::string());
+            entry.errorCause = rejectedCause(setup, prepareThrew ? *prepareThrew : std::string());
             return false;
         }
         auto& parameters = instance->parameters();
@@ -1340,13 +1405,13 @@ struct AudioHost::Impl final : public AudioEngineListener,
             for (const auto& param : model->params)
                 if (const auto index = parameters.find(param.id))
                     guardPlugin( // WS-264 (a)
-                        PluginId{id}, model, PluginCall::SetValue, "El parámetro se queda en su valor por defecto.",
+                        PluginId{id}, model, kDefaultValue,
                         [&] { parameters.setValue(*index, param.value, ChangeSource::Session); }, [] {});
         PluginInstance* raw = instance.get();
         if (!graph->adoptPlugin(PluginId{id}, std::move(instance), setup))
         {
             entry.status = InstanceStatus::LoadFailed;
-            entry.error = "el motor ya tenía una instancia de ese plugin";
+            entry.errorCause = engine_texts::causeDuplicate();
             return false;
         }
         if (auto* hosted = asHostedPluginInstance(raw))
@@ -1354,7 +1419,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
         instanceIds[raw] = id;
         entry.status = InstanceStatus::Ready;
         entry.setup = setup;
-        entry.error.clear();
+        entry.errorCause = nullptr;
         // Proyección real (nombres, unidades, pasos) y lo que se descarte de los ecos de setState/setValue.
         model->params = project(PluginId{id}, *model, parameters);
         model->sidechainChannels = setup.sidechainChannels;
@@ -1368,7 +1433,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
         plugins_detail::ProjectionTextFailures failures;
         auto projected = plugins_detail::projectParameters(parameters, &failures);
         if (failures.count > 0)
-            notePluginException(id, &model, PluginCall::ValueToText, failures.firstError, kRawText);
+            notePluginException(id, &model, failures.firstError, kRawText);
         return projected;
     }
 
@@ -1388,7 +1453,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
         entry.uid = model->ref.uid;
         entry.name = nameOf(*model); // WS-257: el aviso de carga fallida lo nombra (aunque no llegue a haber instancia)
         entry.setup = setup;
-        entry.error.clear();
+        entry.errorCause = nullptr;
         entry.editorSize.reset(); // WS-115: instancia nueva, se vuelve a mirar la caché
         entry.editorMeasureDone = false;
         entry.exceptionsNotified = 0; // WS-264 (a): instancia nueva, avisos nuevos
@@ -1414,7 +1479,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
         PluginFormat* format = formats.find(model->ref.format);
         if (format == nullptr)
         {
-            entry.error = "el formato " + std::string(toString(model->ref.format)) + " no está disponible aquí";
+            entry.errorCause = engine_texts::causeFormatUnavailable(toString(model->ref.format));
             return entry.status = InstanceStatus::FormatUnavailable;
         }
         auto slot = std::make_shared<InstantiateSlot>();
@@ -1449,14 +1514,14 @@ struct AudioHost::Impl final : public AudioEngineListener,
         if (thrown)
         {
             slot->instance.reset();
-            entry.error = "el plugin lanzó una excepción al crearse: " + *thrown;
+            entry.errorCause = engine_texts::causeCreateThrew(*thrown);
             return entry.status = InstanceStatus::LoadFailed;
         }
         if (!slot->called)
             return entry.status = InstanceStatus::Pending;
         if (slot->instance == nullptr)
         {
-            entry.error = loaderErrorText(std::move(slot->error));
+            setLoaderError(entry, std::move(slot->error));
             return entry.status = InstanceStatus::LoadFailed;
         }
         return adoptNew(s, id, std::move(slot->instance), setup, entry) ? InstanceStatus::Ready : entry.status;
@@ -1465,12 +1530,15 @@ struct AudioHost::Impl final : public AudioEngineListener,
     /// El error de un formato que no entregó instancia, para el texto de `plugin.loadFailed`: sin el prefijo
     /// `plugin.loadFailed: ` que antepone el cargador (WS-257) y, si viene vacío, «el formato no devolvió ninguna
     /// instancia». WS-271 (R4 b): lo comparten la creación síncrona (instantiate) y la llegada asíncrona (pump).
-    static std::string loaderErrorText(std::string error)
+    /// WS-334: se guarda como causa: las frases del propio cargador se reconocen por su texto (`loaderCause`), lo que
+    /// escribe JUCE, el sistema o el plugin va tal cual (no se traduce) y la falta de instancia es la causa
+    /// `plugin.noInstance`.
+    static void setLoaderError(Instance& entry, std::string error)
     {
         constexpr std::string_view kLoaderPrefix = "plugin.loadFailed: ";
         if (error.rfind(kLoaderPrefix, 0) == 0)
             error.erase(0, kLoaderPrefix.size());
-        return error.empty() ? std::string("el formato no devolvió ninguna instancia") : error;
+        entry.errorCause = error.empty() ? engine_texts::causeNoInstance() : engine_texts::loaderCause(error);
     }
 
     /// Saca una instancia del grafo (que ya no debe estar en la descripción publicada). Cierra antes su editor.
@@ -1514,15 +1582,23 @@ struct AudioHost::Impl final : public AudioEngineListener,
         return saved || std::find(listenBypass.begin(), listenBypass.end(), id) != listenBypass.end();
     }
 
-    ErrorInfo loadError(std::uint32_t id, const Instance& entry) const
+    /// WS-257: el nombre del plugin (sin `plN`); sin él, «un plugin». WS-334: texto y `args` de la forma
+    /// `engine.error.plugin.loadFailed` o `plugin.layoutUnsupported` (con o sin causa).
+    ErrorInfo loadError(std::uint32_t, const Instance& entry) const
     {
-        const auto code = entry.status == InstanceStatus::LayoutUnsupported ? ErrorCode::PluginLayoutUnsupported
-                                                                            : ErrorCode::PluginLoadFailed;
-        // WS-257: el nombre del plugin (sin `plN`); sin él, «un plugin».
-        std::string message = "No se pudo cargar " + (entry.name.empty() ? std::string("un plugin") : entry.name);
-        if (!entry.error.empty())
-            message += ": " + entry.error;
-        return ErrorInfo{code, std::move(message), {}};
+        const bool layout = entry.status == InstanceStatus::LayoutUnsupported;
+        const auto text = engine_texts::pluginLoadFailedError(layout, entry.name, entry.errorCause);
+        ErrorInfo info{layout ? ErrorCode::PluginLayoutUnsupported : ErrorCode::PluginLoadFailed, text.message, {}};
+        info.args = text.args;
+        return info;
+    }
+
+    /// `plugin.loadFailed` de una entrada fallida (reconciliación, llegada asíncrona): «No se pudo cargar <nombre>:
+    /// <causa>. Suena en seco.» y, con nombre, sus argumentos. WS-334.
+    void noticeLoadFailed(std::uint32_t id, const Instance& entry)
+    {
+        notice(NoticeLevel::Error, "plugin.loadFailed", engine_texts::pluginLoadFailed(entry.name, entry.errorCause),
+               PluginId{id});
     }
 
     // --- Reconciliación sesión -> grafo ------------------------------------------------------------------------------
@@ -1577,7 +1653,9 @@ struct AudioHost::Impl final : public AudioEngineListener,
             rejected[id.value] = Rejected{original.channels[i], info.message};
             // WS-257: el aviso nombra el canal sin ids ni detalle técnico; el motivo va sólo al informe.
             notice(NoticeLevel::Error, "audio.channelRejected",
-                   channelNameOf(sessionForNotices, id) + " no suena: no se pudo montar en el motor.", {}, id);
+                   engine_texts::audioChannelRejected(ownNameOf(sessionForNotices, id),
+                                                      channelNameOf(sessionForNotices, id)),
+                   {}, id); // WS-334: sin nombre propio, «Canal N» y sin `args`
             Notice detail{NoticeLevel::Error, "audio.channelRejectedDetail",
                           toString(id) + " (" + channelNameOf(sessionForNotices, id) + ") no suena: " + info.message +
                               "."};
@@ -1698,8 +1776,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
                     instances.erase(id);
                     return out;
                 }
-                notice(NoticeLevel::Error, "plugin.loadFailed",
-                       loadError(id, instances[id]).message + ". Suena en seco.", PluginId{id});
+                noticeLoadFailed(id, instances[id]);
             }
         }
 
@@ -1751,8 +1828,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
                     // en los dos modos; el `result` no cambia (la vieja ya se retiró) y la reconciliación siguiente no
                     // lo repite («ya falló así»). NotInCatalog ya lo avisó updateMissing (`plugin.notInCatalog`).
                     else if (status != InstanceStatus::Pending && status != InstanceStatus::NotInCatalog)
-                        notice(NoticeLevel::Error, "plugin.loadFailed",
-                               loadError(id, instances[id]).message + ". Suena en seco.", PluginId{id});
+                        noticeLoadFailed(id, instances[id]);
                 }
         }
 
@@ -2217,16 +2293,14 @@ struct AudioHost::Impl final : public AudioEngineListener,
             return;
         // WS-264 (a): si setValue lanza, no se aplica y la proyección relee el valor de la instancia (abajo): el modelo
         // vuelve al valor real, como cuando el plugin cuantiza.
-        guardPlugin(
-            plugin, model, PluginCall::SetValue, "El parámetro conserva su valor.",
-            [&] { parameters.setValue(*index, projection->value, source); }, [] {});
+        guardPlugin(plugin, model, kKeepsValue, [&] { parameters.setValue(*index, projection->value, source); }, [] {});
         // WS-271 (a3, H7) y WS-274 (D-2): con un plan de recall pendiente (audio parado o perdido), el plugin vuelve a
         // la cola del reenvío.
         requeueOverPendingPlan(plugin);
         const float actual = parameters.value(*index); // recortado y cuantizado por el modelo de la instancia
         projection->value = actual;
         projection->text = guardPlugin(
-            plugin, model, PluginCall::ValueToText, kRawText, [&] { return parameters.valueToText(*index, actual); },
+            plugin, model, kRawText, [&] { return parameters.valueToText(*index, actual); },
             [&] { return fallbackParamText(actual); });
     }
 
@@ -2383,7 +2457,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
                     // WS-264 (a): el evento ya está en el plan; si el texto lanza, el recall sigue entero
                     if (ParamProjection* projection = findParam(*model, value.id))
                         projection->text = guardPlugin(
-                            saved.plugin, model, PluginCall::ValueToText, kRecallWhole,
+                            saved.plugin, model, kRecallWhole,
                             [&] { return parameters.valueToText(*index, projection->value); },
                             [&] { return fallbackParamText(projection->value); });
                 }
@@ -2516,7 +2590,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
         for (const auto& failure : graph->takeStoppedRecallFailures())
         {
             PluginModel* model = findPlugin(s, failure.plugin);
-            notePluginException(failure.plugin, model, PluginCall::SetValue, failure.error, kStoppedRecall);
+            notePluginException(failure.plugin, model, failure.error, kStoppedRecall);
             PluginInstance* instance = graph->findPlugin(failure.plugin);
             if (model == nullptr || instance == nullptr)
                 continue;
@@ -2527,8 +2601,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
                     {
                         projection.value = actual;
                         projection.text = guardPlugin(
-                            failure.plugin, model, PluginCall::ValueToText, kRawText,
-                            [&] { return parameters.valueToText(*index, actual); },
+                            failure.plugin, model, kRawText, [&] { return parameters.valueToText(*index, actual); },
                             [&] { return fallbackParamText(actual); });
                     }
         }
@@ -2624,17 +2697,15 @@ struct AudioHost::Impl final : public AudioEngineListener,
             if (!change.prepared)
             {
                 const PluginModel* model = findPlugin(s, change.plugin);
-                const std::string name = model != nullptr      ? nameOf(*model)
-                                         : !entry.name.empty() ? entry.name
-                                                               : std::string("un plugin");
-                const std::string text =
-                    "No se pudo cargar " + name + ": " +
-                    (model != nullptr ? rejectedText(change.setup, change.error) : std::string("no se pudo preparar")) +
-                    ". Suena en seco.";
-                if (!entry.unprepared || entry.unpreparedText != text)
+                const std::string name = model != nullptr ? nameOf(*model) : entry.name;
+                // WS-334: sin modelo ni nombre guardado el texto dice «un plugin» y no hay `args`.
+                const auto text =
+                    engine_texts::pluginLoadFailed(name, model != nullptr ? rejectedCause(change.setup, change.error)
+                                                                          : engine_texts::causeUnprepared());
+                if (!entry.unprepared || entry.unpreparedText != text.message)
                     notice(NoticeLevel::Error, "plugin.loadFailed", text, change.plugin);
                 entry.unprepared = true;
-                entry.unpreparedText = text;
+                entry.unpreparedText = text.message;
                 resendParams.erase(change.plugin.value);
                 planInFlight.erase(change.plugin.value); // WS-271 (R2): vuelve a fallar; se reenvía al recuperarse
                 stateDirty = true;
@@ -2771,7 +2842,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
                     if (!recallEcho)
                         requeueOverPendingPlan(PluginId{id});
                     projection->text = guardPlugin( // WS-264 (a): también sin ninguna orden (cada pumpAudio)
-                        PluginId{id}, model, PluginCall::ValueToText, kRawText,
+                        PluginId{id}, model, kRawText,
                         [&] { return parameters.valueToText(update.index, update.value); },
                         [&] { return fallbackParamText(update.value); });
                     sessionChanged = true;
@@ -2824,14 +2895,12 @@ struct AudioHost::Impl final : public AudioEngineListener,
                     stateFailureNotified.end())
                 {
                     stateFailureNotified.push_back(id);
-                    notice(NoticeLevel::Warning, "plugin.noState",
-                           nameOf(*model) + " no entregó su estado: se conserva el último conocido.", id);
+                    notice(NoticeLevel::Warning, "plugin.noState", engine_texts::pluginNoState(nameOf(*model)), id);
                 }
             }
             if (ms > kSlowStateCallWarnMs)
                 notice(NoticeLevel::Warning, "plugin.slowState",
-                       nameOf(*model) + " tardó " + std::to_string(static_cast<int>(ms)) + " ms en entregar su estado.",
-                       id);
+                       engine_texts::pluginSlowState(nameOf(*model), static_cast<int>(ms)), id);
         }
         return result;
     }
@@ -2939,7 +3008,8 @@ struct AudioHost::Impl final : public AudioEngineListener,
             status.sampleRate = stillOpen->sampleRate;
             status.bufferSize = stillOpen->bufferSize;
         }
-        status.lastError = deviceError;
+        status.lastError = deviceError.text;
+        status.lastErrorCause = deviceError.cause;
         status.lostXruns = xrunLostSeen; // WS-153: «desde que arrancó el motor»: no baja durante la reapertura
         // WS-153: los contadores de cortes siguen siendo los del `since` vigente hasta que el dispositivo nuevo abra (y
         // markDevice() fije el suyo): nunca «0 cortes» con el `since` de antes.
@@ -2947,26 +3017,40 @@ struct AudioHost::Impl final : public AudioEngineListener,
         return status;
     }
 
-    ErrorInfo deviceFailedInfo(const std::string& error, bool restored, const std::string& restoreError = {}) const
+    /// WS-334 (3a): el fallo como causa para los textos con forma (la suya si la tiene; si no, su texto, que es del
+    /// driver o del sistema), o `null` sin fallo.
+    static engine_texts::Cause faultReason(const DeviceFault& fault)
     {
-        return ErrorInfo{ErrorCode::AudioDeviceFailed, error, deviceFailedDetails(restored, restoreError)};
+        return fault.reason();
+    }
+
+    // R1 (revisión de 4ab): `DeviceFault::unformed` vive sólo dentro del motor de audio; `OpenResult` y
+    // `AudioEngineStatus` llevan `error` y `errorCause`, así que aquí todo fallo sin causa es texto del driver (o el
+    // que inyecta un test, que hace de texto del driver) y viaja como `detail`.
+
+    ErrorInfo deviceFailedInfo(const DeviceFault& error, bool restored, const DeviceFault& restoreError = {}) const
+    {
+        ErrorInfo info{ErrorCode::AudioDeviceFailed, error.text, deviceFailedDetails(restored, restoreError.text)};
+        info.args = engine_texts::errorAudioDeviceFailed(faultReason(error)).args; // WS-334 (3a)
+        return info;
     }
 
     /// Sin dispositivo: ni el pedido ni (si lo había) el anterior.
-    void failDevice(const std::string& error, const std::string& restoreError = {})
+    void failDevice(const DeviceFault& error, const DeviceFault& restoreError = {})
     {
         devicePhase = DevicePhase::Failed;
-        deviceError = restoreError.empty() ? error : error + "; tampoco se pudo volver al anterior: " + restoreError;
+        // Con la vuelta al anterior también fallida el texto junta dos motivos: causa `device.restoreFailed` (fase 4).
+        deviceError = DeviceFault::combined(error, restoreError);
         deviceDescription.reset();
         previous.reset();
         wantedStrict = false;
-        notice(NoticeLevel::Error, "audio.deviceFailed", "No se pudo abrir el dispositivo de audio: " + deviceError);
+        notice(NoticeLevel::Error, "audio.deviceFailed", engine_texts::audioDeviceFailed(faultReason(deviceError)));
         resolveWaiters(deviceFailedInfo(error, false, restoreError));
         stateDirty = true;
     }
 
     /// El pedido falló y suena (otra vez o todavía) el anterior.
-    void keepPrevious(const std::string& error)
+    void keepPrevious(const DeviceFault& error)
     {
         devicePhase = DevicePhase::Open;
         wanted = previous->wanted;
@@ -2974,15 +3058,14 @@ struct AudioHost::Impl final : public AudioEngineListener,
         wantedStrict = false;
         deviceError = error;
         notice(NoticeLevel::Error, "audio.deviceFailed",
-               "No se pudo abrir el dispositivo de audio: " + error + ". Sigue sonando el anterior, " +
-                   deviceLabel(openedSetup));
+               engine_texts::audioDeviceFailedKeepsPrevious(faultReason(error), deviceLabel(openedSetup)));
         previous.reset();
         resolveWaiters(deviceFailedInfo(error, true));
         stateDirty = true;
     }
 
     /// El pedido falló antes de llegar al hilo (sonda, dispositivo inexistente): el anterior, si sonaba, ni se cerró.
-    void failBeforeOpen(const std::string& error)
+    void failBeforeOpen(const DeviceFault& error)
     {
         if (previous)
             keepPrevious(error);
@@ -2994,7 +3077,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
     {
         if (!options.openDevice)
         {
-            resolveWaiters(deviceFailedInfo("este motor no abre dispositivos de audio", false));
+            resolveWaiters(deviceFailedInfo(DeviceFault::of(engine_texts::causeDeviceNoOpen()), false));
             return;
         }
         if (job)
@@ -3118,7 +3201,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
                 deviceDescription->method = DescribeMethod::OpenDevice;
                 deviceDescription->currentSampleRate = done->opened.status.sampleRate;
             }
-            deviceError.clear();
+            deviceError = {};
             previous.reset();
             wantedStrict = false;
             markDevice(XrunEntryKind::DeviceOpened, latestStatus); // WS-153: los contadores empiezan aquí
@@ -3131,10 +3214,11 @@ struct AudioHost::Impl final : public AudioEngineListener,
             if (deviceDescription)
                 deviceDescription->currentSampleRate = done->restored->status.sampleRate;
             markDevice(XrunEntryKind::DeviceOpened, latestStatus); // WS-153: se reabrió el anterior
-            keepPrevious(done->opened.error);
+            keepPrevious({done->opened.error, done->opened.errorCause});
         }
         else
-            failDevice(done->opened.error, done->restored ? done->restored->error : std::string());
+            failDevice({done->opened.error, done->opened.errorCause},
+                       done->restored ? DeviceFault{done->restored->error, done->restored->errorCause} : DeviceFault{});
 
         if (queued && !shutDown)
         {
@@ -3161,8 +3245,9 @@ struct AudioHost::Impl final : public AudioEngineListener,
             probe = 0;
             if (result.status != ProbeStatus::Ok || !result.description.error.empty())
             {
-                failBeforeOpen(result.description.error.empty() ? "el dispositivo no respondió a tiempo"
-                                                                : result.description.error);
+                failBeforeOpen(result.description.error.empty()
+                                   ? DeviceFault::of(engine_texts::causeDeviceNoAnswer())
+                                   : DeviceFault{result.description.error, result.description.errorCause});
                 return;
             }
             if (wantedStrict)
@@ -3171,8 +3256,18 @@ struct AudioHost::Impl final : public AudioEngineListener,
                     failBeforeOpen(*missing);
                     return;
                 }
-            for (const auto& warning : result.description.warnings)
-                notice(NoticeLevel::Warning, "audio.deviceMissing", warning); // docs/protocol.md §7: se usa otro
+            for (std::size_t i = 0; i < result.description.warnings.size(); ++i)
+            {
+                // docs/protocol.md §7: se usa otro. Con causa (fase 4) el aviso lleva `args`; sin ella, sólo el texto.
+                const auto& warning = result.description.warnings[i];
+                const auto cause = i < result.description.warningCauses.size()
+                                       ? engine_texts::causeFromText(result.description.warningCauses[i])
+                                       : engine_texts::Cause();
+                if (cause.is_object())
+                    notice(NoticeLevel::Warning, "audio.deviceMissing", engine_texts::audioDeviceMissing(cause));
+                else
+                    notice(NoticeLevel::Warning, "audio.deviceMissing", warning);
+            }
             describedForOpen = result.description;
             opening = resolvedSetup(result.description, s);
             devicePhase = DevicePhase::Opening;
@@ -3208,8 +3303,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
         opening.outputChannels.assign(mergedOut.begin(), mergedOut.end());
         describedForOpen = deviceDescription;
         devicePhase = DevicePhase::Opening;
-        notice(NoticeLevel::Info, "audio.reopening",
-               "Se reabre el dispositivo para usar los canales físicos que pide la sesión");
+        notice(NoticeLevel::Info, "audio.reopening", engine_texts::audioReopening());
     }
 
     // --- Editores ----------------------------------------------------------------------------------------------------
@@ -3279,8 +3373,8 @@ struct AudioHost::Impl final : public AudioEngineListener,
         for (const auto& [instance, id] : instanceIds)
             if (auto* hosted = asHostedPluginInstance(const_cast<PluginInstance*>(instance)))
                 guardPlugin( // WS-264 (a): llama al plugin (latencia, cola, reinicio CLAP) sin ninguna orden
-                    PluginId{id}, findPlugin(s, PluginId{id}), PluginCall::Events, "Sigue sonando.",
-                    [&] { hosted->dispatchPendingEvents(); }, [] {}); // en los tests no hay bucle de mensajes de JUCE
+                    PluginId{id}, findPlugin(s, PluginId{id}), kKeepsPlaying, [&] { hosted->dispatchPendingEvents(); },
+                    [] {}); // en los tests no hay bucle de mensajes de JUCE
         flushParamUpdates(s);
 
         for (const auto id : layoutChanged)
@@ -3340,9 +3434,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
             entry.nonFiniteNotified = true;
             const PluginModel* model = findPlugin(s, plugin.plugin);
             notice(NoticeLevel::Warning, "plugin.nonFinite",
-                   (model ? nameOf(*model) : std::string("Un plugin")) +
-                       " entrega muestras NaN o infinitas: el motor las silencia.",
-                   plugin.plugin);
+                   engine_texts::pluginNonFinite(model ? nameOf(*model) : std::string()), plugin.plugin);
         }
         syncControls(s, soloed, false); // converge con cambios del modelo que no pasaron por applyEdit (solo, rfx…)
         checkDeviceChannels(s);
@@ -3382,10 +3474,8 @@ struct AudioHost::Impl final : public AudioEngineListener,
                 if (arrival.instance == nullptr)
                 {
                     it->second.status = InstanceStatus::LoadFailed;
-                    it->second.error = loaderErrorText(std::move(arrival.error)); // WS-271 (R4 b): sin el prefijo
-                    notice(NoticeLevel::Error, "plugin.loadFailed",
-                           loadError(arrival.plugin, it->second).message + ". Suena en seco.",
-                           PluginId{arrival.plugin});
+                    setLoaderError(it->second, std::move(arrival.error)); // WS-271 (R4 b): sin el prefijo
+                    noticeLoadFailed(arrival.plugin, it->second);
                     continue;
                 }
                 const LongOperation busy(options.longOperation); // WS-112: setState y prepare de la que llegó (AU)
@@ -3397,9 +3487,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
                 // WS-271 (R4 a): no se dejó preparar. El aviso de la reconciliación tolerante, salvo que el plugin ya
                 // no esté en la sesión (adoptNew deja None). Tampoco se reintenta: «ya falló así».
                 else if (it->second.status != InstanceStatus::None)
-                    notice(NoticeLevel::Error, "plugin.loadFailed",
-                           loadError(arrival.plugin, it->second).message + ". Suena en seco.",
-                           PluginId{arrival.plugin});
+                    noticeLoadFailed(arrival.plugin, it->second);
             }
         }
 
@@ -3451,14 +3539,13 @@ struct AudioHost::Impl final : public AudioEngineListener,
                 if (publishedStatus.state == EngineState::Running && fresh.state == EngineState::DeviceLost)
                 {
                     notice(NoticeLevel::Warning, "audio.deviceLost",
-                           "Se perdió el dispositivo de audio" +
-                               (fresh.lastError.empty() ? std::string() : ": " + fresh.lastError) +
-                               ". El motor lo reintenta.");
-                    markDevice(XrunEntryKind::DeviceLost, publishedStatus, fresh.lastError); // WS-153
+                           engine_texts::audioDeviceLost(faultReason({fresh.lastError, fresh.lastErrorCause})));
+                    markDevice(XrunEntryKind::DeviceLost, publishedStatus, fresh.lastError,
+                               fresh.lastErrorCause); // WS-153
                 }
                 if (publishedStatus.state == EngineState::DeviceLost && fresh.state == EngineState::Running)
                 {
-                    notice(NoticeLevel::Info, "audio.deviceRestored", "El dispositivo de audio volvió");
+                    notice(NoticeLevel::Info, "audio.deviceRestored", engine_texts::audioDeviceRestored());
                     markDevice(XrunEntryKind::DeviceRestored, fresh); // WS-153: el motor reabrió: contadores a cero
                 }
             }
@@ -3527,7 +3614,9 @@ struct AudioHost::Impl final : public AudioEngineListener,
         for (auto& line : plugins_detail::JucePluginEditorHost::takeForegroundLog()) // WS-125
         {
             // WS-183 (QA, H5): una cesión del primer plano que no se pudo confirmar tiene su propio código
-            const char* code = line.rfind("WS-183:", 0) == 0 ? "editor.foregroundHandoff" : "editor.foregroundReturned";
+            const char* code = line.rfind("Cesión del primer plano no confirmada", 0) == 0
+                                   ? "editor.foregroundHandoff"
+                                   : "editor.foregroundReturned";
             result.log.push_back(Notice{NoticeLevel::Info, code, std::move(line)});
         }
         result.pluginStateDirty = std::move(pluginStateDirty);
@@ -3572,7 +3661,10 @@ struct AudioHost::Impl final : public AudioEngineListener,
         // anterior sonando, manda lo que diga el motor (p. ej. una pérdida posterior) y si no, ese fallo (WS-060 b).
         if (!deviceError.empty() &&
             (devicePhase == DevicePhase::Failed || (devicePhase == DevicePhase::Open && rt.status.lastError.empty())))
-            rt.status.lastError = deviceError;
+        {
+            rt.status.lastError = deviceError.text;
+            rt.status.lastErrorCause = deviceError.cause;
+        }
         rt.latency = graph->latencyReport();
         stripListen(rt.latency); // WS-252: la escucha no es un canal ni una ruta de la PA
         rt.render = graph->renderDiagnostics();
@@ -3635,9 +3727,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
             ++captureStats.blank;
             if (blankThumbnailNoticed.insert(id.value).second)
                 notice(NoticeLevel::Warning, "thumbnail.unavailable",
-                       "No se pudo capturar el editor de " +
-                           (instance->second.name.empty() ? std::string("un plugin") : instance->second.name) +
-                           " (imagen sin contenido): se conserva la miniatura anterior o la del catálogo",
+                       engine_texts::thumbnailUnavailable(instance->second.name),
                        id); // WS-257: el nombre y el sujeto, sin `plN`
             return skip();
         }
@@ -3674,11 +3764,13 @@ struct AudioHost::Impl final : public AudioEngineListener,
         result.thumbnailsChanged = thumbnailsDirty;
     }
 
-    static EditOutcome thumbnailError(ErrorCode code, std::string message)
+    /// WS-334 (2a2): el error con el texto y los `args` de una forma de EngineTexts.
+    static EditOutcome thumbnailError(ErrorCode code, const engine_texts::EngineText& text)
     {
         EditOutcome outcome;
         outcome.handled = true;
-        outcome.error = ErrorInfo{code, std::move(message), {}};
+        outcome.error = ErrorInfo{code, text.message, {}};
+        outcome.error->args = text.args;
         return outcome;
     }
 
@@ -3704,15 +3796,15 @@ struct AudioHost::Impl final : public AudioEngineListener,
             if (image && image->jpeg)
                 done(thumbnailOutcome(*image));
             else
-                done(thumbnailError(ErrorCode::PluginNoThumbnail, "No hay miniatura de " + what));
+                done(thumbnailError(ErrorCode::PluginNoThumbnail, engine_texts::pluginNoThumbnail(what)));
         };
         if (request.ref)
         {
             const auto ref = *request.ref;
             if (!catalog.find(ref.format, ref.uid))
             {
-                done(thumbnailError(ErrorCode::NotFoundPlugin, "El catálogo no tiene el plugin " +
-                                                                   std::string(toString(ref.format)) + " " + ref.uid));
+                done(thumbnailError(ErrorCode::NotFoundPlugin,
+                                    engine_texts::notFoundPlugin(std::string(toString(ref.format)) + " " + ref.uid)));
                 return;
             }
             thumbnails->requestCatalog(ref.format, ref.uid, maxWidth,
@@ -3724,7 +3816,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
         const PluginModel* model = findPlugin(s, id);
         if (model == nullptr)
         {
-            done(thumbnailError(ErrorCode::NotFoundNode, "No existe el nodo " + toString(id)));
+            done(thumbnailError(ErrorCode::NotFoundNode, engine_texts::notFoundNode(toString(id))));
             return;
         }
         const PluginRef ref = model->ref;
@@ -3761,6 +3853,15 @@ struct AudioHost::Impl final : public AudioEngineListener,
         return outcome;
     }
 
+    /// WS-334 (2a2): el error con el texto y los `args` de una forma de EngineTexts.
+    static EditOutcome loopbackError(ErrorCode code, const engine_texts::EngineText& text)
+    {
+        EditOutcome outcome;
+        outcome.error = ErrorInfo{code, text.message, {}};
+        outcome.error->args = text.args;
+        return outcome;
+    }
+
     static std::string channelList(const std::vector<int>& channels)
     {
         std::string text;
@@ -3772,10 +3873,9 @@ struct AudioHost::Impl final : public AudioEngineListener,
     EditOutcome startLoopback(const AudioLoopbackStart& request)
     {
         if (devicePhase != DevicePhase::Open || job)
-            return loopbackError(ErrorCode::AudioDeviceFailed,
-                                 "No hay dispositivo de audio abierto: abre uno antes de medir la latencia");
+            return loopbackError(ErrorCode::AudioDeviceFailed, engine_texts::errorAudioDeviceFailedNoOpenDevice());
         if (loopbackWaiting || loopbackStage.busy())
-            return loopbackError(ErrorCode::EngineBusy, "Ya hay una medida de loopback en curso");
+            return loopbackError(ErrorCode::EngineBusy, engine_texts::engineBusyLoopbackRunning());
         const auto available = [&](bool input) -> std::size_t
         {
             if (deviceDescription)
@@ -3789,25 +3889,22 @@ struct AudioHost::Impl final : public AudioEngineListener,
                                 ? std::vector<int>{}
                                 : openedChannels(openedSetup.inputChannels, available(true));
         if (haveOut.empty() || haveIn.empty())
-            return loopbackError(ErrorCode::AudioDeviceFailed,
-                                 "El dispositivo abierto no tiene a la vez salida y entrada: no se puede medir");
+            return loopbackError(ErrorCode::AudioDeviceFailed, engine_texts::errorAudioDeviceFailedNoDuplex());
         const int output = request.output.value_or(haveOut.front());
         const int input = request.input.value_or(haveIn.front());
         if (std::find(haveOut.begin(), haveOut.end(), output) == haveOut.end())
             return loopbackError(ErrorCode::ProtocolBadMessage,
-                                 "La salida " + std::to_string(output) +
-                                     " no está abierta (abiertas: " + channelList(haveOut) + ")");
+                                 engine_texts::badMessageLoopbackOutputClosed(output, channelList(haveOut)));
         if (std::find(haveIn.begin(), haveIn.end(), input) == haveIn.end())
             return loopbackError(ErrorCode::ProtocolBadMessage,
-                                 "La entrada " + std::to_string(input) +
-                                     " no está abierta (abiertas: " + channelList(haveIn) + ")");
+                                 engine_texts::badMessageLoopbackInputClosed(input, channelList(haveIn)));
         audio_detail::LoopbackConfig config;
         config.ticket = ++loopbackTicket;
         config.outputChannel = output - 1;
         config.inputChannel = input - 1;
         config.levelDb = request.levelDb.value_or(audio_detail::kLoopbackMaxLevelDb);
         if (!loopbackStage.start(config))
-            return loopbackError(ErrorCode::EngineBusy, "El motor de audio no está listo para medir");
+            return loopbackError(ErrorCode::EngineBusy, engine_texts::engineBusyLoopbackNotReady());
         loopbackState = LoopbackRuntime{};
         loopbackState.phase = LoopbackPhase::Measuring;
         loopbackState.id = config.ticket;
@@ -3827,16 +3924,17 @@ struct AudioHost::Impl final : public AudioEngineListener,
         if (!loopbackWaiting)
             return false;
         if (loopbackStage.cancel() != audio_detail::LoopbackCancelResult::Requested)
-            abandonLoopback("medida cancelada"); // el audio aún no la había tomado: no habrá resultado
+            abandonLoopback(engine_texts::causeLoopbackCancelled()); // el audio aún no la había tomado
         // Requested: el audio la cierra con rampa en el bloque siguiente y pumpLoopback() la recoge.
         return true;
     }
 
-    void abandonLoopback(std::string error)
+    void abandonLoopback(const engine_texts::Cause& reason)
     {
         loopbackWaiting = false;
         loopbackState.phase = LoopbackPhase::Idle;
-        loopbackState.error = std::move(error);
+        loopbackState.error = engine_texts::causeMessage(reason);
+        loopbackState.errorCause = engine_texts::causeToText(reason);
         stateDirty = true;
     }
 
@@ -3851,9 +3949,8 @@ struct AudioHost::Impl final : public AudioEngineListener,
         if (loopbackWaiting && now - loopbackStartedAt >= std::chrono::milliseconds(kLoopbackWatchdogMs))
         {
             (void)loopbackStage.cancel();
-            abandonLoopback("el dispositivo dejó de entregar bloques durante la medida");
-            notice(NoticeLevel::Warning, "audio.loopback",
-                   "La medida de latencia no terminó: el dispositivo dejó de entregar audio");
+            abandonLoopback(engine_texts::causeLoopbackStalled());
+            notice(NoticeLevel::Warning, "audio.loopback", engine_texts::audioLoopbackStalled());
         }
     }
 
@@ -3863,7 +3960,6 @@ struct AudioHost::Impl final : public AudioEngineListener,
         loopbackWaiting = false;
         stateDirty = true;
         auto& l = loopbackState;
-        const auto label = "salida " + std::to_string(l.output) + " -> entrada " + std::to_string(l.input);
         switch (m.outcome)
         {
         case LoopbackOutcome::Done:
@@ -3883,13 +3979,9 @@ struct AudioHost::Impl final : public AudioEngineListener,
             l.measurementsSamples.assign(m.lagsSamples.begin(), m.lagsSamples.begin() + m.repetitions);
             l.spreadSamples = m.spreadSamples;
             const double ms = s.sampleRate > 0.0 ? 1000.0 * m.latencySamples / s.sampleRate : 0.0;
-            char text[64];
-            std::snprintf(text, sizeof(text), "%.2f ms", ms);
             notice(NoticeLevel::Info, "audio.loopback",
-                   "Latencia real (" + label + "): " + text + " (" + std::to_string(m.latencySamples) +
-                       " muestras); el driver informa " + std::to_string(l.reportedInputSamples) + " + " +
-                       std::to_string(l.reportedOutputSamples) + " y quedan " + std::to_string(l.hostAddedSamples) +
-                       " sin declarar");
+                   engine_texts::audioLoopbackMeasured(l.output, l.input, ms, m.latencySamples, l.reportedInputSamples,
+                                                       l.reportedOutputSamples, l.hostAddedSamples));
             break;
         }
         case LoopbackOutcome::NoSignal:
@@ -3897,17 +3989,16 @@ struct AudioHost::Impl final : public AudioEngineListener,
             l.peakDb = m.peakDb;
             l.noiseFloorDb = m.noiseFloorDb;
             l.confidenceDb = m.confidenceDb;
-            notice(NoticeLevel::Warning, "audio.loopback",
-                   "No volvió el impulso (" + label + "): conecta esa salida a esa entrada con un cable");
+            notice(NoticeLevel::Warning, "audio.loopback", engine_texts::audioLoopbackNoSignal(l.output, l.input));
             break;
         case LoopbackOutcome::Cancelled:
-            abandonLoopback("medida cancelada");
+            abandonLoopback(engine_texts::causeLoopbackCancelled());
             break;
         case LoopbackOutcome::Aborted:
-            abandonLoopback("el dispositivo se cerró o se reabrió durante la medida");
+            abandonLoopback(engine_texts::causeLoopbackDeviceClosed());
             break;
         case LoopbackOutcome::ChannelClosed:
-            abandonLoopback("la salida o la entrada elegida no llega abierta del driver");
+            abandonLoopback(engine_texts::causeLoopbackChannelClosed());
             break;
         }
     }
@@ -3975,7 +4066,7 @@ struct AudioHost::Impl final : public AudioEngineListener,
     AudioDeviceSetup openedSetup;
     std::optional<AudioDeviceDescription> describedForOpen;
     std::optional<AudioDeviceDescription> deviceDescription;
-    std::string deviceError;
+    DeviceFault deviceError; ///< WS-334 (3a): texto y causa del último fallo de apertura
     std::vector<std::function<void(std::optional<ErrorInfo>)>> waiters;
     // --- WS-060 (b) ---
     bool wantedStrict = false;        ///< audio.setDevice: lo que no existe falla, no se sustituye
@@ -4171,7 +4262,8 @@ struct AudioHost::Impl final : public AudioEngineListener,
         stateDirty = true;
     }
 
-    void markDevice(XrunEntryKind kind, const AudioEngineStatus& status, std::string reason = {})
+    void markDevice(XrunEntryKind kind, const AudioEngineStatus& status, std::string reason = {},
+                    std::string reasonCause = {})
     {
         XrunEntry entry;
         entry.kind = kind;
@@ -4182,7 +4274,8 @@ struct AudioHost::Impl final : public AudioEngineListener,
         entry.sampleRate = status.sampleRate;
         entry.bufferSize = status.bufferSize;
         entry.reason = std::move(reason);
-        if (kind != XrunEntryKind::DeviceLost) // abrir y recuperar ponen los contadores del motor a cero
+        entry.reasonCause = std::move(reasonCause); // fase 4: la misma causa que `lastError`
+        if (kind != XrunEntryKind::DeviceLost)      // abrir y recuperar ponen los contadores del motor a cero
             setXrunSince(XrunSince{entry.atMs, entry.wallTimeMs,
                                    kind == XrunEntryKind::DeviceOpened ? "open" : "deviceRestored"});
         addXrunEntry(std::move(entry));
@@ -4439,7 +4532,7 @@ void AudioHost::gesture(PluginId plugin, ParamId param, GesturePhase phase)
     if (PluginInstance* instance = impl_->graph->findPlugin(plugin))
         if (const auto index = instance->parameters().find(param))
             impl_->guardPlugin( // WS-264 (a): código del envoltorio, por la barrera; aviso sin `reason` (ronda 2, H2)
-                plugin, nullptr, PluginCall::Gesture, "El gesto no se le comunica.",
+                plugin, nullptr, kGestureNotPassed,
                 [&] { instance->parameters().gesture(*index, phase, ChangeSource::Client); }, [] {});
 }
 

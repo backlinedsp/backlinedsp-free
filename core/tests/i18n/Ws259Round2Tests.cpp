@@ -22,6 +22,15 @@ namespace fs = std::filesystem;
 
 namespace
 {
+/// WS-344: el inglés ya está publicado (`i18n/languages.json`). Los casos que fijan la lógica de «lo publicado» con
+/// SÓLO el español, como cuando se escribieron, lo piden así (el listener de Catch2 vuelve al estado de fábrica antes
+/// de cada caso).
+void onlySpanishPublished()
+{
+    i18n::detail::setEmbeddedLanguagesForTests(
+        R"({"es":{"decimal":",","listAnd":"y","name":"Español","official":true,"plural":"es","spaceBeforePercent":true}})");
+}
+
 fs::path scratch(const std::string& name)
 {
     const fs::path dir = fs::path(BACKLINEDSP_TEST_SCRATCH_259) / name;
@@ -100,6 +109,7 @@ TEST_CASE(
     "ws259 languages.json de usuario: solo idiomas con catalogo propio, nada de lo publicado, nunca oficial (ronda 3)",
     "[ws259][i18n]")
 {
+    onlySpanishPublished();
     const auto dir = scratch("languages-usuario");
     writeFile(dir / "languages.json",
               R"({"es":{"name":"Espanol roto","decimal":".","official":false,"plural":"en","listAnd":"and"},)"
@@ -136,6 +146,7 @@ TEST_CASE(
 
 TEST_CASE("ws259 languages.json de usuario danado o con raiz que no es objeto se ignora (QA 1)", "[ws259][i18n]")
 {
+    onlySpanishPublished();
     const auto dir = scratch("languages-danado");
     writeFile(dir / "languages.json", "[1,2,3]");
     Warnings warnings;

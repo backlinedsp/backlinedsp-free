@@ -418,7 +418,7 @@ void runFlow(EditorRig& rig, PluginId first, PluginId second, const std::string&
     CHECK(bar.modeButton(Mode::Chain).getAlpha() == 1.0f);
     CHECK(bar.modeButton(Mode::Channels).getAlpha() == 1.0f); // WS-114 (c): ningún modo se atenúa con SHOW
     // El motor rechaza el contenido: quitar el plugin y abrir la biblioteca
-    CHECK(rack.runAction("remove:" + juce::String(toString(first))) == "Bloqueado por modo show");
+    CHECK(rack.runAction("remove:" + juce::String(toString(first))) == "Bloqueado por el modo SHOW");
     rack.runAction("view:plugins");
     CHECK_FALSE(rack.pluginsVisible()); // el cajón no se abre con SHOW
     app.settle(300);

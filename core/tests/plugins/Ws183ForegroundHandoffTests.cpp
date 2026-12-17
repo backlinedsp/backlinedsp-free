@@ -565,12 +565,13 @@ private:
     bool previous_;
 };
 
-/// Líneas «WS-183: …» que quedan en el registro del guardián (se vacía al leerlo; las demás se descartan).
+/// Líneas «Cesión del primer plano no confirmada…» que quedan en el registro del guardián (se vacía al leerlo; las
+/// demás se descartan).
 std::vector<std::string> takeHandoffLog()
 {
     std::vector<std::string> lines;
     for (auto& line : JucePluginEditorHost::takeForegroundLog())
-        if (line.rfind("WS-183:", 0) == 0)
+        if (line.rfind("Cesión del primer plano no confirmada", 0) == 0)
             lines.push_back(std::move(line));
     return lines;
 }

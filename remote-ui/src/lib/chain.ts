@@ -7,6 +7,7 @@
 
 import { portsText } from './channels';
 import { formatMsValue } from './format';
+import { t } from './i18n';
 import { channelLabel } from './projection';
 import type { RawChannel, StateDoc } from './types';
 
@@ -63,12 +64,21 @@ export interface ChainView {
   totalLatencyMs: number;
 }
 
-const SHAPE_REASONS: Record<string, string> = {
-  parallel: 'ramas en paralelo',
-  sidechainRouting: 'una key de otro canal',
-  hostNodes: 'bloques propios (suma o envío)',
-  notAChain: 'conexiones libres'
-};
+/** Por qué un canal no es una cadena simple (las mismas frases que la tira del Rack); vacío si no se conoce. */
+function shapeReasonOf(shape: string): string {
+  switch (shape) {
+    case 'parallel':
+      return t('remote.channel.reason.parallel');
+    case 'sidechainRouting':
+      return t('remote.channel.reason.sidechainRouting');
+    case 'hostNodes':
+      return t('remote.channel.reason.hostNodes');
+    case 'notAChain':
+      return t('remote.channel.reason.notAChain');
+    default:
+      return '';
+  }
+}
 
 const SIDECHAIN_SUFFIX = ':sidechain';
 
@@ -110,19 +120,22 @@ function sidechainBadge(doc: StateDoc, pluginId: string): string {
       if (other) add(channelLabel(doc, other));
       else if (cable.from === 'in' || cable.from === 'trim' || cable.from === 'pre') add(own);
       else if (/^pl[0-9]+$/.test(cable.from)) add(text(doc.plugins?.[cable.from]?.label, cable.from));
-      else add('suma');
+      else add(t('remote.chain.sumSource'));
     }
   }
-  return sources.length === 0 ? '' : `KEY ← ${sources.join(', ')}`;
+  return sources.length === 0 ? '' : t('remote.key.badge', { channel: sources.join(', ') });
 }
 
 function sendTarget(doc: StateDoc, to: string): string {
   if (to.endsWith(SIDECHAIN_SUFFIX)) {
     const pluginId = to.slice(0, -SIDECHAIN_SUFFIX.length);
     const owner = Object.entries(doc.channels ?? {}).find(([, channel]) => channel.chain?.includes(pluginId));
-    return `Key de ${text(doc.plugins?.[pluginId]?.label, pluginId)}${owner ? ` · ${channelLabel(doc, owner[0])}` : ''}`;
+    const plugin = text(doc.plugins?.[pluginId]?.label, pluginId);
+    return owner
+      ? t('remote.send.toKeyOwner', { plugin, channel: channelLabel(doc, owner[0]) })
+      : t('remote.send.toKey', { plugin });
   }
-  return text(doc.channels?.[to]?.name, to);
+  return t('remote.send.to', { channel: text(doc.channels?.[to]?.name, to) });
 }
 
 /** Vista Cadena de un canal; undefined si no existe. `doc` nulo = aún sin estado. */
@@ -147,8 +160,8 @@ export function projectChain(doc: StateDoc | null, channelId: string): ChainView
   add({
     id: 'in',
     kind: 'input',
-    label: bus ? 'Entrada del bus' : 'Entrada',
-    badge: bus ? 'Envíos' : inPorts ? `Ent ${inPorts}` : 'Sin entrada'
+    label: bus ? t('remote.chain.node.busInput') : t('remote.chain.node.input'),
+    badge: bus ? t('remote.chain.node.sends') : inPorts ? t('remote.channels.patch.in', { ports: inPorts }) : t('remote.chain.node.noInput')
   });
 
   // Fuentes de otros canales: la entrada de otro canal que alimenta una key por routing...
@@ -156,7 +169,7 @@ export function projectChain(doc: StateDoc | null, channelId: string): ChainView
   for (const cable of explicit) {
     const other = externalChannel(cable.from);
     if (other && other !== channelId && !index.has(cable.from)) {
-      add({ id: cable.from, kind: 'external', label: `Entrada de ${channelLabel(doc, other)}` });
+      add({ id: cable.from, kind: 'external', label: t('remote.chain.node.inputOf', { name: channelLabel(doc, other) }) });
     }
   }
   // ... y los envíos de otros canales que llegan a este bus.
@@ -167,7 +180,8 @@ export function projectChain(doc: StateDoc | null, channelId: string): ChainView
       for (const send of other.sends ?? []) {
         if (send.to !== channelId) continue;
         const id = `send:${otherId}:${send.id}`;
-        add({ id, kind: 'external', label: `Envío de ${channelLabel(doc, otherId)} (${send.pre ? 'pre' : 'post'})` });
+        const name = channelLabel(doc, otherId);
+        add({ id, kind: 'external', label: send.pre ? t('remote.chain.node.sendFromPre', { name }) : t('remote.chain.node.sendFromPost', { name }) });
         incoming.push(id);
       }
     }
@@ -193,12 +207,17 @@ export function projectChain(doc: StateDoc | null, channelId: string): ChainView
   for (const node of channel.nodes ?? []) {
     if (typeof node?.id !== 'string') continue;
     const isSend = node.kind === 'send';
-    add({ id: node.id, kind: isSend ? 'send' : 'sum', label: isSend ? `Envío ${++sendNodes}` : `Suma ${++sums}` });
+    add({ id: node.id, kind: isSend ? 'send' : 'sum', label: isSend ? t('remote.chain.node.send', { n: ++sendNodes }) : t('remote.chain.node.sum', { n: ++sums }) });
   }
 
-  add({ id: 'pre', kind: 'pre', label: 'Pre' });
-  add({ id: 'trim', kind: 'trim', label: 'Fader' });
-  add({ id: 'out', kind: 'output', label: 'Salida', badge: outPorts ? `Sal ${outPorts}` : 'Sal -' });
+  add({ id: 'pre', kind: 'pre', label: t('remote.chain.node.pre') });
+  add({ id: 'trim', kind: 'trim', label: t('remote.chain.node.fader') });
+  add({
+    id: 'out',
+    kind: 'output',
+    label: t('remote.chain.node.output'),
+    badge: outPorts ? t('remote.channels.patch.out', { ports: outPorts }) : t('remote.chain.node.noOutput')
+  });
 
   // Cables: los del routing o, si no hay, la cadena lineal; y los que añade siempre el motor.
   const edges: ChainEdge[] = [];
@@ -223,13 +242,13 @@ export function projectChain(doc: StateDoc | null, channelId: string): ChainView
     color: colorOrNull(channel.color),
     bus,
     shape,
-    shapeReason: SHAPE_REASONS[shape] ?? '',
+    shapeReason: shapeReasonOf(shape),
     freeForm: explicit.length > 0,
     nodes,
     edges,
     sends: (channel.sends ?? []).map((send) => ({
       id: send.id,
-      text: `→ ${sendTarget(doc, send.to)}`,
+      text: sendTarget(doc, send.to),
       pre: send.pre === true,
       gainDb: num(send.gainDb),
       mute: send.mute === true
@@ -355,7 +374,9 @@ export function chainGeometry(view: ChainView): ChainGeometry {
 /** Los cables como frases ("Entrada → Comp (key)"): alternativa en texto al dibujo, para lectores de pantalla. */
 export function describeEdges(view: ChainView): string[] {
   const label = (id: string) => view.nodes.find((node) => node.id === id)?.label ?? id;
-  return view.edges.map((edge) => `${label(edge.from)} → ${label(edge.to)}${edge.sidechain ? ' (key)' : ''}`);
+  return view.edges.map((edge) =>
+    edge.sidechain ? t('remote.chain.edgeKey', { from: label(edge.from), to: label(edge.to) }) : t('remote.chain.edge', { from: label(edge.from), to: label(edge.to) })
+  );
 }
 
 /** "1,3 ms" o "" si no hay latencia que enseñar. */

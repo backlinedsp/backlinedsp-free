@@ -15,6 +15,7 @@
 #include "backlinedsp/ui/FaderGrip.h"
 #include "backlinedsp/ui/IconButton.h"
 #include "backlinedsp/ui/PluginCard.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/WsButton.h"
 #include "backlinedsp/ui/WsComponent.h"
 #include "backlinedsp/ui/rack/ChainLogic.h"
@@ -148,10 +149,11 @@ private:
 /// Lo que pinta la columna; lo arma `ChainView` desde el `RackState` y el `ChainState` del canal.
 struct OutputColumnData
 {
-    bool valid = false;    ///< hay un canal que mostrar (si no, la columna se oculta)
-    bool showMode = false; ///< SHOW: «Va a», Post/Pre, quitar y las filas sin envío atenuados
-    juce::String route;    ///< «Va a: Sal 1-2»
-    juce::String pa;       ///< «Hasta la PA 2,7 ms (motor)»
+    bool valid = false;      ///< hay un canal que mostrar (si no, la columna se oculta)
+    bool showMode = false;   ///< SHOW: «Va a», Post/Pre, quitar y las filas sin envío atenuados
+    juce::String route;      ///< «Va a: Sal 1-2»
+    juce::String routeValue; ///< WS-301: lo mismo sin el rótulo («Sal 1-2»); lo pinta el nodo SALIDA
+    juce::String pa;         ///< «Hasta la PA 2,7 ms (motor)»
     juce::String
         paDetail; ///< WS-166 (a): con grupos, el desglose «Voz 5,5 ms + Batería 1,3 ms = 6,8 ms»; vacío sin ellos
     float faderDb = 0.0f; ///< el fader del canal (el mismo valor que el del Rack)
@@ -501,7 +503,7 @@ private:
     void applyChildStyle();
 
     ReceivesData data_;
-    WsButton close_{"Cerrar"};
+    WsButton close_{tr("app.chain.close")};
     juce::Viewport viewport_;
     Content content_;
     std::vector<std::unique_ptr<ChainOutputColumn::RowView>> rows_;

@@ -11,6 +11,7 @@
 #include "backlinedsp/ui/rack/RackState.h"
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace backlinedsp::ui
@@ -33,13 +34,16 @@ struct EngineAlertPlan
 /// que `planEngineAlert` enseña o que apagan a otro (`audio.deviceRestored`).
 [[nodiscard]] bool isForwardedEngineCode(const std::string& code) noexcept;
 
-/// `level`: "info" | "warning" | "error". `message`: el texto del motor (ya en español). Un código desconocido o que se
-/// deja fuera da `show == false` y sin `resolves`. WS-257 (b): `subject` = «pl3» o «ch2» (el `nodeId` o el `channelId`
-/// del aviso; vacío = un motor anterior no lo manda) y `reason` = el motivo del aviso (en `plugin.exception`, la
-/// operación): entran en la clave de las filas por instancia.
+/// `level`: "info" | "warning" | "error". `message`: el texto del motor (en español, de respaldo). WS-334 (1b): `args`
+/// = los argumentos del aviso (JSON, vacío si el motor no los manda): con ellos el texto se compone en el idioma de la
+/// interfaz (`composeEngineText`); sin ellos, o si falta algo, es `message`. Con `message` vacío y sin composición se
+/// usa la reserva `app.notice.engine.<código>`. La identidad (clave, deduplicación) sigue usando `message`. Un código
+/// desconocido o que se deja fuera da `show == false` y sin `resolves`. WS-257 (b): `subject` = «pl3» o «ch2» (el
+/// `nodeId` o el `channelId` del aviso; vacío = un motor anterior no lo manda) y `reason` = el motivo del aviso (en
+/// `plugin.exception`, la operación): entran en la clave de las filas por instancia.
 [[nodiscard]] EngineAlertPlan planEngineAlert(const std::string& code, const std::string& level,
                                               const std::string& message, const std::string& subject = {},
-                                              const std::string& reason = {});
+                                              const std::string& reason = {}, std::string_view args = {});
 
 /// Clave de la entrada de un código. Por instancia con sujeto: `engine.notice.<código>|<sujeto>` (más `|<motivo>` si lo
 /// trae: una fila por plugin y operación), de modo que el mismo plugin que falla dos veces con textos distintos es UNA

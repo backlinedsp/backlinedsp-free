@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/rack/PluginScreenV2Logic.h"
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/rack/PluginLibraryLogic.h"
 
 #include <algorithm>
@@ -161,10 +162,8 @@ void AbState::reset()
 std::string abDifferenceText(int differences)
 {
     if (differences <= 0)
-        return "Iguales";
-    if (differences == 1)
-        return "1 difiere";
-    return std::to_string(differences) + " difieren";
+        return i18n::tr("app.plugin.ab.same");
+    return i18n::tr("app.plugin.ab.differ", {{"count", differences}});
 }
 
 HoldBypass::Action HoldBypass::press(bool currentlyBypassed) noexcept

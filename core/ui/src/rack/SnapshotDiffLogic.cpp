@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/rack/SnapshotDiffLogic.h"
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/DesignText.h"
 
 #include <algorithm>
@@ -39,7 +40,8 @@ const ChannelView* channelOfPlugin(const RackState& state, PluginId plugin)
 
 std::string paramName(const ValueParam& live)
 {
-    return live.name.empty() ? "parámetro " + toString(live.id) : live.name;
+    return live.name.empty() ? i18n::tr("app.cues.diff.paramFallback", {{"id", std::string_view(toString(live.id))}})
+                             : live.name;
 }
 
 /// Cambios de parámetros de un plugin: solo los que el snapshot guarda y el plugin sigue teniendo.
@@ -57,8 +59,11 @@ std::vector<std::string> paramChanges(const ValuePlugin& live, const ValuePlugin
         if (std::fabs(now->value - want.value) < paramTolerance(now->steps))
             continue;
         const double delta = (static_cast<double>(want.value) - static_cast<double>(now->value)) * 100.0;
-        out.emplace_back(paramName(*now) + "  " + percent(now->value) + " → " + percent(want.value) + "  (" +
-                         formatNumberText(delta, 0, true) + " pt)");
+        out.emplace_back(
+            i18n::tr("app.cues.diff.paramChange", {{"name", std::string_view(paramName(*now))},
+                                                   {"from", std::string_view(percent(now->value))},
+                                                   {"to", std::string_view(percent(want.value))},
+                                                   {"delta", std::string_view(formatNumberText(delta, 0, true))}}));
     }
     return out;
 }
@@ -124,7 +129,7 @@ SnapshotDiff diffSnapshot(const RackState& state, const SnapshotValues& target)
                 DiffItem item;
                 item.kind = DiffKind::Mute;
                 item.channel = channel.id;
-                item.chip = wantChannel->mute ? "mute" : "sin mute";
+                item.chip = i18n::tr(wantChannel->mute ? "app.cues.diff.chip.mute" : "app.cues.diff.chip.unmute");
                 add(diff, cd, std::move(item));
             }
             if (std::fabs(wantChannel->gainDb - nowChannel->gainDb) >= kDiffGainToleranceDb)
@@ -132,9 +137,11 @@ SnapshotDiff diffSnapshot(const RackState& state, const SnapshotValues& target)
                 DiffItem item;
                 item.kind = DiffKind::Trim;
                 item.channel = channel.id;
-                item.chip = "fader " + signedDb(wantChannel->gainDb - nowChannel->gainDb);
-                item.details.push_back("Fader  " + signedDb(nowChannel->gainDb) + " → " +
-                                       signedDb(wantChannel->gainDb));
+                item.chip = i18n::tr("app.cues.diff.chip.fader",
+                                     {{"db", std::string_view(signedDb(wantChannel->gainDb - nowChannel->gainDb))}});
+                item.details.push_back(
+                    i18n::tr("app.cues.diff.detail.fader", {{"from", std::string_view(signedDb(nowChannel->gainDb))},
+                                                            {"to", std::string_view(signedDb(wantChannel->gainDb))}}));
                 add(diff, cd, std::move(item));
             }
         }
@@ -150,7 +157,8 @@ SnapshotDiff diffSnapshot(const RackState& state, const SnapshotValues& target)
                 item.kind = DiffKind::Bypass;
                 item.plugin = slot.id;
                 item.subject = slot.label;
-                item.chip = (wantPlugin->bypass ? "bypass " : "activa ") + slot.label;
+                item.chip = i18n::tr(wantPlugin->bypass ? "app.cues.diff.chip.bypass" : "app.cues.diff.chip.active",
+                                     {{"name", std::string_view(slot.label)}});
                 add(diff, cd, std::move(item));
             }
             auto changed = paramChanges(*nowPlugin, *wantPlugin);
@@ -161,7 +169,7 @@ SnapshotDiff diffSnapshot(const RackState& state, const SnapshotValues& target)
                 item.plugin = slot.id;
                 item.subject = slot.label;
                 item.changes = static_cast<int>(changed.size());
-                item.chip = std::to_string(changed.size()) + (changed.size() == 1 ? " parámetro" : " parámetros");
+                item.chip = i18n::tr("app.cues.diff.chip.params", {{"count", changed.size()}});
                 item.details = std::move(changed);
                 add(diff, cd, std::move(item));
             }
@@ -179,10 +187,16 @@ SnapshotDiff diffSnapshot(const RackState& state, const SnapshotValues& target)
                 item.kind = DiffKind::Send;
                 item.send = line.id;
                 item.subject = line.text;
-                item.chip = "envío";
-                std::string detail = line.text + "  " + signedDb(nowSend->gainDb) + (nowSend->mute ? " (mute)" : "") +
-                                     " → " + signedDb(wantSend->gainDb) + (wantSend->mute ? " (mute)" : "");
-                item.details.push_back(std::move(detail));
+                item.chip = i18n::tr("app.cues.diff.chip.send");
+                // i18n-keys: app.cues.diff.detail.send, app.cues.diff.detail.sendMuteFrom,
+                // app.cues.diff.detail.sendMuteTo, app.cues.diff.detail.sendMuteBoth
+                const char* detailKey =
+                    nowSend->mute
+                        ? (wantSend->mute ? "app.cues.diff.detail.sendMuteBoth" : "app.cues.diff.detail.sendMuteFrom")
+                        : (wantSend->mute ? "app.cues.diff.detail.sendMuteTo" : "app.cues.diff.detail.send");
+                item.details.push_back(i18n::tr(detailKey, {{"name", std::string_view(line.text)},
+                                                            {"from", std::string_view(signedDb(nowSend->gainDb))},
+                                                            {"to", std::string_view(signedDb(wantSend->gainDb))}}));
                 add(diff, cd, std::move(item));
             }
         }
@@ -199,7 +213,7 @@ SnapshotDiff diffSnapshot(const RackState& state, const SnapshotValues& target)
             item.kind = DiffKind::Missing;
             item.channel = want.id;
             item.subject = toString(want.id);
-            item.chip = "falta el canal " + toString(want.id);
+            item.chip = i18n::tr("app.cues.diff.missing.channel", {{"id", std::string_view(toString(want.id))}});
             add(diff, none, std::move(item));
         }
     for (const auto& want : target.plugins)
@@ -209,7 +223,7 @@ SnapshotDiff diffSnapshot(const RackState& state, const SnapshotValues& target)
             item.kind = DiffKind::Missing;
             item.plugin = want.id;
             item.subject = toString(want.id);
-            item.chip = "falta el plugin " + toString(want.id);
+            item.chip = i18n::tr("app.cues.diff.missing.plugin", {{"id", std::string_view(toString(want.id))}});
             add(diff, none, std::move(item));
         }
     diff.missing = std::move(none.items);
@@ -225,12 +239,12 @@ SnapshotDiff diffAgainstSnapshot(const RackState& state, int index)
 
 std::string changesText(int changes)
 {
-    return std::to_string(changes) + (changes == 1 ? " cambio" : " cambios");
+    return i18n::tr("app.cues.changes", {{"count", changes}});
 }
 
 std::string recallButtonText(int changes)
 {
-    return changes <= 0 ? "Recall" : "Recall (" + changesText(changes) + ")";
+    return changes <= 0 ? i18n::tr("app.cues.recall.plain") : i18n::tr("app.cues.recall.changes", {{"count", changes}});
 }
 
 int neighbourSnapshotIndex(const RackState& state, int delta) noexcept
@@ -286,7 +300,7 @@ std::vector<DiffChip> chipsOf(const ChannelDiff& channel)
         out.push_back({item.kind, item.chip});
     }
     if (sends > 0)
-        out.push_back({DiffKind::Send, sends == 1 ? "1 envío" : std::to_string(sends) + " envíos"});
+        out.push_back({DiffKind::Send, i18n::tr("app.cues.diff.chip.sends", {{"count", sends}})});
     return out;
 }
 

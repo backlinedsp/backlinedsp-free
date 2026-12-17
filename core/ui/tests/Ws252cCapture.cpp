@@ -7,6 +7,7 @@
 // mano. Termina con código 1 si alguna comprobación de los propios estados falla.
 
 #include "AlertsProbe.h"
+#include "CaptureLanguage.h"
 #include "backlinedsp/ui/AppShell.h"
 #include "backlinedsp/ui/Density.h"
 #include "backlinedsp/ui/FontRegistry.h"
@@ -14,6 +15,7 @@
 #include "backlinedsp/ui/RackBars.h"
 #include "backlinedsp/ui/RackView.h"
 #include "backlinedsp/ui/Theme.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/ListenLogic.h"
 #include "backlinedsp/ui/rack/MockEngine.h"
 #include "backlinedsp/ui/rack/WindowLogic.h"
@@ -145,6 +147,7 @@ int main(int argc, char** argv)
     }
     juce::ScopedJuceInitialiser_GUI init;
     FontRegistry::instance().ensureLoaded();
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-321: BACKLINEDSP_TEST_LANG; sin ella, español
     const juce::File out(juce::String::fromUTF8(argv[1]));
     const int desktopBefore = juce::Desktop::getInstance().getNumComponents();
 
@@ -175,7 +178,9 @@ int main(int argc, char** argv)
                 win.showDevice();
                 auto* io = win.shell->rack().ioView();
                 check(win.shell->rack().topBar().soloIndicator().chip().onListen, tag + ": la barra dice ESCUCHA");
-                check(io->listenSelect().text() == "Sal 3-4", tag + ": «Sale por» dice Sal 3-4");
+                // WS-326: el texto del catálogo en el idioma activo («Sal 3-4» / «Out 3-4»), no un literal en español.
+                check(io->listenSelect().text() == ui::tr("app.plugin.listen.out.range", {{"a", 3}, {"b", 4}}),
+                      tag + ": «Sale por» dice Sal 3-4");
                 savePng(win.snap(), out.getChildFile("05-bloque-2-con-escucha-" + tag + ".png"));
                 // La matriz de salidas marca las filas de la escucha («Escucha») y no admite canales en ellas.
                 check(io->patch().outputs().isListenRow(3) && io->patch().outputs().isListenRow(4),
@@ -203,7 +208,9 @@ int main(int argc, char** argv)
                 Window win(*engine, density, theme, w, h);
                 win.showDevice();
                 auto* io = win.shell->rack().ioView();
-                check(!io->listenNoFreeText().isEmpty(), tag + ": dice «Sin salidas libres…»");
+                check(!io->listenNoFreeText().isEmpty() &&
+                          io->listenNoFreeText() == ui::tr("app.plugin.listen.noFreeOutputs"),
+                      tag + ": dice «Sin salidas libres…»");
                 savePng(win.snap(), out.getChildFile("05-bloque-3-sin-salidas-libres-" + tag + ".png"));
             }
             // 4. No disponible: la escucha pide salidas que el dispositivo no tiene; el solo suena en la PA (rojo).

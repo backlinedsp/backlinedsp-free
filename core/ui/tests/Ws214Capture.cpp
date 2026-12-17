@@ -9,6 +9,10 @@
 // entrada. Las ventanas nativas del editor no salen en un snapshot: el hueco se marca con una leyenda. Uso:
 // backlinedsp-ws214-capture <directorio-de-salida>. No es un test: se lanza a mano.
 
+#include "CaptureLanguage.h"
+#include "CaptureSamples.h" // WS-328
+#include "CaptureSession.h" // WS-333
+#include "CaptureSource.h"  // WS-333
 #include "ChainTestSupport.h"
 #include "SliderTestSupport.h"
 #include "backlinedsp/ui/ChainView.h"
@@ -43,7 +47,7 @@ void saveImage(const juce::Image& image, const juce::File& file)
 SessionModel session()
 {
     SessionModel s;
-    s.name = "Directo";
+    s.name = backlinedsp::ui::capture_lang::sample("Directo", "Live"); // WS-328
     s.audio.sampleRate = 48000.0;
     auto voz = makeChannel(1, "Voz", 1, 1);
     voz.chain = {PluginId{1}, PluginId{2}};
@@ -65,13 +69,14 @@ struct Rig
 {
     Rig(Density d, int width, int height, bool published = true)
     {
-        engine = std::make_unique<MockEngine>(session(), EditionLimits::unlimited());
+        engine = backlinedsp::ui::capture_lang::makeMockEngine(session(), EditionLimits::unlimited());
         engine->setStageGainsPublished(published); // por defecto el motor simulado no las publica
         RackViewOptions options;
         options.density = d;
         options.animate = false;
         options.theme = ThemeMode::Dark; // Clásico oscuro
-        rack = std::make_unique<RackView>(*engine, options);
+        source = std::make_unique<backlinedsp::ui::capture_lang::CaptureSourceHolder>(*engine);
+        rack = std::make_unique<RackView>(source->get(), options);
         rack->setPluginLibrary(engine.get());
         rack->onPluginScreenCreated = [](PluginScreen& s)
         {
@@ -105,6 +110,8 @@ struct Rig
         }
     }
     std::unique_ptr<MockEngine> engine;
+    std::unique_ptr<backlinedsp::ui::capture_lang::CaptureSourceHolder>
+        source; // WS-333: en inglés, parámetros y MIDI de ejemplo en inglés
     std::unique_ptr<RackView> rack;
 };
 
@@ -141,6 +148,7 @@ std::string text(float v)
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-326: BACKLINEDSP_TEST_LANG; sin ella, español
     if (argc < 2)
     {
         std::cerr << "uso: backlinedsp-ws214-capture <directorio>\n";
@@ -148,7 +156,9 @@ int main(int argc, char** argv)
     }
     const juce::File out(juce::String::fromUTF8(argv[1]));
     const int desktopBefore = juce::Desktop::getInstance().getNumComponents();
-    const juce::String legend = juce::String::fromUTF8("Aquí va la ventana nativa del editor (la pone el motor)");
+    const juce::String legend = juce::String::fromUTF8(backlinedsp::ui::capture_lang::sample(
+        "Aquí va la ventana nativa del editor (la pone el motor)",
+        "The editor's native window goes here (the engine provides it)")); // WS-328: leyenda del hueco, texto del arnés
 
     for (const auto density : {Density::Normal, Density::Touch})
         for (const auto size : {std::pair<int, int>{1366, 768}, std::pair<int, int>{1920, 1080}})
@@ -172,7 +182,7 @@ int main(int argc, char** argv)
                 std::cout << "franja " << s.inputStripBounds().getWidth() << " x " << s.inputStripBounds().getHeight()
                           << " px; columna derecha " << s.channelColumnBounds().getWidth() << " px; hueco del editor "
                           << s.bodyBounds().getWidth() << " x " << s.bodyBounds().getHeight() << " px\n";
-                expect(s.inputStripShown() && s.inputStrip().fader().valueText() == "+6,0 dB" &&
+                expect(s.inputStripShown() && s.inputStrip().fader().valueText() == ws(formatDbUnitText(6.0)) &&
                            s.inputStrip().feedCount() > 0,
                        "la franja se ve con +6,0 dB y su medidor vivo");
                 save(r, file("01-pantalla"), legend);

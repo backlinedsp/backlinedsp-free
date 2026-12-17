@@ -2,6 +2,7 @@
 
 #include "backlinedsp/ui/ConfirmButton.h"
 #include "backlinedsp/ui/TextField.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/WsButton.h"
 #include "backlinedsp/ui/WsComponent.h"
 #include "backlinedsp/ui/rack/KeyMap.h"
@@ -293,39 +294,42 @@ private:
     SnapshotId pendingFor_;
     bool renaming_ = false;
     bool showMode_ = false;
-    SnapshotDiff diff_;                    ///< WS-081
+    SnapshotDiff diff_; ///< WS-081
+    /// WS-317: las líneas del snapshot seleccionado, compuestas en `refresh()` (cada `change.snapshots`/`channels`/
+    /// `plugins` y cada selección), nunca en `paint`.
+    SnapshotLines lines_;
     bool showAll_ = false;                 ///< WS-081: detalle por parámetro desplegado
     bool triggersOpen_ = true;             ///< WS-081: disparadores visibles (se pliegan solos si falta sitio)
     std::optional<bool> triggersOverride_; ///< elección del usuario; vacío = automático
     juce::String recallText_, updateText_; ///< WS-081: últimos textos de los botones (para repartir el ancho)
 
-    WsButton save_{"Guardar nuevo"};
+    WsButton save_{tr("app.cues.save")};
     juce::Viewport viewport_;
     ListContent listContent_;
     std::vector<std::unique_ptr<SnapshotRow>> rows_;
 
-    WsButton rename_{"Renombrar"};
-    WsButton renameOk_{"Aceptar"};
-    WsButton renameCancel_{"Cancelar"};
+    WsButton rename_{tr("app.cues.rename")};
+    WsButton renameOk_{tr("app.cues.rename.ok")};
+    WsButton renameCancel_{tr("app.cues.rename.cancel")};
     TextField renameEditor_;
     std::vector<std::unique_ptr<SwatchButton>> swatches_;
     WsButton prev_{juce::String::fromUTF8("\xe2\x97\x80")};
     WsButton next_{juce::String::fromUTF8("\xe2\x96\xb6")};
-    WsButton recall_{"Recall"};
-    WsButton update_{"Actualizar"};
-    ConfirmButton delete_{juce::String::fromUTF8("Borrar (mant\xc3\xa9n 1 s)"), false, "Borrar cue"};
-    NumberStepper channel_{"Canal", 1, 16, false};
-    NumberStepper program_{"Programa", 0, 127, true};
-    WsButton showAllButton_{"Mostrar todo"};
-    WsButton triggersToggle_{"Disparadores"};
-    WsButton assign_{"Asignar"};
-    WsButton clear_{"Quitar"};
+    WsButton recall_{tr("app.cues.recall.plain")};
+    WsButton update_{tr("app.cues.update")};
+    ConfirmButton delete_{tr("app.cues.delete"), false, tr("app.cues.delete.a11y")};
+    NumberStepper channel_{tr("app.cues.trigger.channel"), 1, 16, false};
+    NumberStepper program_{tr("app.cues.trigger.program"), 0, 127, true};
+    WsButton showAllButton_{tr("app.cues.showAll")};
+    WsButton triggersToggle_{tr("app.cues.triggers")};
+    WsButton assign_{tr("app.cues.assign")};
+    WsButton clear_{tr("app.cues.clear")};
     // WS-103
-    WsButton noColour_{"Sin color"};
-    WsButton keyButton_{"Sin tecla"};
-    WsButton keyClear_{"Quitar tecla"};
-    WsButton keyReassign_{"Reasignar"};
-    WsButton keyCancel_{"Cancelar"};
+    WsButton noColour_{tr("app.cues.colour.none")};
+    WsButton keyButton_{tr("app.cues.key.none")};
+    WsButton keyClear_{tr("app.cues.key.clear")};
+    WsButton keyReassign_{tr("app.cues.key.reassign")};
+    WsButton keyCancel_{tr("app.cues.key.cancel")};
     bool capturing_ = false;
     juce::String keyReason_;                ///< último rechazo de la captura (reservada, ilegible)
     std::optional<KeyAssessment> conflict_; ///< tecla repetida pendiente de confirmar

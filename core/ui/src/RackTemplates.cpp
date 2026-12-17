@@ -5,6 +5,9 @@
 
 #include "backlinedsp/ui/RackView.h"
 
+#include "backlinedsp/i18n/I18n.h"
+#include "backlinedsp/ui/rack/EngineText.h"
+
 #include <algorithm>
 #include <array>
 
@@ -23,11 +26,6 @@ const ChannelView* viewOf(const RackState& rack, ChannelId id)
         if (c.id == id)
             return &c;
     return nullptr;
-}
-
-std::string countText(int n)
-{
-    return std::to_string(n) + (n == 1 ? " plugin" : " plugins");
 }
 
 std::string joinWith(const std::vector<std::string>& names, const char* separator)
@@ -63,17 +61,17 @@ std::vector<ChoiceEntry> RackView::rootChannelMenuEntries(const RemovePlan& plan
     std::vector<ChoiceEntry> entries;
     ChoiceEntry copy;
     copy.id = "copy-chain";
-    copy.text = "Copiar cadena a…";
+    copy.text = i18n::tr("app.templates.menu.copyChain");
     copy.dimmed = !hasPlugins || st.channels.size() < 2;
     entries.push_back(copy);
     ChoiceEntry save;
     save.id = "save-template";
-    save.text = "Guardar como plantilla…";
+    save.text = i18n::tr("app.templates.menu.save");
     save.dimmed = !hasPlugins || templates_ == nullptr;
     entries.push_back(save);
     ChoiceEntry apply;
     apply.id = "apply-template";
-    apply.text = "Aplicar plantilla…";
+    apply.text = i18n::tr("app.templates.menu.apply");
     apply.dimmed = templates_ == nullptr || st.showMode;
     entries.push_back(apply);
     ChoiceEntry separator;
@@ -225,7 +223,7 @@ void RackView::showCopyTargets()
     {
         flow_ = TemplateFlow{};
         closeChannelMenu();
-        showStatus(text("El canal no tiene plugins que copiar"), FloatNoticeKind::Error);
+        showStatus(tr("app.templates.copy.noPlugins"), FloatNoticeKind::Error);
         return;
     }
     std::vector<ChoiceEntry> entries;
@@ -236,21 +234,30 @@ void RackView::showCopyTargets()
         const bool blocked = !append.allowed() && !replace.allowed();
         ChoiceEntry e;
         e.id = "copy-to:" + toString(target);
-        e.text = channelDisplayName(st, target);
-        if (const auto* v = viewOf(st, target); v != nullptr && !v->slots.empty())
-            e.text += "  (" + countText(static_cast<int>(v->slots.size())) + ")";
-        if (blocked)
-            e.text += "  ·  no permitido";
+        const auto targetName = channelDisplayName(st, target);
+        const auto* v = viewOf(st, target);
+        const int targetPlugins = v != nullptr ? static_cast<int>(v->slots.size()) : 0;
+        // Una clave por forma: con o sin plugins, con o sin «no permitido».
+        if (targetPlugins > 0)
+            e.text = blocked ? i18n::tr("app.templates.copy.targetCountBlocked",
+                                        {{"name", std::string_view(targetName)}, {"count", targetPlugins}})
+                             : i18n::tr("app.templates.copy.targetCount",
+                                        {{"name", std::string_view(targetName)}, {"count", targetPlugins}});
+        else
+            e.text = blocked ? i18n::tr("app.templates.copy.targetBlocked", {{"name", std::string_view(targetName)}})
+                             : targetName;
         e.dimmed = blocked;
         entries.push_back(std::move(e));
     }
     const auto sourceLabel = flow_.sourceLabel;
-    showFlowPanel(text("Copiar la cadena de " + sourceLabel + " a…"), std::move(entries),
+    const auto copyTitle = [](const std::string& label)
+    { return i18n::tr("app.templates.copy.title", {{"source", std::string_view(label)}}); };
+    showFlowPanel(text(copyTitle(sourceLabel)), std::move(entries),
                   text(transferSummary(source->pluginCount, source->latencyMs, st.sampleRate)),
-                  [this, sourceLabel](float titleWidth, float, std::string& title, std::vector<ChoiceEntry>&)
+                  [this, sourceLabel, copyTitle](float titleWidth, float, std::string& title, std::vector<ChoiceEntry>&)
                   {
                       // Un nombre largo pierde palabras con «…» en vez de partirse a mitad de palabra (WS-102).
-                      title = fitTitleWithName("Copiar la cadena de ", sourceLabel, " a…", "Copiar la cadena a…",
+                      title = fitTitleWithName(copyTitle, sourceLabel, i18n::tr("app.templates.copy.titleShort"),
                                                titleWidth, panelMeasure(true));
                   });
 }
@@ -267,7 +274,7 @@ bool RackView::beginCopyChain(ChannelId from, ChannelId to)
     if (!chainSource(st, from) || viewOf(st, to) == nullptr)
     {
         flow_ = TemplateFlow{};
-        showStatus(text("Elemento no encontrado"), FloatNoticeKind::Error);
+        showStatus(tr("app.templates.itemNotFound"), FloatNoticeKind::Error);
         return false;
     }
     choiceChannel_ = from;
@@ -285,7 +292,13 @@ void RackView::showTemplatePicker()
 {
     const auto& st = source_.state();
     std::vector<ChoiceEntry> entries;
-    std::vector<std::array<std::string, 3>> rows; // nombre, resumen, fecha de cada fila (WS-102)
+    struct PickerRow // nombre, piezas del resumen y fecha de cada fila (WS-102)
+    {
+        std::string name;
+        std::vector<std::string> pieces;
+        std::string date;
+    };
+    std::vector<PickerRow> rows;
     if (templates_ != nullptr)
         for (const auto& info : templates_->templates())
         {
@@ -297,32 +310,35 @@ void RackView::showTemplatePicker()
             e.text = info.name + "  ·  " + transferSummary(source.pluginCount, info.latencyMs, info.sampleRate);
             if (info.created.size() >= 10)
                 e.text += "  ·  " + info.created.substr(0, 10); // la fecha, sin la hora
-            rows.push_back({info.name, transferSummary(source.pluginCount, info.latencyMs, info.sampleRate),
+            rows.push_back({info.name, transferSummaryPieces(source.pluginCount, info.latencyMs, info.sampleRate),
                             info.created.size() >= 10 ? info.created.substr(0, 10) : std::string{}});
             e.dimmed = !append.allowed() && !replace.allowed();
             entries.push_back(std::move(e));
         }
     juce::String message;
     if (entries.empty())
-        message = text("Aún no hay plantillas. Guarda una con «Guardar como plantilla…» en un canal.");
+        message = tr("app.templates.pick.none");
     const auto destination = channelDisplayName(st, flow_.destination);
-    showFlowPanel(
-        text("Aplicar plantilla a " + destination), std::move(entries), message,
-        [this, destination, rows](float titleWidth, float rowWidth, std::string& title, std::vector<ChoiceEntry>& list)
-        {
-            title = fitTitleWithName("Aplicar plantilla a ", destination, "", "Aplicar plantilla", titleWidth,
-                                     panelMeasure(true));
-            // La fecha conserva su ancho; se recorta antes el resumen y luego el nombre (WS-102).
-            for (std::size_t i = 0; i < list.size() && i < rows.size(); ++i)
-                list[i].text = fitTemplateRow(rows[i][0], rows[i][1], rows[i][2], rowWidth, panelMeasure(false));
-        });
+    const auto applyTitle = [](const std::string& label)
+    { return i18n::tr("app.templates.apply.title", {{"destination", std::string_view(label)}}); };
+    showFlowPanel(text(applyTitle(destination)), std::move(entries), message,
+                  [this, destination, rows, applyTitle](float titleWidth, float rowWidth, std::string& title,
+                                                        std::vector<ChoiceEntry>& list)
+                  {
+                      title = fitTitleWithName(applyTitle, destination, i18n::tr("app.templates.apply.titleShort"),
+                                               titleWidth, panelMeasure(true));
+                      // La fecha conserva su ancho; se recorta antes el resumen y luego el nombre (WS-102).
+                      for (std::size_t i = 0; i < list.size() && i < rows.size(); ++i)
+                          list[i].text =
+                              fitTemplateRow(rows[i].name, rows[i].pieces, rows[i].date, rowWidth, panelMeasure(false));
+                  });
 }
 
 bool RackView::beginApplyTemplate(const std::string& name, ChannelId channel)
 {
     if (templates_ == nullptr)
     {
-        showStatus(text("Las plantillas aún no están conectadas"), FloatNoticeKind::Error);
+        showStatus(tr("app.templates.notConnected"), FloatNoticeKind::Error);
         return false;
     }
     flow_ = TemplateFlow{};
@@ -339,7 +355,7 @@ bool RackView::chooseTemplateByName(const std::string& name)
     if (info == nullptr || flow_.kind != FlowKind::ApplyTemplate)
     {
         flow_ = TemplateFlow{};
-        showStatus(text("Esa plantilla ya no existe"), FloatNoticeKind::Error);
+        showStatus(tr("app.templates.result.notFound"), FloatNoticeKind::Error);
         return false;
     }
     flow_.templateName = info->name;
@@ -400,11 +416,12 @@ void RackView::continueTransfer()
         {
             flow_.step = FlowStep::PickMissing;
             std::vector<ChoiceEntry> entries;
-            entries.push_back({"missing-skip", "Aplicar sin los ausentes", true, false, false});
-            entries.push_back({"missing-all", "Aplicar todo (los ausentes quedan vacíos)", true, false, false});
-            showFlowPanel(text("Faltan plugins en este equipo"), std::move(entries),
-                          text("La plantilla «" + flow_.templateName +
-                               "» usa plugins que no están instalados: " + joinWith(missing, ", ") + "."));
+            entries.push_back({"missing-skip", i18n::tr("app.templates.missing.skip"), true, false, false});
+            entries.push_back({"missing-all", i18n::tr("app.templates.missing.all"), true, false, false});
+            showFlowPanel(
+                tr("app.templates.missing.title"), std::move(entries),
+                tr("app.templates.missing.message", {{"template", std::string_view(flow_.templateName)},
+                                                     {"plugins", std::string_view(joinWith(missing, ", "))}}));
             return;
         }
         flow_.missingDecided = true;
@@ -423,9 +440,10 @@ void RackView::continueTransfer()
     {
         flow_.step = FlowStep::PickMode;
         showModePanel(append, replace,
-                      text("El canal " + append.destinationName + " ya tiene " + countText(append.destinationCount) +
-                           ". ¿Qué hago con los " + std::to_string(append.incoming) + " que llegan de " +
-                           flow_.sourceLabel + "?"));
+                      tr("app.templates.mode.message", {{"destination", std::string_view(append.destinationName)},
+                                                        {"count", append.destinationCount},
+                                                        {"incoming", append.incoming},
+                                                        {"source", std::string_view(flow_.sourceLabel)}}));
         return;
     }
     // Destino vacío: Añadir y Reemplazar son lo mismo. Si pasa del presupuesto de latencia, se pide confirmar.
@@ -435,10 +453,13 @@ void RackView::continueTransfer()
         flow_.step = FlowStep::PickMode;
         std::vector<ChoiceEntry> entries;
         entries.push_back({"mode-append",
-                           flow_.kind == FlowKind::CopyChain ? "Copiar de todos modos" : "Aplicar de todos modos", true,
-                           !append.allowed(), false});
-        showFlowPanel(text(flow_.kind == FlowKind::CopyChain ? "Copiar cadena" : "Aplicar plantilla"),
-                      std::move(entries), text(append.budgetWarning + "."));
+                           flow_.kind == FlowKind::CopyChain ? i18n::tr("app.templates.budget.copyAnyway")
+                                                             : i18n::tr("app.templates.budget.applyAnyway"),
+                           true, !append.allowed(), false});
+        showFlowPanel(flow_.kind == FlowKind::CopyChain ? tr("app.templates.budget.copyTitle")
+                                                        : tr("app.templates.apply.titleShort"),
+                      std::move(entries),
+                      tr("app.templates.budget.message", {{"warning", std::string_view(append.budgetWarning)}}));
         return;
     }
     executeFlow();
@@ -446,24 +467,28 @@ void RackView::continueTransfer()
 
 void RackView::showModePanel(const TransferPlan& append, const TransferPlan& replace, const juce::String& message)
 {
+    // Frases completas unidas con un salto de línea.
     std::string detail = message.toStdString();
     if (append.exceedsBudget)
-        detail += "\nAl final: " + append.budgetWarning + ".";
+        detail += "\n" + i18n::tr("app.templates.mode.atEnd", {{"warning", std::string_view(append.budgetWarning)}});
     if (replace.exceedsBudget)
-        detail += "\nReemplazando: " + replace.budgetWarning + ".";
+        detail +=
+            "\n" + i18n::tr("app.templates.mode.replacing", {{"warning", std::string_view(replace.budgetWarning)}});
     std::vector<ChoiceEntry> entries;
     ChoiceEntry a;
     a.id = "mode-append";
-    a.text = std::string("Añadir al final") + (append.exceedsBudget ? " (supera el presupuesto)" : "");
+    a.text = append.exceedsBudget ? i18n::tr("app.templates.mode.appendOver") : i18n::tr("app.templates.mode.append");
     a.dimmed = !append.allowed();
     entries.push_back(a);
     ChoiceEntry r;
     r.id = "mode-replace";
-    r.text = std::string("Reemplazar") + (replace.exceedsBudget ? " (supera el presupuesto)" : "");
+    r.text =
+        replace.exceedsBudget ? i18n::tr("app.templates.mode.replaceOver") : i18n::tr("app.templates.mode.replace");
     r.dimmed = !replace.allowed();
     entries.push_back(r);
-    showFlowPanel(text(flow_.kind == FlowKind::CopyChain ? "Copiar cadena a " + append.destinationName
-                                                         : "Aplicar plantilla a " + append.destinationName),
+    showFlowPanel(flow_.kind == FlowKind::CopyChain
+                      ? tr("app.templates.mode.titleCopy", {{"destination", std::string_view(append.destinationName)}})
+                      : tr("app.templates.apply.title", {{"destination", std::string_view(append.destinationName)}}),
                   std::move(entries), text(detail));
 }
 
@@ -529,7 +554,7 @@ void RackView::startFlowWork()
     const auto* info = templates_ != nullptr ? templates_->find(flow_.templateName) : nullptr;
     if (info == nullptr)
     {
-        abortFlow(text("Esa plantilla ya no existe"));
+        abortFlow(tr("app.templates.result.notFound"));
         return;
     }
     flow_.step = FlowStep::Importing;
@@ -561,11 +586,11 @@ void RackView::pumpFlow()
     {
         const auto* dst = viewOf(st, flow_.destination);
         if (dst == nullptr)
-            abortFlow(text("El canal ya no existe"));
+            abortFlow(tr("app.templates.errors.channelGone"));
         else if (dst->slots.empty())
             startFlowWork();
         else if (now - flow_.startedMs > kStepTimeoutMs)
-            abortFlow(text("El motor no quitó los plugins del canal a tiempo"));
+            abortFlow(tr("app.templates.errors.removeTimeout"));
         break;
     }
     case FlowStep::Copying:
@@ -577,18 +602,18 @@ void RackView::pumpFlow()
             finishCopy();
         else if (phase == ChainCopyJob::Phase::Failed)
         {
-            auto message = std::string("Se copiaron ") + std::to_string(flow_.job->copied()) + " de " +
-                           std::to_string(flow_.job->total()) + " plugins";
             const auto reason = describeResult(flow_.job->failure());
-            if (!reason.empty())
-                message += ": " + reason;
-            abortFlow(text(message));
+            const int done = flow_.job->copied();
+            const int total = flow_.job->total();
+            abortFlow(reason.empty() ? tr("app.templates.copy.partial", {{"done", done}, {"total", total}})
+                                     : tr("app.templates.copy.partialReason",
+                                          {{"done", done}, {"total", total}, {"reason", std::string_view(reason)}}));
         }
         break;
     }
     case FlowStep::Importing:
         if (now - flow_.startedMs > kStepTimeoutMs)
-            abortFlow(text("El motor no respondió al aplicar la plantilla"));
+            abortFlow(tr("app.templates.errors.applyTimeout"));
         break;
     case FlowStep::Dropping:
     {
@@ -631,8 +656,11 @@ void RackView::finishCopy()
         undo_.count = copied;
         undo_.label = destinationName;
     }
-    showStatus(text("Cadena copiada: " + countText(copied) + " a " + destinationName +
-                    (flow_.mode == TransferMode::Replace ? " (reemplazó a los anteriores)" : "")));
+    showStatus(
+        flow_.mode == TransferMode::Replace
+            ? tr("app.templates.copy.doneReplace",
+                 {{"count", copied}, {"destination", std::string_view(destinationName)}})
+            : tr("app.templates.copy.done", {{"count", copied}, {"destination", std::string_view(destinationName)}}));
     flow_ = TemplateFlow{};
     if (plugins_)
         plugins_->refresh();
@@ -668,7 +696,8 @@ void RackView::handleSaveResult(const ChainTransferResult& result)
     save_ = PendingSave{};
     if (!result.ok)
     {
-        showStatus(text("No se pudo guardar la plantilla: " + result.error), FloatNoticeKind::Error);
+        showStatus(tr("app.templates.save.failed", {{"error", std::string_view(result.error)}}),
+                   FloatNoticeKind::Error);
         return;
     }
     if (templates_ == nullptr)
@@ -679,10 +708,16 @@ void RackView::handleSaveResult(const ChainTransferResult& result)
         showStatus(text(describeTemplateResult(stored)), FloatNoticeKind::Error);
         return;
     }
-    std::string message =
-        "Plantilla «" + info.name + "» guardada (" + countText(static_cast<int>(info.plugins.size())) + ")";
+    // Frase y aviso del motor: dos piezas autónomas unidas con « · ».
+    std::string message = i18n::tr("app.templates.save.saved", {{"name", std::string_view(info.name)},
+                                                                {"count", static_cast<int>(info.plugins.size())}});
     if (!result.warnings.empty())
-        message += " · Aviso: " + result.warnings.front(); // p. ej. plugins sin estado
+    {
+        // WS-334 (4c): el aviso en el idioma de la interfaz si el motor mandó su causa; si no, su texto.
+        const auto warning = composeStatusListItem("chain.warning", result.warningCauses, result.warnings, 0);
+        message += " · " + i18n::tr("app.templates.save.warning",
+                                    {{"warning", std::string_view(warning)}}); // p. ej. sin estado
+    }
     // Con un aviso del motor (p. ej. plugins sin estado) el texto se ve; sin él es una confirmación.
     showStatus(text(message), result.warnings.empty() ? FloatNoticeKind::Info : FloatNoticeKind::Warning);
     templatesChanged();
@@ -692,25 +727,41 @@ void RackView::handleImportResult(const ChainTransferResult& result)
 {
     if (!result.ok)
     {
-        std::string message = "No se pudo aplicar la plantilla";
-        if (result.errorCode == "limit.pluginInstances")
-            message += ": se alcanzó el límite de plugins de la edición";
-        else if (!result.error.empty())
-            message += ": " + result.error;
-        if (flow_.removedExisting)
-            message += ". Los plugins anteriores del canal ya se habían quitado";
+        // Una clave por forma: sin detalle, con el límite de la edición o con el texto del motor, y con o sin el
+        // aviso de que los plugins anteriores ya se quitaron.
+        const bool limit = result.errorCode == "limit.pluginInstances";
+        const bool detail = !limit && !result.error.empty();
+        const bool removed = flow_.removedExisting;
+        std::string message;
+        if (limit)
+            message = removed ? i18n::tr("app.templates.apply.failedLimitRemoved")
+                              : i18n::tr("app.templates.apply.failedLimit");
+        else if (detail)
+            message =
+                removed
+                    ? i18n::tr("app.templates.apply.failedErrorRemoved", {{"error", std::string_view(result.error)}})
+                    : i18n::tr("app.templates.apply.failedError", {{"error", std::string_view(result.error)}});
+        else
+            message = removed ? i18n::tr("app.templates.apply.failedRemoved") : i18n::tr("app.templates.apply.failed");
         abortFlow(text(message));
         return;
     }
     const auto destinationName = channelDisplayName(source_.state(), flow_.destination);
-    std::string message =
-        "Plantilla «" + flow_.templateName + "» aplicada a " + destinationName + ": " + countText(result.count);
+    // Frase principal y piezas autónomas («ausentes: …», «estado no aplicado: …») unidas con « · ».
+    std::string message = i18n::tr("app.templates.apply.done", {{"name", std::string_view(flow_.templateName)},
+                                                                {"destination", std::string_view(destinationName)},
+                                                                {"count", result.count}});
     const bool dropping = flow_.dropMissing && !result.missing.empty();
     if (!result.missing.empty())
-        message += dropping ? " · sin los ausentes: " + joinWith(result.missing, ", ")
-                            : " · ausentes: " + joinWith(result.missing, ", ");
+    {
+        const auto names = joinWith(result.missing, ", ");
+        message +=
+            " · " + (dropping ? i18n::tr("app.templates.apply.missingDropped", {{"names", std::string_view(names)}})
+                              : i18n::tr("app.templates.apply.missingList", {{"names", std::string_view(names)}}));
+    }
     if (!result.stateNotImported.empty())
-        message += " · estado no aplicado: " + joinWith(result.stateNotImported, ", ");
+        message += " · " + i18n::tr("app.templates.apply.stateNot",
+                                    {{"names", std::string_view(joinWith(result.stateNotImported, ", "))}});
     // Ausentes o sin estado: algo no quedó como en la plantilla y conviene verlo; si no, es una confirmación.
     showStatus(text(message), result.missing.empty() && result.stateNotImported.empty() ? FloatNoticeKind::Info
                                                                                         : FloatNoticeKind::Warning);
@@ -744,14 +795,14 @@ bool RackView::beginSaveTemplate(ChannelId channel)
 {
     if (templates_ == nullptr)
     {
-        showStatus(text("Las plantillas aún no están conectadas"), FloatNoticeKind::Error);
+        showStatus(tr("app.templates.notConnected"), FloatNoticeKind::Error);
         return false;
     }
     const auto& st = source_.state();
     const auto* view = viewOf(st, channel);
     if (view == nullptr || view->slots.empty())
     {
-        showStatus(text("El canal no tiene plugins que guardar"), FloatNoticeKind::Error);
+        showStatus(tr("app.templates.save.noPlugins"), FloatNoticeKind::Error);
         return false;
     }
     if (!entry_)
@@ -761,14 +812,16 @@ bool RackView::beginSaveTemplate(ChannelId channel)
         addChildComponent(*entry_);
     }
     TextEntryPanel::Config config;
-    config.title = text("Guardar la cadena como plantilla");
-    config.summary = text(transferSummary(static_cast<int>(view->slots.size()), chainLatencyMs(*view), st.sampleRate) +
-                          ". Incluye el estado actual de cada plugin (se pide al plugin al guardar).");
-    config.nameLabel = text("Nombre");
+    config.title = tr("app.templates.save.title");
+    config.summary = tr("app.templates.save.summary",
+                        {{"summary", std::string_view(transferSummary(static_cast<int>(view->slots.size()),
+                                                                      chainLatencyMs(*view), st.sampleRate))}});
+    config.nameLabel = tr("app.templates.save.nameLabel");
     config.initialName = text(templates_->suggestName(
-        view->name.empty() ? "Canal " + toString(channel).substr(2) : view->name, currentDateText()));
+        view->name.empty() ? i18n::tr("app.default.channel", {{"n", toString(channel).substr(2)}}) : view->name,
+        currentDateText()));
     config.withDescription = true;
-    config.confirmText = text("Guardar");
+    config.confirmText = tr("app.templates.save.confirm");
     entry_->onSubmit = [this, channel](const juce::String& name, const juce::String& description)
     { return submitSaveTemplate(channel, name, description); };
     entry_->onCancel = {};
@@ -781,18 +834,18 @@ bool RackView::beginSaveTemplate(ChannelId channel)
 juce::String RackView::submitSaveTemplate(ChannelId channel, const juce::String& name, const juce::String& description)
 {
     if (templates_ == nullptr)
-        return text("Las plantillas aún no están conectadas");
+        return tr("app.templates.notConnected");
     const auto check = templates_->checkName(name.toStdString());
     if (check != TemplateResult::Ok)
         return text(describeTemplateResult(check));
     if (save_.active)
-        return text("Ya se está guardando otra plantilla");
+        return tr("app.templates.save.busy");
     const auto& st = source_.state();
     const auto* view = viewOf(st, channel);
     if (view == nullptr || view->slots.empty())
-        return text("El canal ya no tiene plugins");
+        return tr("app.templates.save.channelEmpty");
     if (!templates_->ensureFolder())
-        return text("No se pudo crear la carpeta de plantillas");
+        return tr("app.templates.save.folderFailed");
 
     TemplateInfo info;
     info.name = name.trim().toStdString();
@@ -820,10 +873,10 @@ juce::String RackView::submitSaveTemplate(ChannelId channel, const juce::String&
     {
         save_ = PendingSave{};
         const auto reason = describeResult(r);
-        return text(reason.empty() ? std::string("No se pudo guardar la plantilla") : reason);
+        return text(reason.empty() ? i18n::tr("app.templates.save.failedPlain") : reason);
     }
     if (save_.active)
-        showStatus(text("Guardando la plantilla…"));
+        showStatus(tr("app.templates.save.saving"));
     return {};
 }
 
@@ -855,6 +908,10 @@ void RackView::templatesChanged()
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Acciones de prueba y de captura
+// WS-308 (declaradas): `tplname`, `tpldesc`, `tplsave`, `tplcancel`, `tplopen`, `tplapply` y `copychain`. Las usan los
+// tests y los arneses de captura por `RackView::runAction`; sus respuestas («ok», «sin panel», «no se pudo abrir»,
+// «rechazado: …») son códigos de diagnóstico en español, no texto de la interfaz: no se traducen y ninguna pantalla los
+// muestra. El motivo de «rechazado» sí es un texto del panel (ya traducido).
 // ---------------------------------------------------------------------------------------------------------------------
 std::optional<std::string> RackView::runTemplateAction(const juce::StringArray& parts)
 {

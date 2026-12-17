@@ -2,6 +2,9 @@
 
 #include "backlinedsp/ui/rack/ShowModePolicy.h"
 
+#include "backlinedsp/i18n/I18n.h"
+#include "backlinedsp/ui/rack/EngineText.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -17,17 +20,50 @@ std::string settingsSectionTitle(SettingsSection section)
     switch (section)
     {
     case SettingsSection::Midi:
-        return "MIDI";
+        return i18n::tr("app.settings.section.midi");
     case SettingsSection::Tablet:
-        return "Tablet";
+        return i18n::tr("app.settings.section.tablet");
     case SettingsSection::Appearance:
-        return "Apariencia";
+        return i18n::tr("app.settings.section.appearance");
+    case SettingsSection::Language:
+        return i18n::tr("app.settings.section.language");
     case SettingsSection::Plugins:
-        return "Plugins";
+        return i18n::tr("app.settings.section.plugins");
     case SettingsSection::Data:
-        return "Datos y sesión";
+        return i18n::tr("app.settings.section.data");
     }
     return {};
+}
+
+const char* settingsSectionName(SettingsSection section) noexcept
+{
+    switch (section)
+    {
+    case SettingsSection::Midi:
+        return "midi";
+    case SettingsSection::Tablet:
+        return "tablet";
+    case SettingsSection::Appearance:
+        return "appearance";
+    case SettingsSection::Language:
+        return "language";
+    case SettingsSection::Plugins:
+        return "plugins";
+    case SettingsSection::Data:
+        return "data";
+    }
+    return "midi";
+}
+
+std::optional<SettingsSection> settingsSectionFromName(std::string_view name) noexcept
+{
+    for (std::size_t i = 0; i < kSettingsSectionCount; ++i)
+    {
+        const auto section = static_cast<SettingsSection>(i);
+        if (name == settingsSectionName(section))
+            return section;
+    }
+    return std::nullopt;
 }
 
 bool settingsEditable(bool showMode) noexcept
@@ -37,33 +73,38 @@ bool settingsEditable(bool showMode) noexcept
 
 std::string settingsLockText(bool showMode)
 {
-    return settingsEditable(showMode) ? std::string{}
-                                      : std::string("Modo SHOW activo: Ajustes está en sólo lectura. "
-                                                    "Desactiva el modo SHOW para cambiar algo.");
+    return settingsEditable(showMode) ? std::string{} : i18n::tr("app.settings.lock");
 }
 
 // ---- MIDI ----------------------------------------------------------------------------------------------------------
 
 std::string describeMidiSource(const MidiSource& source)
 {
-    std::string kind;
+    // Una clave por forma (tipo × canal concreto o cualquiera × con o sin banco): nada de trozos unidos.
+    const bool anyChannel = source.channel == 0;
+    const bool withBank = source.bank.has_value();
+    std::string_view key;
     switch (source.kind)
     {
     case MidiSourceKind::ProgramChange:
-        kind = "PC ";
+        key = anyChannel
+                  ? (withBank ? "app.settings.midi.source.pc.anyChannelBank" : "app.settings.midi.source.pc.anyChannel")
+                  : (withBank ? "app.settings.midi.source.pc.channelBank" : "app.settings.midi.source.pc.channel");
         break;
     case MidiSourceKind::Note:
-        kind = "Nota ";
+        key = anyChannel
+                  ? (withBank ? "app.settings.midi.source.note.anyChannelBank"
+                              : "app.settings.midi.source.note.anyChannel")
+                  : (withBank ? "app.settings.midi.source.note.channelBank" : "app.settings.midi.source.note.channel");
         break;
     case MidiSourceKind::ControlChange:
-        kind = "CC ";
+        key = anyChannel
+                  ? (withBank ? "app.settings.midi.source.cc.anyChannelBank" : "app.settings.midi.source.cc.anyChannel")
+                  : (withBank ? "app.settings.midi.source.cc.channelBank" : "app.settings.midi.source.cc.channel");
         break;
     }
-    std::string text = kind + std::to_string(source.number) + " · ";
-    text += source.channel == 0 ? std::string("cualquier canal") : "canal " + std::to_string(source.channel);
-    if (source.bank)
-        text += " · banco " + std::to_string(*source.bank);
-    return text;
+    // i18n-keys: app.settings.midi.source.*
+    return i18n::tr(key, {{"number", source.number}, {"channel", source.channel}, {"bank", source.bank.value_or(0)}});
 }
 
 std::vector<std::uint32_t> snapshotBindingIds(const ControlInfo& control, SnapshotId snapshot)
@@ -100,12 +141,12 @@ std::vector<SnapshotBindingRow> snapshotBindingRows(const RackState& state, std:
         else if (snapshot.trigger)
         {
             row.origin = SnapshotBindingRow::Origin::Trigger;
-            row.text = "PC " + std::to_string(snapshot.trigger->program) + " · canal " +
-                       std::to_string(snapshot.trigger->channel);
+            row.text = i18n::tr("app.settings.midi.trigger",
+                                {{"program", snapshot.trigger->program}, {"channel", snapshot.trigger->channel}});
         }
         else
         {
-            row.text = "Sin asignar";
+            row.text = i18n::tr("app.settings.midi.unassigned");
         }
         rows.push_back(std::move(row));
     }
@@ -135,28 +176,29 @@ MidiSectionView describeMidi(const RackState& state, const std::vector<MidiDevic
     if (!linked)
     {
         view.indicator = MidiIndicator::Warning;
-        view.status = "Sin enlace con el motor: no se sabe el estado de la entrada MIDI.";
+        view.status = i18n::tr("app.mapping.midi.noLink");
     }
     else if (control.midiDevice.empty())
     {
         view.indicator = MidiIndicator::Idle;
-        view.status = "Sin dispositivo MIDI. Elige uno de la lista para recibir Program Change.";
+        view.status = i18n::tr("app.mapping.midi.noDevice");
     }
     else if (control.midiOpen)
     {
         view.indicator = MidiIndicator::Ok;
-        view.status = "Conectado: " + shown;
+        view.status = i18n::tr("app.mapping.midi.connected", {{"device", std::string_view(shown)}});
     }
     else
     {
         view.indicator = MidiIndicator::Warning;
-        view.status = "No encontrado: " + shown + ". Conéctalo y pulsa «Buscar dispositivos».";
+        view.status = i18n::tr("app.mapping.midi.notFound", {{"device", std::string_view(shown)}});
     }
-    view.error = control.lastError;
+    // WS-334 (3b): sólo se muestra; la causa del motor en el idioma de la interfaz o, sin ella, su texto tal cual
+    view.error = composeStatusText("control.lastError", control.lastErrorCause, control.lastError);
     view.learnArmed = control.learnArmed;
     if (control.learnArmed)
-        view.learnLine = learning ? "Esperando MIDI… envía el Program Change que quieres para este cue."
-                                  : "Hay un aprendizaje MIDI en curso (30 s como máximo).";
+        view.learnLine =
+            learning ? i18n::tr("app.settings.midi.learn.waiting") : i18n::tr("app.settings.midi.learn.running");
     view.rows = snapshotBindingRows(state, learning);
     return view;
 }
@@ -199,13 +241,13 @@ std::string textScaleLabel(TextScale scale)
     switch (scale)
     {
     case TextScale::Normal:
-        return "Normal";
+        return i18n::tr("app.settings.textScale.normal");
     case TextScale::Large:
-        return "Grande";
+        return i18n::tr("app.settings.textScale.large");
     case TextScale::XLarge:
-        return "Muy grande";
+        return i18n::tr("app.settings.textScale.xlarge");
     }
-    return "Normal";
+    return i18n::tr("app.settings.textScale.normal");
 }
 
 std::string densityLabel(Density density)
@@ -213,24 +255,38 @@ std::string densityLabel(Density density)
     switch (density)
     {
     case Density::Compact:
-        return "Compacto";
+        return i18n::tr("app.settings.density.compact");
     case Density::Normal:
-        return "Normal";
+        return i18n::tr("app.settings.density.normal");
     case Density::Touch:
-        return "Táctil";
+        return i18n::tr("app.settings.density.touch");
     }
-    return "Normal";
+    return i18n::tr("app.settings.density.normal");
 }
 
 std::string themeLabel(ThemeMode mode)
 {
-    // Los nombres salen de tools/themes/themes.json (los dos clásicos: «Clásico oscuro» y «Clásico claro»).
-    return gen::kThemeLabels[themeIndex(mode)];
+    // Los nombres van al catálogo (`app.theme.*`, en el orden de `enum class ThemeMode`); `gen::kThemeLabels`
+    // (themes.json) conserva el nombre en español para la galería de diseño y las herramientas.
+    switch (mode)
+    {
+    case ThemeMode::Dark:
+        return i18n::tr("app.theme.dark");
+    case ThemeMode::Light:
+        return i18n::tr("app.theme.light");
+    case ThemeMode::Estudio:
+        return i18n::tr("app.theme.estudio");
+    case ThemeMode::Escenario:
+        return i18n::tr("app.theme.escenario");
+    case ThemeMode::Consola:
+        return i18n::tr("app.theme.consola");
+    }
+    return i18n::tr("app.theme.dark");
 }
 
 std::string themeSettingsLabel(ThemeMode mode)
 {
-    return mode == ThemeMode::Consola ? themeLabel(mode) + " (v2)" : themeLabel(mode);
+    return mode == ThemeMode::Consola ? i18n::tr("app.theme.consolaV2") : themeLabel(mode);
 }
 
 const char* themeName(ThemeMode mode) noexcept
@@ -271,6 +327,7 @@ bool UiPrefs::load()
     pluginFaderSizeNormal.reset();
     pluginFaderSizeTouch.reset();
     rackBank.reset();
+    language.reset();
     pins_.clear();
     floats_.clear();
     fileExisted_ = false;
@@ -333,7 +390,10 @@ bool UiPrefs::load()
         }
         if (const auto it = json.find("rackBank");
             it != json.end() && it->is_string() && !it->get<std::string>().empty())
-            rackBank = it->get<std::string>();                                          // WS-225 (a)
+            rackBank = it->get<std::string>(); // WS-225 (a)
+        if (const auto it = json.find("language");
+            it != json.end() && it->is_string() && !it->get<std::string>().empty())
+            language = it->get<std::string>();                                          // WS-295 (d)
         if (const auto it = json.find("floating"); it != json.end() && it->is_object()) // WS-113
             for (const auto& entry : it->items())
             {
@@ -388,6 +448,7 @@ bool UiPrefs::load()
         pluginFaderSizeNormal.reset();
         pluginFaderSizeTouch.reset();
         rackBank.reset();
+        language.reset();
         pins_.clear();
         floats_.clear();
         return false;
@@ -431,6 +492,8 @@ bool UiPrefs::save() const
     }
     if (rackBank && !rackBank->empty())
         json["rackBank"] = *rackBank; // WS-225 (a)
+    if (language && !language->empty())
+        json["language"] = *language; // WS-295 (d)
     if (!floats_.empty())             // WS-113
     {
         nlohmann::json floating = nlohmann::json::object();
@@ -548,6 +611,15 @@ ThemeMode defaultThemeFor(const UiPrefs& prefs, ThemeMode freshDefault) noexcept
     return prefs.fileExisted() ? UiPrefs::kLegacyDefaultTheme : freshDefault;
 }
 
+std::string resolveStartupLanguage(std::optional<std::string_view> commandLine, const UiPrefs& prefs,
+                                   std::span<const std::string> systemLanguages)
+{
+    std::optional<std::string_view> preference;
+    if (prefs.language)
+        preference = std::string_view(*prefs.language);
+    return i18n::resolveInitial(commandLine, preference, systemLanguages);
+}
+
 Appearance resolveAppearance(const AppearanceRequest& commandLine, const UiPrefs& prefs, Appearance defaults)
 {
     Appearance out = defaults;
@@ -576,9 +648,18 @@ Appearance resolveAppearance(const AppearanceRequest& commandLine, const UiPrefs
 
 std::string describeVersions(const DataInfo& info)
 {
-    const auto app = info.appVersion.empty() ? std::string("desconocida") : info.appVersion;
-    const auto engine = info.engineVersion.empty() ? std::string("desconocida") : info.engineVersion;
-    return "Aplicación " + app + " · motor " + engine;
+    // Una clave por combinación (versión conocida o desconocida de la aplicación y del motor).
+    const bool appKnown = !info.appVersion.empty();
+    const bool engineKnown = !info.engineVersion.empty();
+    const std::string_view app = info.appVersion;
+    const std::string_view engine = info.engineVersion;
+    if (appKnown && engineKnown)
+        return i18n::tr("app.settings.data.versions", {{"app", app}, {"engine", engine}});
+    if (engineKnown)
+        return i18n::tr("app.settings.data.versions.appUnknown", {{"engine", engine}});
+    if (appKnown)
+        return i18n::tr("app.settings.data.versions.engineUnknown", {{"app", app}});
+    return i18n::tr("app.settings.data.versions.bothUnknown");
 }
 
 std::string nativePathText(const std::string& path, char separator)
@@ -592,6 +673,6 @@ std::string nativePathText(const std::string& path, char separator)
 
 std::string describeSessionPath(const DataInfo& info)
 {
-    return info.sessionPath.empty() ? std::string("Sesión nueva, sin guardar") : info.sessionPath;
+    return info.sessionPath.empty() ? i18n::tr("app.settings.data.newSession") : info.sessionPath;
 }
 } // namespace backlinedsp::ui

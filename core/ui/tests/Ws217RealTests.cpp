@@ -3,6 +3,7 @@
 // de la Cadena. Sin ventanas reales y sin entrada simulada. Lo que se cuenta sale por «[08]» para la evidencia. Nombres
 // de caso sólo ASCII (ctest/Windows).
 
+#include "OutcomeSupport.h"
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/ChainView.h"
@@ -140,6 +141,7 @@ TEST_CASE_METHOD(JuceFixture, "ws217 real: Quitar envio on an own Send node remo
     std::cout << "[08] 1. canal con nodo Send propio: " << chain->state().nodes.size() << " nodos, "
               << chain->state().edges.size() << " cables\n";
 
+    const auto outcomesMark = rig.outcomes.size();
     chain->openMenu(send);
     REQUIRE(chain->overlayOpen());
     REQUIRE(chain->chooseEntry("remove-send"));
@@ -150,7 +152,8 @@ TEST_CASE_METHOD(JuceFixture, "ws217 real: Quitar envio on an own Send node remo
     // La orden que corresponde a un nodo propio es routing.removeNode; ninguna send.remove sin destino.
     CHECK(rig.count("routing.removeNode") == 1);
     CHECK(rig.count("send.remove") == 0);
-    CHECK(rig.outcomes.back().errorCode.empty());
+    // WS-316: la respuesta de SU orden, no la última de la lista (puede ser un aviso del motor).
+    (void)backlinedsp::testing::expectAnswer(rig, "routing.removeNode", outcomesMark);
     const auto& st = chain->state();
     CHECK_FALSE(touches(st, send)); // ningún cable colgando
     CHECK(hasEdge(st, makeNodeId(NodeSpace::ChannelInput, 2), makeNodeId(NodeSpace::ChannelPre, 2))); // la señal sigue
@@ -171,12 +174,14 @@ TEST_CASE_METHOD(JuceFixture, "ws217 real: Quitar union with one input keeps the
     CHECK(hasEdge(chain->state(), pl1, join));
     CHECK(hasEdge(chain->state(), join, pl2));
 
+    const auto outcomesMark = rig.outcomes.size();
     chain->openMenu(join);
     REQUIRE(chain->chooseEntry("remove-sum"));
     REQUIRE(rig.waitFor([&] { return chain->state().findNode(join) == nullptr; }));
     REQUIRE(rig.waitFor([&] { return rig.count("routing.removeNode") == 1; })); // WS-270 r2: espera la respuesta
     CHECK(rig.count("routing.removeNode") == 1);
-    CHECK(rig.outcomes.back().errorCode.empty());
+    (void)backlinedsp::testing::expectAnswer(rig, "routing.removeNode",
+                                             outcomesMark); // WS-316: la respuesta de SU orden
     const auto& st = chain->state();
     CHECK(hasEdge(st, pl1, pl2)); // antes de la correccion: la senal quedaba cortada entre pl1 y pl2
     std::cout << "[08] 3. union de una entrada quitada: pl1 -> pl2 conectados, " << st.edges.size() << " cables\n";

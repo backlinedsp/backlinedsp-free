@@ -46,4 +46,9 @@ EngineOwnership currentEngineOwnership(bool launchedByUs);
 /// abandonado (su destructor no lo mata). @thread main @blocking sí (hasta ~ waitChild o waitLock)
 ExitReport closeEngineOnExit(ProtocolRackSource& source, EngineProcess& process, EngineOwnership ownership,
                              const ExitOptions& options = {});
+
+/// WS-344: despedida de una interfaz que se reinicia (cambio de idioma) y deja la suya a otra: `bye` (el motor sabe que
+/// no es una caída: sin pérdida ni relanzamiento) y NADA de `engine.shutdown`; un hijo propio se abandona (su
+/// destructor no lo mata). El motor sigue y el audio no se corta. @thread main @blocking no
+ExitReport closeEngineForRestart(ProtocolRackSource& source, EngineProcess& process);
 } // namespace backlinedsp::ui

@@ -7,8 +7,10 @@ import { Connection, PLUGIN_LOAD_TIMEOUT_MS, type ConnStatus, type SocketLike } 
 import { diagnosticsFileName, diagnosticsMime, downloadTextFile, parseDiagnosticsReport } from './diagnostics';
 import { isLockedByShowMode } from './showPolicy';
 import { noticeText } from './listen';
+import { composeEngineText } from './engineText';
 import { logToast, pushToast, type ToastItem } from './toasts';
-import { PANIC_ARM_TEXT, PANIC_OFFLINE_TEXT, PanicTapGate, type PanicClock } from './panic';
+import { PanicTapGate, type PanicClock } from './panic';
+import { t } from './i18n';
 import { parseCatalog, projectScan, type ScanView } from './library';
 import { METER_POINTS, METER_RATE_HZ, MeterBus, parseMeters } from './meters';
 import { ThumbnailCache } from './thumbnails';
@@ -55,34 +57,45 @@ export interface StoreOptions {
   now?: () => number;
 }
 
-/** Texto en español para un código de error del protocolo. */
-export function describeError(error: ErrorInfo): string {
-  switch (error.code) {
+/** Texto propio del remoto para los códigos que ya traduce (textos cortos de tableta); `null` si el código no tiene. */
+function ownErrorText(code: string): string | null {
+  switch (code) {
     case 'show.locked':
-      return 'Bloqueado por el modo SHOW. Desactívalo para hacer este cambio.';
+      return t('remote.error.showLocked');
     case 'limit.remoteClients':
-      return 'Sólo 1 remoto en Free: ya hay otro conectado.';
+      return t('remote.error.remoteClients');
     case 'limit.pluginInstances':
-      return 'Se alcanzó el límite de plugins de esta edición. Quita alguno antes de añadir otro.';
-    case 'plugin.loadFailed':
-      return error.message || 'El motor no pudo cargar el plugin.';
+      return t('remote.error.pluginInstances');
     case 'plugin.layoutUnsupported':
-      return 'Este plugin no admite el ancho (mono o estéreo) de este canal.';
+      return t('remote.error.pluginLayoutUnsupported');
     case 'engine.busy':
-      return 'El motor está ocupado con otra operación (¿un escaneo en marcha?).';
+      return t('remote.error.engineBusy');
     case 'notFound.plugin':
-      return 'El plugin ya no está en el catálogo. Vuelve a escanear.';
+      return t('remote.error.pluginNotFound');
     case 'auth.invalidToken':
-      return 'Token no válido. Cópialo de nuevo desde la app de escritorio.';
+      return t('remote.error.invalidToken');
     case 'auth.keyChanged':
-      return 'El motor se reinició con otra llave: escanea el QR de nuevo.';
+      return t('remote.error.keyChanged');
     case 'auth.originRejected':
-      return 'El motor no admite esta página (origen no permitido).';
+      return t('remote.error.originRejected');
     case 'protocol.versionMismatch':
-      return 'Esta versión del remoto no es compatible con el motor.';
+      return t('remote.error.versionMismatch');
     default:
-      return error.message || error.code;
+      return null;
   }
+}
+
+/**
+ * Texto de un error del protocolo en el idioma del remoto (WS-334 c4). Orden: 1) la clave propia `remote.error.*` de los
+ * códigos que ya traduce; 2) el texto compuesto con `args` y el catálogo del motor; 3) el `message` del motor (español);
+ * 4) el `code`. Excepción: `plugin.loadFailed` va «compuesto → `message` → `remote.error.pluginLoadFailed`», porque el
+ * `message` lleva el detalle del plugin. Lo que dicen el plugin, el driver o el sistema no se traduce.
+ */
+export function describeError(error: ErrorInfo): string {
+  if (error.code === 'plugin.loadFailed') {
+    return composeEngineText('error', error.code, error.args, error.message) || t('remote.error.pluginLoadFailed');
+  }
+  return ownErrorText(error.code) ?? (composeEngineText('error', error.code, error.args, error.message) || error.code);
 }
 
 const THROTTLE_MS = 30;
@@ -241,7 +254,7 @@ export class RemoteStore {
 
   /** Envía un comando y devuelve su `result` tal cual (ok o con error), sin avisos. Rechaza si no hay conexión. */
   request(type: string, data: Record<string, unknown> = {}, timeoutMs?: number): Promise<ResultData> {
-    if (!this.connection) return Promise.reject(new Error('Sin conexión con el motor'));
+    if (!this.connection) return Promise.reject(new Error(t('remote.error.noLink')));
     return this.connection.request(type, data, timeoutMs);
   }
 
@@ -251,7 +264,7 @@ export class RemoteStore {
     try {
       const result = await this.connection.request(type, data, timeoutMs);
       if (!result.ok) {
-        this.toast('error', result.error ? describeError(result.error) : 'El motor rechazó el comando', type === 'panic.set');
+        this.toast('error', result.error ? describeError(result.error) : t('remote.error.rejected'), type === 'panic.set');
         return null;
       }
       return result;
@@ -273,17 +286,17 @@ export class RemoteStore {
     if (!result) return null;
     const report = parseDiagnosticsReport(result.data);
     if (!report) {
-      this.toast('error', 'El motor respondió con un informe ilegible');
+      this.toast('error', t('remote.diagnostics.unreadable'));
       return null;
     }
     const fileName = diagnosticsFileName(now, report.format);
     try {
       save(fileName, report.text, diagnosticsMime(report.format));
     } catch (error) {
-      this.toast('error', `No se pudo guardar el informe: ${error instanceof Error ? error.message : String(error)}`);
+      this.toast('error', t('remote.diagnostics.saveFailed', { reason: error instanceof Error ? error.message : String(error) }));
       return null;
     }
-    this.toast('info', `Informe descargado: ${fileName}`);
+    this.toast('info', t('remote.diagnostics.downloaded', { file: fileName }));
     return fileName;
   }
 
@@ -391,7 +404,7 @@ export class RemoteStore {
   panicTap(): void {
     if (this.model.status !== 'connected') {
       this.panicGate.reset();
-      this.toast('error', PANIC_OFFLINE_TEXT, true);
+      this.toast('error', t('remote.panic.toast.offline'), true);
       return;
     }
     switch (this.panicGate.tap(this.model.rack.panic.on, this.now())) {
@@ -399,7 +412,7 @@ export class RemoteStore {
         void this.setPanic(true);
         break;
       case 'arm':
-        this.toast('info', PANIC_ARM_TEXT, true);
+        this.toast('info', t('remote.panic.toast.arm'), true);
         break;
       case 'off':
         void this.setPanic(false);

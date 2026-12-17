@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/EngineProcess.h"
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/protocol/Commands.h"
 #include "backlinedsp/protocol/ProtocolServer.h"
 #include "protocol/EngineClient.h"
@@ -109,13 +110,14 @@ bool EngineProcess::launch(const juce::File& executable, const std::filesystem::
                            const std::string& token, bool relaunchUi)
 {
     kill(); // un reintento sustituye al hijo anterior
+    const auto path = executable.getFullPathName().toStdString();
 #if !defined(_WIN32)
     // WS-240: en POSIX juce::ChildProcess::start hace fork + exec y devuelve true aunque el exec falle (el hijo sale
     // con 255 al instante): un ejecutable que no existe o no se puede ejecutar se rechaza aquí, con el mismo motivo que
     // en Windows (allí CreateProcess falla y start devuelve false).
     if (!executable.existsAsFile() || ::access(executable.getFullPathName().toRawUTF8(), X_OK) != 0)
     {
-        error = "No se pudo lanzar el motor (" + executable.getFullPathName().toStdString() + ")";
+        error = i18n::tr("app.shell.engine.launchFailed", {{"path", std::string_view(path)}});
         return false;
     }
 #endif
@@ -134,7 +136,7 @@ bool EngineProcess::launch(const juce::File& executable, const std::filesystem::
     if (!started)
     {
         process_.reset();
-        error = "No se pudo lanzar el motor (" + executable.getFullPathName().toStdString() + ")";
+        error = i18n::tr("app.shell.engine.launchFailed", {{"path", std::string_view(path)}});
         return false;
     }
     drain_ = std::make_unique<Drain>(*process_);

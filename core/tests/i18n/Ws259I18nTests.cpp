@@ -2,6 +2,7 @@
 // Las carpetas de usuario de estos tests viven SIEMPRE dentro de `build/` (BACKLINEDSP_TEST_SCRATCH_259).
 // El listener de Catch2 (support/I18nTestListener.cpp) llama a resetForTests() antes de cada caso.
 #include "backlinedsp/i18n/I18n.h"
+#include "backlinedsp/i18n/detail/Testing.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -19,6 +20,15 @@ namespace fs = std::filesystem;
 
 namespace
 {
+/// WS-344: el inglés ya está publicado (`i18n/languages.json`). Los casos que fijan la lógica de «lo publicado» con
+/// SÓLO el español, como cuando se escribieron, lo piden así (el listener de Catch2 vuelve al estado de fábrica antes
+/// de cada caso).
+void onlySpanishPublished()
+{
+    i18n::detail::setEmbeddedLanguagesForTests(
+        R"({"es":{"decimal":",","listAnd":"y","name":"Español","official":true,"plural":"es","spaceBeforePercent":true}})");
+}
+
 constexpr std::int64_t I64(std::int64_t v)
 {
     return v;
@@ -101,19 +111,29 @@ TEST_CASE("ws259 la biblioteca arranca en espanol sin llamar a setLanguage (CA1,
     REQUIRE_FALSE(i18n::has("app.no.existe"));
 }
 
-TEST_CASE("ws259 solo es esta publicado: available y resolveInitial dan es (CA10)", "[ws259][i18n]")
+TEST_CASE("ws259 es y en estan publicados: available y resolveInitial (CA10, WS-344)", "[ws259][i18n]")
 {
+    // WS-344 (D9 de WS-221): el inglés sale publicado, sin revisor nativo (`official` = false), con su nombre
+    // «English».
     const auto langs = i18n::available();
-    REQUIRE(langs.size() == 1);
-    CHECK(langs[0].code == "es");
-    CHECK(langs[0].nativeName == "Español");
-    CHECK(langs[0].official);
-    CHECK(langs[0].coverage == 1.0);
+    REQUIRE(langs.size() == 2);
+    CHECK(langs[0].code == "en");
+    CHECK(langs[0].nativeName == "English");
+    CHECK_FALSE(langs[0].official);
+    CHECK(langs[0].coverage > 0.99); // casi todo el español (la ayuda en pantalla aún no tiene en.json)
+    CHECK(langs[1].code == "es");
+    CHECK(langs[1].nativeName == "Español");
+    CHECK(langs[1].official);
+    CHECK(langs[1].coverage == 1.0);
 
     const std::vector<std::string> sys = {"en-US", "fr-FR"};
-    CHECK(i18n::resolveInitial(std::nullopt, std::nullopt, sys) == "es");
-    CHECK(i18n::resolveInitial("en", "de", sys) == "es");
-    CHECK(i18n::resolveInitial(std::nullopt, std::nullopt, {}) == "es");
+    CHECK(i18n::resolveInitial(std::nullopt, std::nullopt, sys) == "en"); // el sistema en inglés ya lo elige
+    CHECK(i18n::resolveInitial("en", "de", sys) == "en");
+    CHECK(i18n::resolveInitial("xx", "de", sys) == "en"); // sin catálogo: la preferencia no existe, manda el sistema
+    CHECK(i18n::resolveInitial(std::nullopt, "en", sys) == "en");
+    CHECK(i18n::resolveInitial(std::nullopt, "es", sys) == "es");        // la preferencia manda sobre el sistema
+    CHECK(i18n::resolveInitial(std::nullopt, std::nullopt, {}) == "en"); // la reserva es en (ADR-0019 §14)
+    CHECK(i18n::resolveInitial(std::nullopt, "fr", {}) == "en");
     CHECK(i18n::resolveInitial("ES", std::nullopt, {}) == "es");
     CHECK(i18n::resolveInitial(std::nullopt, "es_ES", {}) == "es");
     CHECK(i18n::language() == "es"); // resolveInitial es pura
@@ -262,6 +282,7 @@ TEST_CASE("ws259 qps-ploc alarga el texto un 30 por ciento y respeta los marcado
 
 TEST_CASE("ws259 la carpeta de usuario pisa claves y anade un idioma (CA7)", "[ws259][i18n]")
 {
+    onlySpanishPublished();
     const auto dir = scratch("usuario");
     writeFile(dir / "app" / "es.json", R"({"app.rack.channel.remove":"Eliminar canal"})");
     writeFile(dir / "app" / "gl.json", R"({"app.rack.channel.remove":"Quitar canle"})");
@@ -279,14 +300,34 @@ TEST_CASE("ws259 la carpeta de usuario pisa claves y anade un idioma (CA7)", "[w
     const auto gl = std::find_if(langs.begin(), langs.end(), [](const i18n::Language& l) { return l.code == "gl"; });
     REQUIRE(gl != langs.end());
     CHECK_FALSE(gl->official);
-    CHECK(gl->coverage == Catch::Approx(2.0 / 9.0)); // 2 de las 9 claves del español
+    // WS-300 (excepción a X2 autorizada): el total ya no es un 9 fijo. Se cuenta aparte, con las líneas
+    // «"clave": …» de los es.json del repositorio (no con la biblioteca que se prueba).
+    std::size_t esKeys = 0;
+    for (const char* domain : {"app", "help", "engine", "remote"})
+    {
+        std::ifstream in(fs::path(BACKLINEDSP_I18N_SRC) / domain / "es.json", std::ios::binary);
+        for (std::string line; std::getline(in, line);)
+        {
+            const auto first = line.find_first_not_of(" \t");
+            if (first != std::string::npos && line[first] == '"' && line.find("\": ", first) != std::string::npos)
+                ++esKeys;
+        }
+    }
+    REQUIRE(esKeys >= 9);
+    CHECK(gl->coverage == Catch::Approx(2.0 / static_cast<double>(esKeys))); // 2 claves del gallego entre las de es
     CHECK(i18n::tr("app.chain.toPa", {{"latency", "x"}}) == "Hasta la PA x");
+
+    // WS-304 (excepción a X2 autorizada): la reserva es gl -> en -> es (ADR-0019 §6). Lo que da `en` para una clave
+    // que `gl` no tiene se mide en el propio `en`, así el valor no depende de qué idiomas haya.
+    REQUIRE(i18n::setLanguage("en"));
+    const auto enShort = i18n::tr("app.rack.channel.remove.short");
+    REQUIRE(enShort.rfind("\xE2\x9F\xA6", 0) != 0); // no es una clave perdida
 
     REQUIRE(i18n::setLanguage("gl"));
     CHECK(i18n::tr("app.rack.channel.remove") == "Quitar canle");
     CHECK(i18n::tr("help.topbar.cue-prev") == "Recupera o cue anterior.");
-    CHECK(i18n::tr("app.rack.channel.remove.short") == "Quitar"); // cae al español
-    CHECK(i18n::resolveInitial(std::nullopt, "gl", {}) == "gl");  // un idioma de la carpeta de usuario se puede elegir
+    CHECK(i18n::tr("app.rack.channel.remove.short") == enShort); // gl no la tiene: cae a en (y, si falta, a es)
+    CHECK(i18n::resolveInitial(std::nullopt, "gl", {}) == "gl"); // un idioma de la carpeta de usuario se puede elegir
     CHECK(i18n::resolveInitial(std::nullopt, "fr", {}) == "es");
 
     REQUIRE_FALSE(i18n::setLanguage("zz"));
@@ -401,9 +442,13 @@ TEST_CASE("ws259 un catalogo danado se ignora con un aviso y tr sigue (CA12)", "
     CHECK(warnings.mentioning("dañado") >= 2);
     CHECK(warnings.mentioning("no es un texto") == 1);
 
-    // Un idioma de usuario con un archivo dañado existe (por su nombre), pero no aporta nada: cae a es.
+    // Un idioma de usuario con un archivo dañado existe (por su nombre), pero no aporta nada: cae a la reserva
+    // (en y, si falta, es; ADR-0019 §6). Lo que da `en` se mide en el propio `en`.
+    REQUIRE(i18n::setLanguage("en"));
+    const auto enRemove = i18n::tr("app.rack.channel.remove");
+    REQUIRE(enRemove.rfind("\xE2\x9F\xA6", 0) != 0); // no es una clave perdida
     REQUIRE(i18n::setLanguage("xx"));
-    CHECK(i18n::tr("app.rack.channel.remove") == "Quitar canal");
+    CHECK(i18n::tr("app.rack.channel.remove") == enRemove);
 }
 
 TEST_CASE("ws259 un catalogo incrustado danado no tumba al resto (CA12)", "[ws259][i18n]")
@@ -430,6 +475,7 @@ TEST_CASE("ws259 un catalogo incrustado danado no tumba al resto (CA12)", "[ws25
 
 TEST_CASE("ws259 resetForTests vuelve a es sin carpeta de usuario ni fuentes (CA9)", "[ws259][i18n]")
 {
+    onlySpanishPublished();
     const auto dir = scratch("reset");
     writeFile(dir / "app" / "es.json", R"({"app.rack.channel.remove":"Eliminar"})");
     writeFile(dir / "app" / "en.json", R"({"app.rack.channel.remove":"Remove"})");
@@ -440,6 +486,7 @@ TEST_CASE("ws259 resetForTests vuelve a es sin carpeta de usuario ni fuentes (CA
     CHECK(i18n::tr("extra.k") == "v");
 
     i18n::resetForTests();
+    onlySpanishPublished();
     CHECK(i18n::language() == "es");
     CHECK(i18n::tr("app.rack.channel.remove") == "Quitar canal");
     CHECK(i18n::available().size() == 1);

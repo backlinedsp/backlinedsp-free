@@ -152,7 +152,7 @@ if [ "$BUNDLE_ID_NOW" != "$BUNDLE_ID_WANTED" ]; then
     log "Info.plist: CFBundleIdentifier era '$BUNDLE_ID_NOW'; se fija a $BUNDLE_ID_WANTED"
     /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID_WANTED" "$PLIST" 2>/dev/null         || /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string $BUNDLE_ID_WANTED" "$PLIST"
 fi
-cp "$ROOT/THIRD_PARTY_NOTICES.md" "$ROOT/LICENSE" "$WORK/stage/"
+cp "$ROOT/THIRD_PARTY_NOTICES.md" "$ROOT/LICENSE" "$ROOT/TERMS.md" "$ROOT/DISCLAIMER.md" "$WORK/stage/"
 # WS-247: LEEME a la vista al abrir el .dmg, con los pasos para autorizar una app sin notarizar (Gatekeeper).
 [ -s "$ROOT/tools/packaging/macos/LEEME-mac.txt" ] || die "falta tools/packaging/macos/LEEME-mac.txt"
 cp "$ROOT/tools/packaging/macos/LEEME-mac.txt" "$WORK/stage/LEEME.txt"

@@ -1,4 +1,5 @@
 #include "backlinedsp/ui/rack/OverviewLogic.h"
+#include "backlinedsp/i18n/I18n.h"
 
 #include <algorithm>
 #include <cmath>
@@ -72,45 +73,43 @@ void PeakHolds::prune(const std::vector<ChannelView>& channels)
 
 std::string overviewHeading(int channels, int saturated)
 {
-    std::string text = std::to_string(channels) + (channels == 1 ? " canal" : " canales");
-    text += " \xC2\xB7 ";
-    if (saturated <= 0)
-        text += "ninguno satur\xC3\xB3";
-    else if (saturated == 1)
-        text += "1 satur\xC3\xB3";
-    else
-        text += std::to_string(saturated) + " saturaron";
-    return text;
+    const auto channelsText = i18n::tr("app.overview.channels", {{"count", channels}});
+    const auto saturatedText = saturated <= 0 ? i18n::tr("app.overview.saturated.none")
+                                              : i18n::tr("app.overview.saturated", {{"count", saturated}});
+    return i18n::tr("app.overview.heading", {{"channels", channelsText}, {"saturated", saturatedText}});
 }
 
 std::string tileAccessibleName(const OverviewTile& tile, bool saturated, bool mute, bool solo)
 {
-    const char* kind = tile.kind == TileKind::Input ? "Canal " : (tile.kind == TileKind::Group ? "Grupo " : "Bus ");
-    std::string name = kind + std::to_string(tile.number) + ", " + tile.name;
+    std::string name;
+    if (tile.kind == TileKind::Input)
+        name = i18n::tr("app.overview.tile.input", {{"n", tile.number}, {"name", tile.name}});
+    else if (tile.kind == TileKind::Group)
+        name = i18n::tr("app.overview.tile.group", {{"n", tile.number}, {"name", tile.name}});
+    else
+        name = i18n::tr("app.overview.tile.bus", {{"n", tile.number}, {"name", tile.name}});
     if (saturated)
-        name += ", satur\xC3\xB3";
+        name = i18n::tr("app.overview.tile.saturated", {{"name", name}});
     if (solo)
-        name += ", en solo";
+        name = i18n::tr("app.overview.tile.solo", {{"name", name}});
     if (mute)
-        name += ", en mute";
+        name = i18n::tr("app.overview.tile.mute", {{"name", name}});
     return name;
 }
 
 std::string overviewButtonName(int saturated, bool selected)
 {
-    std::string name = "Todos los canales, vista general";
-    if (saturated == 1)
-        name += ", 1 satur\xC3\xB3";
-    else if (saturated > 1)
-        name += ", " + std::to_string(saturated) + " saturaron";
+    std::string name = i18n::tr("app.overview.button");
+    if (saturated >= 1)
+        name = i18n::tr("app.overview.button.saturated", {{"name", name}, {"count", saturated}});
     if (selected)
-        name += ", seleccionado";
+        name = i18n::tr("app.rack.selected", {{"name", name}});
     return name;
 }
 
 std::string tileMark(bool mute, bool solo)
 {
-    return solo ? "S" : (mute ? "M" : "");
+    return solo ? i18n::tr("app.rack.mark.solo") : (mute ? i18n::tr("app.rack.mark.mute") : std::string());
 }
 
 std::string bankIdForJump(const std::vector<Bank>& banks, ChannelId channel)

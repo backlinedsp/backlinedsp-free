@@ -229,6 +229,7 @@ struct MidiInputPort::Impl : public juce::MidiInputCallback
 
     std::unique_ptr<juce::MidiInput> input;
     MidiInbox* inbox = nullptr;
+    MidiOpenFailure failure = MidiOpenFailure::None; ///< WS-334 (3a): el fallo del último open()
 };
 
 MidiInputPort::MidiInputPort() : impl_(std::make_unique<Impl>())
@@ -243,6 +244,7 @@ MidiInputPort::~MidiInputPort()
 std::string MidiInputPort::open(const std::string& deviceIdOrName, MidiInbox& inbox)
 {
     close();
+    impl_->failure = MidiOpenFailure::None;
     juce::String identifier;
     const auto devices = juce::MidiInput::getAvailableDevices();
     for (const auto& device : devices)
@@ -253,13 +255,17 @@ std::string MidiInputPort::open(const std::string& deviceIdOrName, MidiInbox& in
             if (device.name.toStdString() == deviceIdOrName)
                 identifier = device.identifier;
     if (identifier.isEmpty())
+    {
+        impl_->failure = MidiOpenFailure::NotFound;
         return "No se encontró el dispositivo MIDI \"" + deviceIdOrName + "\"";
+    }
 
     impl_->inbox = &inbox;
     impl_->input = juce::MidiInput::openDevice(identifier, impl_.get());
     if (!impl_->input)
     {
         impl_->inbox = nullptr;
+        impl_->failure = MidiOpenFailure::OpenFailed;
         return "No se pudo abrir el dispositivo MIDI \"" + deviceIdOrName + "\"";
     }
     impl_->input->start();
@@ -274,6 +280,11 @@ void MidiInputPort::close()
         impl_->input.reset(); // el destructor de juce::MidiInput espera a que termine el callback en curso
     }
     impl_->inbox = nullptr;
+}
+
+MidiOpenFailure MidiInputPort::lastFailure() const noexcept
+{
+    return impl_->failure;
 }
 
 bool MidiInputPort::isOpen() const noexcept

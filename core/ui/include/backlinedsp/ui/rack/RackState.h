@@ -213,12 +213,21 @@ struct SnapshotView
     std::string name;
     std::uint32_t colourArgb = 0; ///< 0 = sin color
     std::optional<MidiProgramChange> trigger;
-    std::string keyTrigger;                ///< WS-059: tecla textual de la sesión ("F1", "ctrl+1"); vacía = ninguna
-    std::vector<std::string> channelLines; ///< "1  Voz principal  +0.0 dB"
-    std::vector<std::string> pluginLines;  ///< "EQ voz  bypass"
-    SnapshotValues values;                 ///< WS-081: lo que guarda (para "qué cambiará" y "cambios desde el recall")
+    std::string keyTrigger; ///< WS-059: tecla textual de la sesión ("F1", "ctrl+1"); vacía = ninguna
+    /// WS-081: lo que guarda (para "qué cambiará" y "cambios desde el recall"). WS-317: las líneas de texto de la lista
+    /// («1  Voz principal  +0,0 dB», «EQ voz  bypass») ya no viajan en el estado: `snapshotLines()` las compone en la
+    /// interfaz, sólo para el snapshot que se enseña.
+    SnapshotValues values;
 
     friend bool operator==(const SnapshotView&, const SnapshotView&) = default;
+};
+
+/// WS-317: las líneas de la lista de un snapshot, con el mismo texto y el mismo orden que antes iban en `SnapshotView`.
+/// Las compone `snapshotLines()` (RackLogic.h) en el hilo de la interfaz.
+struct SnapshotLines
+{
+    std::vector<std::string> channels; ///< «1  Voz principal  +1,0 dB» (o «… MUTE»)
+    std::vector<std::string> plugins;  ///< «EQ voz  activo» / «EQ voz  BYPASS»
 };
 
 /// Estado del enlace con el motor (WS-039). Una fuente simulada siempre está Connected.
@@ -257,10 +266,11 @@ struct MidiActivity
 struct ControlInfo
 {
     bool known = false;
-    std::string midiDevice;  ///< `control.map.midiDevice` (id o nombre; vacío = ninguno)
-    bool midiOpen = false;   ///< el dispositivo está abierto
-    bool learnArmed = false; ///< hay un MIDI learn esperando mensaje
-    std::string lastError;   ///< último fallo del control externo; vacío = ninguno
+    std::string midiDevice;     ///< `control.map.midiDevice` (id o nombre; vacío = ninguno)
+    bool midiOpen = false;      ///< el dispositivo está abierto
+    bool learnArmed = false;    ///< hay un MIDI learn esperando mensaje
+    std::string lastError;      ///< último fallo del control externo; vacío = ninguno
+    std::string lastErrorCause; ///< WS-334 (3b): `lastError` con forma (JSON de `{"code","args"}`); vacío = sin forma
     std::vector<Binding>
         bindings; ///< `control.map.bindings` en su orden (los `trigger.midi` de snapshot no están aquí)
     std::optional<MidiActivity> lastMessage; ///< WS-114 (d): `state.control.lastMessage`; nullopt = ninguno todavía
@@ -480,6 +490,10 @@ struct ChainTransferResult
     std::vector<std::string> stateNotImported;
     std::vector<std::string> substituted;
     std::vector<std::string> warnings;
+    /// WS-334 (4c): la causa de cada aviso (JSON de `{"code","args"}`, vacío = sin forma), del mismo tamaño que
+    /// `warnings`; vacía si el motor no la manda o su tamaño no coincide. Sólo compone el texto en el idioma de la
+    /// interfaz (`engine.status.chain.warning`).
+    std::vector<std::string> warningCauses;
     std::string error;     ///< motivo del motor si !ok (o texto genérico)
     std::string errorCode; ///< código estable del protocolo ("limit.pluginInstances"); vacío si ok
     bool operator==(const ChainTransferResult&) const = default;

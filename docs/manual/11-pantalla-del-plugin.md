@@ -293,7 +293,7 @@ vuelve. Al cambiar de pestaña, la hoja se cierra.
 
 - **Foco del teclado.** Si hace clic dentro del editor, BacklineDSP pierde el foco del teclado, porque el editor es otra ventana.
   Al volver a tocar la barra de BacklineDSP, las teclas ◀, ▶, B y Esc vuelven a funcionar.
-- **Plugin que se sustituye o se quita.** Si se quita o se sustituye el plugin mientras su editor está abierto, el editor se
+- **Plugin que se reemplaza o se quita.** Si se quita o se reemplaza el plugin mientras su editor está abierto, el editor se
   cierra primero. Una ventana flotante de un plugin que se quita se cierra también.
 - **La biblioteca.** Con la biblioteca abierta para añadir, **"Añadir y seguir"** añade el plugin seleccionado sin cerrar el
   cajón, y el siguiente que elija va detrás. "Elegir" añade el último y abre su panel.

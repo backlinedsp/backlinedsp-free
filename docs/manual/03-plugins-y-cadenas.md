@@ -74,7 +74,7 @@ Hay tres formas de añadir un plugin:
    capítulo 13.
 3. **Arrastrando.** Mantenga pulsada una tarjeta (con el ratón basta moverla; con el dedo, mantenga 300 ms) y suéltela sobre una
    tira. Entre dos tarjetas aparece "Añadir aquí". Encima de una tarjeta aparece "Reemplazar", que pide confirmar: el estado
-   del plugin sustituido se pierde. Debajo de la última tarjeta, al final de la cadena.
+   del plugin reemplazado se pierde. Debajo de la última tarjeta, al final de la cadena.
 
 Si no se puede añadir, la tira dice el motivo: modo SHOW o canal con routing libre. Añadir o reemplazar
 desde la biblioteca no se deshace con Ctrl+Z. Para quitar el plugin, use "Quitar" en su menú (pulsación larga sobre el módulo, o el "Más" de su mini-panel).
@@ -146,7 +146,7 @@ Se abre al tocar un canal con ramas, o con el modo "Cadena" de la franja de modo
   es una sola orden. Si el cambio pasa de mono a estéreo (o al revés), BacklineDSP avisa **antes** de qué plugins se reiniciarán
   («Los 2 plugins de Voz se reiniciarán») y le pide confirmar; al cancelar no cambia nada. Con el modo SHOW la lista se ve
   atenuada y, al tocarla, dice que el routing no cambia durante el show. Un bus no tiene entrada física: no lleva selector. El selector de «Entrada» y el de «Salida» quedan **dentro** de su nodo, con el mismo margen por arriba y por abajo; con «Miniaturas» encendido, el módulo de plugin reparte su alto entre «ON/BYP» (columna completa) y «⋯» y el ojo (mitad y mitad).
-- **El ⊕**: cuando a una entrada llegan dos o más cables, ahí se suman y se dibuja un **⊕**. La unión que crea el motor al poner
+- **El ⊕**: cuando a una entrada llegan dos o más cables, ahí se suman y se dibuja un **⊕**. La suma que crea el motor al poner
   un plugin en paralelo es un punto ⊕ con «2 ramas» encima; si dos ramas llegan al fin de canal, el ⊕ va sobre su puerto. Si el
   PDC retrasa una rama para alinearla, el rótulo del cable añade «+1,4 ms». El recuento de ramas y el PDC se ven en el panel lateral
   al seleccionar el nodo; la cabecera del fin de canal sólo enseña la latencia del canal.
@@ -178,7 +178,7 @@ Se abre al tocar un canal con ramas, o con el modo "Cadena" de la franja de modo
     quitarlo), **→** (abre la Cadena de ese bus) y **⋯** (la **toma** del envío, más abajo) y **×** (quita el envío). Una fila a «−∞» **todavía no tiene envío**: se crea **arrastrando el mando** del fader desde «−∞» y **soltándolo**, con el nivel en el que lo suelta (no pasa por 0 dB ni por «cerrado»; un toque en el carril o sobre el mando no crea nada, y la rueda del ratón sólo mueve envíos que ya existen). Si el canal ya
     es un envío a ese bus, el fader cambia su nivel. Una fila cuyo bus ya llega a este canal (cerraría un bucle) sale
     atenuada y, al tocarla, dice por qué. Con muchos buses la lista **se desplaza**; «Va a» y el fader quedan fijos.
-  - **Toma del envío**: bajo el nombre de cada envío que existe, la fila dice **de dónde sale**: «Toma: Final del canal» (la de siempre), «Toma: Después de «EQ voz»», «Toma: Después de ⊕ 2 ramas» o «Toma: Entrada (seca)». Toque **⋯** en la fila para cambiarla: el menú «Toma» ofrece «Final del canal», cada unión y cada plugin de la cadena (de la salida hacia la entrada) y «Entrada (seca)»; la vigente lleva «· actual» y elegir otra manda **una sola orden** (el nivel y el mute del envío no cambian). El lienzo dibuja el cable del envío saliendo de ese punto. Abrir el menú no selecciona nada ni abre otro panel debajo. Con la toma clásica (el final del canal), **Post/Pre** sigue diciendo si sale antes o después del fader («Final del canal, antes del fader»); con una toma elegida, Post sigue el fader, el mute y el solo del canal y Pre lo deja independiente. Un plugin que no está en este equipo sale atenuado en el menú. Con SHOW la toma es routing: el menú se ve atenuado con el motivo y no cambia (el nivel y M siguen vivos). El panel «Recibe de» de un bus trae la misma fila, con el mismo «⋯». Bajo el nodo del que sale un envío con toma elegida, el lienzo pone una marca («→ Reverb»).
+  - **Toma del envío**: bajo el nombre de cada envío que existe, la fila dice **de dónde sale**: «Toma: Final del canal» (la de siempre), «Toma: Después de «EQ voz»», «Toma: Después de ⊕ 2 ramas» o «Toma: Entrada (seca)». Toque **⋯** en la fila para cambiarla: el menú «Toma» ofrece «Final del canal», cada suma y cada plugin de la cadena (de la salida hacia la entrada) y «Entrada (seca)»; la vigente lleva «· actual» y elegir otra manda **una sola orden** (el nivel y el mute del envío no cambian). El lienzo dibuja el cable del envío saliendo de ese punto. Abrir el menú no selecciona nada ni abre otro panel debajo. Con la toma clásica (el final del canal), **Post/Pre** sigue diciendo si sale antes o después del fader («Final del canal, antes del fader»); con una toma elegida, Post sigue el fader, el mute y el solo del canal y Pre lo deja independiente. Un plugin que no está en este equipo sale atenuado en el menú. Con SHOW la toma es routing: el menú se ve atenuado con el motivo y no cambia (el nivel y M siguen vivos). El panel «Recibe de» de un bus trae la misma fila, con el mismo «⋯». Bajo el nodo del que sale un envío con toma elegida, el lienzo pone una marca («→ Reverb»).
 
 ![Menú «Toma» abierto desde el «⋯» de la fila de envío](../versiones/img/0.10.0-beta.17/32-menu-toma-del-envio-normal.png)
 
@@ -282,7 +282,7 @@ Cada nodo de la Cadena se explica en la propia app, sin salir de la vista:
 |---|---|
 | **Entrada** | Por aquí entra la señal del canal; «Ent 2 ▾» elige qué entrada de la interfaz. De aquí salen los cables. |
 | **Plugin** | Un plugin de la cadena: la señal entra por un lado y sale procesada por el otro. |
-| **Unión ⊕** | Junta varias ramas en una sola señal; es un punto ⊕ con «N ramas». Se crea sola al poner una rama en paralelo y se deshace sola cuando queda con una sola rama. «Quitar unión» sólo se ofrece con menos de dos entradas y la sustituye por un cable: la señal sigue por donde iba. Con dos o más ramas no se puede quitar: quita antes las ramas. |
+| **Suma ⊕** | Junta varias ramas en una sola señal; es un punto ⊕ con «N ramas». Se crea sola al poner una rama en paralelo y se deshace sola cuando queda con una sola rama. «Quitar suma» sólo se ofrece con menos de dos entradas y la sustituye por un cable: la señal sigue por donde iba. Con dos o más ramas no se puede quitar: quita antes las ramas. |
 | **Envío** (en la columna) | Manda una copia de la señal a un bus compartido, por ejemplo una reverb; el original sigue su camino. No es un nodo del lienzo: cada bus tiene una fila en la columna «Salida y envíos» con su fader, M y Post/Pre; el envío se crea arrastrando el mando de su fila desde −∞ y soltándolo (un toque no crea nada). |
 | **Sidechain** | Lleva una señal a la entrada de detección (key) de un plugin, por ejemplo de un compresor, para que reaccione a otro canal. |
 | **Salida** (nodo final) | Aquí acaba lo de dentro del canal: junta las ramas (con ⊕ si llegan dos o más), dice por dónde sale el canal (es un selector) y sigue al fader. Los envíos pre-fader toman la señal aquí. |
@@ -293,7 +293,7 @@ Cada nodo de la Cadena se explica en la propia app, sin salir de la vista:
 
 ## Routing libre
 
-- **Paralelos**: toque «⋯» en un plugin y elija «+ Rama en paralelo»; después elija el plugin nuevo en la biblioteca. Los dos plugins reciben la misma señal. Las ramas se juntan solas en un punto «⊕ 2 ramas». Si quita una rama, la unión desaparece cuando queda una.
+- **Paralelos**: toque «⋯» en un plugin y elija «+ Rama en paralelo»; después elija el plugin nuevo en la biblioteca. Los dos plugins reciben la misma señal. Las ramas se juntan solas en un punto «⊕ 2 ramas». Si quita una rama, la suma desaparece cuando queda una.
 - **Plugin detrás**: «⋯ → + Plugin detrás» pone el plugin nuevo justo después de ese, en serie. Un plugin nuevo nunca queda suelto.
 - **Envíos**: un canal envía parte de su señal a un bus compartido, por ejemplo una reverb común. Cada envío tiene nivel,
   mute y modo Pre o Post, y se maneja en la **columna «Salida y envíos»** de la Cadena: cada bus tiene una fila. **Una fila sin envío está a «−∞» y el envío todavía no existe**: se crea cuando usted **suelta** su fader, con el nivel en el que lo suelta (no se crean envíos cerrados por adelantado, y montar una reverb o un grupo no duplica la señal en la sala hasta que usted sube la fila). Para cambiar de dónde toma la señal, toque Post/Pre en la fila; M silencia el envío sin quitarlo; × lo quita y la fila vuelve a «−∞». Un bus nuevo vacío sale por la salida principal, pero sin envíos no le llega nada. El bus se crea con **+ Bus** en Canales, o desde la Cadena con **«+ Bus de efecto»** (el bus y su plugin en un solo paso, sin envío hasta que usted sube su fila; ver «Una reverb compartida, paso a paso»); el panel «Recibe de» de un bus enseña quién le manda. Con el nivel al mínimo («−∞», −60 dB) un envío que existe no manda nada al bus. Los envíos de sesiones guardadas conservan su nivel. Con SHOW siguen vivos el fader y M de los envíos que existen; crear, quitar o cambiar la toma no se puede durante el show.
@@ -310,7 +310,7 @@ Cada nodo de la Cadena se explica en la propia app, sin salir de la vista:
   (lo sabe tras cargarlo una vez): un plugin que aún no se ha cargado, que falló al cargar o que falta sin que se supiera no
   lleva celda, se ve como antes (con su miniatura) y su puerto key funciona como siempre (conexión de dos toques). Si la key llega por un cable dibujado en la Cadena, la lista dice «Por un cable de la Cadena» y no se
   cambia desde ahí: se quita el cable en la Cadena.
-- **Unión**: el punto «⊕» donde se juntan las ramas. No se añade a mano: la crea el motor.
+- **Suma**: el punto «⊕» donde se juntan las ramas. No se añade a mano: la crea el motor.
 - **Buses**: canales de destino de envíos, de uno o dos canales de ancho.
 
 ![Cadena de un bus de efecto, que recibe envíos](../versiones/img/0.10.0-beta.15/02-cadena-bus-normal-oscuro.png)

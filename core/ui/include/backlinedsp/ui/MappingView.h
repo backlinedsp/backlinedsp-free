@@ -9,6 +9,7 @@
 #include "backlinedsp/ui/MeterScale.h"
 #include "backlinedsp/ui/SelectButton.h"
 #include "backlinedsp/ui/TextField.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/WsButton.h"
 #include "backlinedsp/ui/WsComponent.h"
 #include "backlinedsp/ui/rack/KeyMap.h"
@@ -79,8 +80,8 @@ private:
     bool keyCapture_ = true;
     MappingColumns columns_;
     WsButton learn_;
-    WsButton remove_{"Quitar"};
-    WsButton range_{"Rango"};
+    WsButton remove_{tr("app.mapping.row.remove")};
+    WsButton range_{tr("app.mapping.row.range")};
 };
 
 class MappingView : public WsComponent
@@ -298,14 +299,14 @@ private:
     SnapshotId conflictFor_;
 
     TextField filterEditor_;
-    WsButton allSources_{"Todas"};
+    WsButton allSources_{tr("app.mapping.source.all")};
     std::vector<std::unique_ptr<WsButton>> chips_;
-    WsButton unassigned_{"Sin asignar"};
+    WsButton unassigned_{tr("app.mapping.filter.unassigned")};
     WsButton settingsLink_;
     WsButton addButton_; // el texto lleva tilde: se pone con fromUTF8 en el constructor
     WsButton cancelLearn_;
-    WsButton reassign_{"Reasignar"};
-    WsButton reassignCancel_{"Cancelar"};
+    WsButton reassign_{tr("app.mapping.reassign")};
+    WsButton reassignCancel_{tr("app.mapping.reassignCancel")};
     SelectButton channelSelect_;
     SelectButton sourceSelect_;
     bool sourceChipsShown_ = true;

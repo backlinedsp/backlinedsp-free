@@ -7,6 +7,7 @@
 // (ctest/Windows).
 
 #include "AlertsProbe.h"
+#include "OutcomeSupport.h"
 #include "Ws060aSupport.h"
 #include "backlinedsp/ui/AppShell.h"
 #include "backlinedsp/ui/rack/StripLogic.h"
@@ -179,16 +180,14 @@ TEST_CASE_METHOD(
     ++taps; // 2: «Sal 2»
     REQUIRE(rack.chooseRouteMenuEntry("route:2"));
     REQUIRE(rig.waitFor([&] { return rig.source.state().channels[1].out == std::vector<int>{2}; }));
-    REQUIRE(rig.waitFor(
-        [&]
-        {
-            return static_cast<int>(rig.outcomes.size()) >= ordersBefore + 1;
-        })); // WS-270 r2: la respuesta, no sólo el estado
+    // WS-316: la respuesta de SU orden (`channel.set`), no un resultado cualquiera ni la última de la lista.
+    const auto answer = backlinedsp::testing::expectAnswer(rig, "channel.set", static_cast<std::size_t>(ordersBefore));
     pump();
     CHECK(taps == 2);
     CHECK(channelSets(rig) == setsBefore + 1);
-    CHECK(static_cast<int>(rig.outcomes.size()) == ordersBefore + 1); // y ninguna otra orden de ningún tipo
-    const auto& last = rig.outcomes.back();
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(ordersBefore),
+                                              1); // y ninguna otra orden de ningún tipo
+    const auto last = answer;
     CHECK(last.type == "channel.set");
     CHECK(last.patchSide == 2);
     CHECK(last.channel == ChannelId{2});
@@ -208,7 +207,7 @@ TEST_CASE_METHOD(
     const int ordersSame = static_cast<int>(rig.outcomes.size());
     REQUIRE(rack.chooseRouteMenuEntry("route:2"));
     (void)rig.waitFor([] { return false; }, std::chrono::milliseconds(150));
-    CHECK(static_cast<int>(rig.outcomes.size()) == ordersSame);
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(ordersSame), 0);
     std::cout << "[08] volver a elegir \"Sal 2\": 0 ordenes nuevas\n";
 
     // Re-patchear el canal sin salida real a una que existe (la ruta deja de estar en rojo).
@@ -262,7 +261,7 @@ TEST_CASE_METHOD(JuceFixture, "ws205 real: with SHOW Va a opens dimmed and no or
     const int noticesBefore = alertsprobe::rackNotices(rack).count();
     REQUIRE(rack.chooseRouteMenuEntry("route:2"));
     (void)rig.waitFor([] { return false; }, std::chrono::milliseconds(150));
-    CHECK(static_cast<int>(rig.outcomes.size()) == orders); // la orden ni siquiera sale
+    backlinedsp::testing::expectResponseCount(rig, static_cast<std::size_t>(orders), 0); // la orden ni siquiera sale
     CHECK(rig.source.state().channels[1].out == std::vector<int>{1, 2});
     CHECK(alertsprobe::rackNotices(rack).count() == noticesBefore + 1); // el motivo, una vez
     // Y el motor, si se le pidiera, también contesta bloqueado.

@@ -304,7 +304,7 @@ TEST_CASE("Edition: module registry extensions omit the modules that failed to s
 TEST_CASE("Edition: module ids need two or more lowercase segments and no id is a prefix of another",
           "[edition][ws260e2]")
 {
-    CHECK(isValidModuleId("pro.license"));
+    CHECK(isValidModuleId("test.license"));
     CHECK(isValidModuleId("test.probe2"));
     CHECK(isValidModuleId("a.b.c"));
     CHECK_FALSE(isValidModuleId(""));

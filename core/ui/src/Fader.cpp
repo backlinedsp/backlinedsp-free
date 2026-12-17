@@ -1,4 +1,6 @@
 #include "backlinedsp/ui/Fader.h"
+#include "backlinedsp/ui/DesignText.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include <cmath>
 
@@ -7,7 +9,7 @@ namespace backlinedsp::ui
 Fader::Fader(juce::String accessibleName)
 {
     setWantsKeyboardFocus(true);
-    setTitle(accessibleName.isEmpty() ? juce::String("Fader") : accessibleName);
+    setTitle(accessibleName.isEmpty() ? tr("app.rack.fader") : accessibleName);
 }
 
 int Fader::thumbHeight() const
@@ -141,7 +143,8 @@ public:
     }
     void setValueAsString(const juce::String& text) override
     {
-        setValue(text.getDoubleValue());
+        if (const auto parsed = parseNumberText(text.toRawUTF8())) // WS-297: coma o punto
+            setValue(*parsed);
     }
     AccessibleValueRange getRange() const override
     {

@@ -7,6 +7,7 @@
 // imprime salvo que el usuario lo pida con "Mostrar token"; el QR sí lo lleva (es el modo cómodo de pasarlo) y sólo se
 // dibuja con la LAN abierta y el panel visible.
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/rack/QrCode.h"
 
 #include <cstddef>
@@ -43,7 +44,7 @@ enum class PairingPhase
 struct PairingView
 {
     PairingPhase phase = PairingPhase::LanOff;
-    std::string title = "Tablets y remoto web";
+    std::string title = i18n::tr("app.pairing.title");
     std::string toggleLabel; ///< texto del interruptor
     bool toggleOn = false;
     bool toggleEnabled = true;

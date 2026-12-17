@@ -366,9 +366,9 @@ TEST_CASE_METHOD(JuceFixture, "ws190b without extensions the cuts panel has no t
         bare.open();
         CHECK_FALSE(bare.panel.hasTabBar());
         CHECK(bare.panel.tabIds() == std::vector<std::string>{"cortes"});
-        CHECK(bare.panel.tabButtonFor("pro.processes") == nullptr);
+        CHECK(bare.panel.tabButtonFor("test.processes") == nullptr);
         CHECK_FALSE(bare.panel.tabButtonFor("")->isVisible()); // el botón «Cortes» sólo se pinta con barra
-        bare.panel.setTab("pro.processes");                    // sin la extensión no hay a dónde ir
+        bare.panel.setTab("test.processes");                   // sin la extensión no hay a dónde ir
         CHECK(bare.panel.tabId().empty());
 
         // Con una pestaña aportada la tarjeta crece exactamente lo que ocupa la barra (control + hueco).
@@ -394,7 +394,7 @@ TEST_CASE_METHOD(JuceFixture, "ws190b without extensions a Rack offers no tab, n
     CHECK(rig.rack->extensions().cutsTabs().empty());
     CHECK(rig.rack->extensions().paletteCommands(true, false).empty());
     rig.rack->openCutsPanelOn(
-        "pro.processes"); // lo que hace la entrada de la paleta de la Pro: sin ella no hay pestaña
+        "test.processes"); // lo que hace la entrada de la paleta de la Pro: sin ella no hay pestaña
     CHECK(panel.tabId().empty());
     // Sin extensiones ningún corte lleva detalle aportado.
     panel.setFilter(cuts::HistoryFilter::All);

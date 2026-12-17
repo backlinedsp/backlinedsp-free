@@ -243,7 +243,7 @@ TEST_CASE("ws114d rows: CC to parameter, bypass, mute, step and panic bindings s
     CHECK(m->options == "Alterna"); // una nota alterna
     CHECK(m->channel == ChannelId{2});
 
-    CHECK(find(rows, "bd4")->actionText == "Anterior cue");
+    CHECK(find(rows, "bd4")->actionText == "Cue anterior");
     CHECK(find(rows, "bd4")->target == "Lista de cues");
     const auto* pan = find(rows, "bd5");
     CHECK(pan->kind == MappingRow::Kind::Panic);

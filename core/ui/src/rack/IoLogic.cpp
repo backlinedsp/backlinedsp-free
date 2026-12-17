@@ -2,6 +2,8 @@
 #include "backlinedsp/ui/DesignText.h"
 
 #include "backlinedsp/audio/AudioEngine.h"
+#include "backlinedsp/i18n/I18n.h"
+#include "backlinedsp/ui/rack/EngineText.h"
 
 #include <algorithm>
 #include <cctype>
@@ -9,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <thread>
 
@@ -31,10 +34,13 @@ std::string restoredDeviceNotice(const IoState& io)
 {
     if (io.engine != EngineState::Running || io.lastError.empty())
         return {};
-    std::string text = "No se pudo abrir el dispositivo elegido: " + io.lastError + ".";
-    if (!io.deviceName.empty())
-        text += " Se mantiene " + io.deviceName + ".";
-    return text;
+    // Una clave por forma (con o sin dispositivo que se mantiene). El motivo es la causa del motor compuesta en el
+    // idioma de la interfaz (WS-334 3b) o, sin ella, su texto tal cual (el del driver o el de un motor anterior).
+    const std::string reason = composeStatusText("audio.lastError", io.lastErrorCause, io.lastError);
+    if (io.deviceName.empty())
+        return i18n::tr("app.io.restored.notice", {{"error", std::string_view(reason)}});
+    return i18n::tr("app.io.restored.noticeKeep",
+                    {{"error", std::string_view(reason)}, {"device", std::string_view(io.deviceName)}});
 }
 
 std::string engineStateText(EngineState state)
@@ -42,17 +48,17 @@ std::string engineStateText(EngineState state)
     switch (state)
     {
     case EngineState::Closed:
-        return "Detenido";
+        return i18n::tr("app.io.engine.closed");
     case EngineState::Starting:
-        return "Abriendo...";
+        return i18n::tr("app.io.engine.starting");
     case EngineState::Running:
-        return "En marcha";
+        return i18n::tr("app.io.engine.running");
     case EngineState::DeviceLost:
-        return "Dispositivo perdido";
+        return i18n::tr("app.io.engine.deviceLost");
     case EngineState::Error:
-        return "Error";
+        return i18n::tr("app.io.engine.error");
     }
-    return "Detenido";
+    return i18n::tr("app.io.engine.closed");
 }
 
 std::string sampleRateText(double hz)
@@ -66,18 +72,33 @@ std::string bufferText(int frames, double sampleRate)
 {
     if (frames <= 0)
         return "-";
-    std::string text = std::to_string(frames) + " muestras";
-    if (sampleRate > 0.0)
-        text += " (" + formatMsValueText(1000.0 * frames / sampleRate) + ")";
-    return text;
+    if (sampleRate <= 0.0)
+        return i18n::tr("app.io.buffer.samples", {{"count", frames}});
+    const std::string ms = formatMsValueText(1000.0 * frames / sampleRate);
+    return i18n::tr("app.io.buffer.samplesMs", {{"count", frames}, {"ms", std::string_view(ms)}});
 }
 
 std::string latencyMsText(float ms)
 {
     if (ms <= 0.0f)
-        return "sin dato";
+        return i18n::tr("app.io.latency.noData");
     return formatMsValueText(static_cast<double>(ms));
 }
+
+namespace
+{
+/// «5,3 ms (254 muestras)»: una sola plantilla para el total, la parte del host y el resultado.
+std::string latencyWithSamplesText(const std::string& latency, int samples)
+{
+    if (samples < 0) // lo que nadie declara puede ser negativo: se escribe con el signo menos del idioma (U+2212)
+    {
+        const auto negative = formatNumberText(samples, 0);
+        return i18n::tr("app.io.loopback.result",
+                        {{"latency", std::string_view(latency)}, {"count", std::string_view(negative)}});
+    }
+    return i18n::tr("app.io.loopback.result", {{"latency", std::string_view(latency)}, {"count", samples}});
+}
+} // namespace
 
 std::string loopbackText(const LoopbackResult& result, double sampleRate)
 {
@@ -86,30 +107,29 @@ std::string loopbackText(const LoopbackResult& result, double sampleRate)
     case LoopbackPhase::Idle:
     {
         if (result.error.empty())
-            return "Sin medir";
-        std::string text = result.error; // WS-054 (b): "medida cancelada" -> "Medida cancelada"
-        if (text.front() >= 'a' && text.front() <= 'z')
+            return i18n::tr("app.io.loopback.idle");
+        // WS-054 (b): "medida cancelada" -> "Medida cancelada" (mayúscula sobre el texto ya compuesto).
+        // WS-334 (3b): compuesto con la causa si el motor la mandó.
+        std::string text = composeStatusText("audio.loopbackError", result.errorCause, result.error);
+        if (!text.empty() && text.front() >= 'a' && text.front() <= 'z')
             text.front() = static_cast<char>(text.front() - 'a' + 'A');
         return text;
     }
     case LoopbackPhase::Measuring:
-        return "Midiendo...";
+        return i18n::tr("app.io.loopback.measuring");
     case LoopbackPhase::Done:
     {
         int samples = result.latencySamples;
         if (samples <= 0 && sampleRate > 0.0)
             samples = static_cast<int>(std::lround(static_cast<double>(result.latencyMs) * sampleRate / 1000.0));
-        return latencyMsText(result.latencyMs) + " (" + formatNumberText(samples, 0) + " muestras)";
+        return latencyWithSamplesText(latencyMsText(result.latencyMs), samples);
     }
     case LoopbackPhase::NoSignal:
         if (result.output >= 1 && result.input >= 1)
-            return "Sin se\xC3\xB1"
-                   "al: conecta un cable de la salida " +
-                   std::to_string(result.output) + " a la entrada " + std::to_string(result.input);
-        return "Sin se\xC3\xB1"
-               "al: conecta una salida a una entrada";
+            return i18n::tr("app.io.loopback.noSignal", {{"output", result.output}, {"input", result.input}});
+        return i18n::tr("app.io.loopback.noSignalAny");
     }
-    return "Sin medir";
+    return i18n::tr("app.io.loopback.idle");
 }
 
 std::vector<std::pair<std::string, std::string>> loopbackBreakdown(const LoopbackResult& result, double sampleRate)
@@ -120,17 +140,16 @@ std::vector<std::pair<std::string, std::string>> loopbackBreakdown(const Loopbac
     if (total <= 0 && sampleRate > 0.0)
         total = static_cast<int>(std::lround(static_cast<double>(result.latencyMs) * sampleRate / 1000.0));
     const double hostMs = sampleRate > 0.0 ? 1000.0 * result.hostAddedSamples / sampleRate : 0.0;
-    return {{"Total", latencyMsText(result.latencyMs) + " (" + formatNumberText(total, 0) + " muestras)"},
-            {"Informada por el driver", latencyMsText(result.reportedMs)},
-            {"A\xC3\xB1"
-             "adida por el host",
-             formatMsValueText(hostMs) + " (" + formatNumberText(result.hostAddedSamples, 0) + " muestras)"}};
+    return {
+        {i18n::tr("app.io.loopback.breakdown.total"), latencyWithSamplesText(latencyMsText(result.latencyMs), total)},
+        {i18n::tr("app.io.loopback.breakdown.reported"), latencyMsText(result.reportedMs)},
+        {i18n::tr("app.io.loopback.breakdown.host"),
+         latencyWithSamplesText(formatMsValueText(hostMs), static_cast<int>(result.hostAddedSamples))}};
 }
 
 std::string loopbackShowText()
 {
-    return "Bloqueada en modo SHOW: la prueba emite una se\xC3\xB1"
-           "al por la salida";
+    return i18n::tr("app.io.loopback.showLocked");
 }
 
 std::string physicalLabel(const std::vector<std::string>& names, int physical)
@@ -144,29 +163,43 @@ std::string physicalLabel(const std::vector<std::string>& names, int physical)
 
 std::string showLockedText()
 {
-    return "Modo SHOW activo: dispositivo, tasa, buffer, patch y loopback est\xC3\xA1n bloqueados";
+    return i18n::tr("app.io.showLocked");
 }
 
-std::string deviceErrorText(const std::string& error)
+bool deviceErrorIsDisconnected(const std::string& error, const std::string& errorCause)
 {
-    if (error.empty())
-        return {};
+    if (!errorCause.empty())
+    {
+        // WS-334 (4c): la causa decide si es la de un driver ASIO que no se inicializa; una causa ilegible no cuenta.
+        const auto cause = nlohmann::json::parse(errorCause, nullptr, false);
+        if (cause.is_object() && cause.contains("code") && cause["code"].is_string() &&
+            cause["code"].get<std::string>() == "asio.initFailed")
+            return true;
+    }
+    // El texto del motor o del driver (en inglés casi siempre) se analiza tal cual; no es un texto traducido.
     std::string lower;
     for (const char c : error)
         lower += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    if (lower.find("no device") != std::string::npos || lower.find("not connected") != std::string::npos ||
-        lower.find("desconect") != std::string::npos)
-        return "desconectada";
-    return "con error";
+    return lower.find("no device") != std::string::npos || lower.find("not connected") != std::string::npos ||
+           lower.find("desconect") != std::string::npos;
+}
+
+std::string deviceErrorText(const std::string& error, const std::string& errorCause)
+{
+    if (error.empty())
+        return {};
+    return i18n::tr(deviceErrorIsDisconnected(error, errorCause) ? "app.io.device.disconnected"
+                                                                 : "app.io.device.error");
 }
 
 std::string deviceSummaryText(const AudioDeviceInfo& device)
 {
     if (!device.error.empty())
-        return deviceErrorText(device.error);
+        return deviceErrorText(device.error, device.errorCause);
     if (device.inputNames.empty() && device.outputNames.empty() && device.sampleRates.empty())
         return {};
-    return std::to_string(device.inputNames.size()) + " ent / " + std::to_string(device.outputNames.size()) + " sal";
+    return i18n::tr("app.io.device.summary",
+                    {{"inputs", device.inputNames.size()}, {"outputs", device.outputNames.size()}});
 }
 
 // ---- Patch ----------------------------------------------------------------------------------------------------------
@@ -306,6 +339,8 @@ bool DeviceScanner::enqueue(Request request, bool clearCatalog)
         if (clearCatalog)
         {
             catalog_ = {};
+            scanProblem_ = ScanProblem::None;
+            scanProblemDetail_.clear();
             currentBackend_.clear();
         }
         request_ = std::move(request);
@@ -331,8 +366,32 @@ bool DeviceScanner::scanDetail(std::string_view backend)
 
 DeviceCatalog DeviceScanner::catalog() const
 {
-    const std::lock_guard<std::mutex> lock(mutex_);
-    return catalog_;
+    DeviceCatalog copy;
+    ScanProblem problem = ScanProblem::None;
+    std::string detail;
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        copy = catalog_;
+        problem = scanProblem_;
+        detail = scanProblemDetail_;
+    }
+    // El hilo de trabajo sólo anota qué pasó; el texto sale aquí, en el hilo de la interfaz (la biblioteca de textos no
+    // es segura entre hilos).
+    switch (problem)
+    {
+    case ScanProblem::None:
+        break;
+    case ScanProblem::NoLister:
+        copy.error = i18n::tr("app.io.noLister");
+        break;
+    case ScanProblem::Failed:
+        copy.error = i18n::tr("app.io.scan.error", {{"error", std::string_view(detail)}});
+        break;
+    case ScanProblem::Unknown:
+        copy.error = i18n::tr("app.io.scan.unknown");
+        break;
+    }
+    return copy;
 }
 
 std::string DeviceScanner::currentBackend() const
@@ -348,6 +407,7 @@ std::uint64_t DeviceScanner::describe(const AudioDeviceSetup& setup)
         const std::lock_guard<std::mutex> lock(mutex_);
         id = describe_.id + 1;
         describe_ = {};
+        describeFailure_ = {};
         describe_.id = id;
         describe_.status = DescribeStatus::Pending;
         describe_.setup = setup;
@@ -367,6 +427,7 @@ void DeviceScanner::cancelDescribe()
         const std::lock_guard<std::mutex> lock(mutex_);
         describe_.status = DescribeStatus::Idle;
         describe_.message.clear();
+        describeFailure_ = {};
         describeRequested_ = false;
     }
     revision_.fetch_add(1, std::memory_order_acq_rel);
@@ -376,6 +437,7 @@ DescribeState DeviceScanner::describeState()
 {
     bool expired = false;
     DescribeState copy;
+    DescribeFailure failure;
     {
         const std::lock_guard<std::mutex> lock(mutex_);
         if (describe_.status == DescribeStatus::Pending)
@@ -384,14 +446,43 @@ DescribeState DeviceScanner::describeState()
             if (elapsed >= std::chrono::milliseconds(probeTimeoutMs()))
             {
                 describe_.status = DescribeStatus::TimedOut;
-                const int ms = probeTimeoutMs();
-                describe_.message = "El dispositivo no respondi\xC3\xB3 en " +
-                                    (ms >= 1000 ? std::to_string(ms / 1000) + " s" : std::to_string(ms) + " ms");
+                describeFailure_ = {DescribeProblem::TimedOut, {}, probeTimeoutMs()};
                 describeRequested_ = false;
                 expired = true;
             }
         }
         copy = describe_;
+        failure = describeFailure_;
+    }
+    // El motivo lo anota el hilo de trabajo (o el plazo, arriba); el texto sale aquí, en el hilo de la interfaz.
+    if (copy.status == DescribeStatus::Failed || copy.status == DescribeStatus::TimedOut)
+    {
+        switch (failure.kind)
+        {
+        case DescribeProblem::None:
+            break;
+        case DescribeProblem::TimedOut:
+            copy.message = failure.timeoutMs >= 1000
+                               ? i18n::tr("app.io.describe.timeoutSeconds", {{"seconds", failure.timeoutMs / 1000}})
+                               : i18n::tr("app.io.describe.timeoutMs", {{"ms", failure.timeoutMs}});
+            break;
+        case DescribeProblem::Disconnected:
+            copy.message = i18n::tr(
+                "app.io.describe.disconnected",
+                {{"error", std::string_view(composeStatusText("audio.deviceError", failure.cause, failure.detail))}});
+            break;
+        case DescribeProblem::Failed:
+            copy.message = i18n::tr(
+                "app.io.describe.failed",
+                {{"error", std::string_view(composeStatusText("audio.deviceError", failure.cause, failure.detail))}});
+            break;
+        case DescribeProblem::NoLister:
+            copy.message = i18n::tr("app.io.describe.noLister");
+            break;
+        case DescribeProblem::Unknown:
+            copy.message = i18n::tr("app.io.describe.unknown");
+            break;
+        }
     }
     if (expired)
         revision_.fetch_add(1, std::memory_order_acq_rel);
@@ -400,11 +491,13 @@ DescribeState DeviceScanner::describeState()
 
 void DeviceScanner::runDescribe(IDeviceLister* lister, std::uint64_t id, const AudioDeviceSetup& setup)
 {
+    // Este hilo no traduce: anota el motivo (`DescribeProblem`) y `describeState()` pone el texto.
     AudioDeviceDescription d;
+    DescribeProblem problem = DescribeProblem::None;
     try
     {
         if (lister == nullptr)
-            d.error = "No hay enumerador de dispositivos";
+            problem = DescribeProblem::NoLister;
         else
             d = lister->describe(setup);
     }
@@ -414,21 +507,24 @@ void DeviceScanner::runDescribe(IDeviceLister* lister, std::uint64_t id, const A
     }
     catch (...)
     {
-        d.error = "Error desconocido al describir";
+        problem = DescribeProblem::Unknown;
     }
+    if (problem == DescribeProblem::None && !d.error.empty())
+        problem =
+            deviceErrorIsDisconnected(d.error, d.errorCause) ? DescribeProblem::Disconnected : DescribeProblem::Failed;
     {
         const std::lock_guard<std::mutex> lock(mutex_);
         if (describe_.id != id || describe_.status != DescribeStatus::Pending)
             return; // sustituida, cancelada o vencida: la respuesta tardía se descarta
         describe_.description = d;
-        if (d.error.empty())
+        if (problem == DescribeProblem::None)
         {
             describe_.status = DescribeStatus::Ok;
         }
         else
         {
             describe_.status = DescribeStatus::Failed;
-            describe_.message = (deviceErrorText(d.error) == "desconectada" ? "Desconectada: " : "Error: ") + d.error;
+            describeFailure_ = {problem, d.error, 0, d.errorCause}; // WS-334 (3b): la causa sólo se copia
         }
     }
     revision_.fetch_add(1, std::memory_order_acq_rel);
@@ -595,6 +691,7 @@ void DeviceScanner::scanDetailOf(IDeviceLister& lister, const std::string& backe
                     info.defaultSampleRate = d.defaultSampleRate;
                     info.defaultBufferSize = d.defaultBufferSize;
                     info.error = d.error;
+                    info.errorCause = d.errorCause; // WS-334 (3b)
                     ++e.described;
                     e.detailed = e.described >= static_cast<int>(e.devices.size());
                 }
@@ -608,7 +705,7 @@ void DeviceScanner::scanOnce(IDeviceLister* lister, const Request& request)
     {
         if (lister == nullptr)
         {
-            publish([&] { catalog_.error = "No hay enumerador de dispositivos"; });
+            publish([&] { scanProblem_ = ScanProblem::NoLister; });
         }
         else if (request.detail)
         {
@@ -634,11 +731,16 @@ void DeviceScanner::scanOnce(IDeviceLister* lister, const Request& request)
     }
     catch (const std::exception& e)
     {
-        publish([&] { catalog_.error = std::string("Error al enumerar: ") + e.what(); });
+        publish(
+            [&]
+            {
+                scanProblem_ = ScanProblem::Failed;
+                scanProblemDetail_ = e.what();
+            });
     }
     catch (...)
     {
-        publish([&] { catalog_.error = "Error desconocido al enumerar"; });
+        publish([&] { scanProblem_ = ScanProblem::Unknown; });
     }
     publish([&] { currentBackend_.clear(); });
     scanning_.store(false, std::memory_order_release);
@@ -660,6 +762,10 @@ struct ScopedComApartment
     }
 #endif
 };
+
+/// WS-334 (3b): causa de la frase de la interfaz «el dispositivo no respondió a tiempo» (mismo texto español que
+/// `engine.cause.device.noAnswer`, que es el que la compone en otro idioma).
+constexpr const char* kNoAnswerCause = R"({"code":"device.noAnswer"})";
 
 class AudioEngineLister final : public IDeviceLister
 {
@@ -696,11 +802,15 @@ public:
             AudioDeviceDescription timedOut;
             timedOut.backend = setup.backend;
             timedOut.error = "el dispositivo no respondi\xC3\xB3 a tiempo";
+            timedOut.errorCause = kNoAnswerCause; // WS-334 (3b): la misma frase que `engine.cause.device.noAnswer`
             return timedOut;
         }
         auto description = std::move(got->description);
         if (got->status == ProbeStatus::TimedOut && description.error.empty())
+        {
             description.error = "el dispositivo no respondi\xC3\xB3 a tiempo";
+            description.errorCause = kNoAnswerCause; // WS-334 (3b)
+        }
         return description;
     }
     bool leakOnShutdown() const noexcept override

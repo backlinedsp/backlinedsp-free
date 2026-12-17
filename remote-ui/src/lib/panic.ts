@@ -1,6 +1,7 @@
 // Botón de pánico del remoto (WS-050 b). Lógica pura, sin DOM: cuánto lleva activo (con el reloj del motor que viaja en el
 // `pong` más el tiempo local desde ese pong), los textos y la puerta de doble toque para desactivarlo. Espeja
 // core/ui/include/backlinedsp/ui/rack/PanicLogic.h de la app de escritorio. `panic.set` nunca lo bloquea el modo SHOW.
+import { t } from './i18n';
 
 export interface PanicClock {
   /** Último `pong.clockMs` (reloj monótono del motor, ms desde su arranque). */
@@ -20,22 +21,26 @@ export function panicElapsedMs(on: boolean, sinceMs: number | null, clock: Panic
 export function formatPanicDuration(elapsedMs: number): string {
   const total = Math.floor(Math.max(0, elapsedMs) / 1000);
   const two = (n: number) => String(n).padStart(2, '0');
-  if (total < 60) return `${total} s`;
-  if (total < 3600) return `${Math.floor(total / 60)} min ${two(total % 60)} s`;
-  return `${Math.floor(total / 3600)} h ${two(Math.floor((total % 3600) / 60))} min`;
+  if (total < 60) return t('remote.panic.duration.seconds', { seconds: total });
+  if (total < 3600) return t('remote.panic.duration.minutes', { minutes: Math.floor(total / 60), seconds: two(total % 60) });
+  return t('remote.panic.duration.hours', { hours: Math.floor(total / 3600), minutes: two(Math.floor((total % 3600) / 60)) });
 }
 
 /** "activo · 12 s", "activo" (sin tiempo conocido) o "" con el pánico apagado. */
 export function panicStatusText(on: boolean, elapsedMs: number | null): string {
   if (!on) return '';
-  return elapsedMs === null ? 'activo' : `activo · ${formatPanicDuration(elapsedMs)}`;
+  return elapsedMs === null ? t('remote.panic.status.on') : t('remote.panic.status.onElapsed', { duration: formatPanicDuration(elapsedMs) });
 }
 
-/** Aviso cuando se toca PÁNICO sin enlace con el motor: la orden no se envía y se dice claro. */
-export const PANIC_OFFLINE_TEXT = 'Sin conexión: PÁNICO no enviado. El motor sigue como estaba.';
+/**
+ * Aviso cuando se toca PÁNICO sin enlace con el motor: la orden no se envía y se dice claro. Esta constante (y la siguiente)
+ * se calcula al importar el módulo, en el idioma de ese momento (`es` en los tests): el código del producto usa `t()` al
+ * mostrar el aviso (`store.ts`) y sólo la conservan los tests que comparan con ella.
+ */
+export const PANIC_OFFLINE_TEXT = t('remote.panic.toast.offline');
 
 /** Primer toque con el pánico activo. */
-export const PANIC_ARM_TEXT = 'Toca PÁNICO otra vez para desactivarlo.';
+export const PANIC_ARM_TEXT = t('remote.panic.toast.arm');
 
 /**
  * Texto secundario del botón de PÁNICO con el estado del enlace. Con enlace: lo de siempre (`panicStatusText`). Sin enlace el
@@ -43,13 +48,13 @@ export const PANIC_ARM_TEXT = 'Toca PÁNICO otra vez para desactivarlo.';
  */
 export function panicButtonStatus(on: boolean, elapsedMs: number | null, linked: boolean): string {
   if (linked) return panicStatusText(on, elapsedMs);
-  return on ? 'activo (último estado) · SIN CONEXIÓN' : 'SIN CONEXIÓN';
+  return on ? t('remote.panic.status.offlineOn') : t('remote.panic.status.offline');
 }
 
 /** Rótulo único del PÁNICO grande de Directo. */
 export function panicLiveLabel(on: boolean, linked: boolean): string {
-  if (!linked) return on ? 'PÁNICO activo (último estado) · SIN CONEXIÓN' : 'PÁNICO · SIN CONEXIÓN';
-  return on ? 'PÁNICO activo · tocar dos veces para desactivar' : 'PÁNICO';
+  if (!linked) return on ? t('remote.panic.live.offlineOn') : t('remote.panic.live.offline');
+  return on ? t('remote.panic.live.on') : t('remote.panic.title');
 }
 
 /** Puerta de doble toque: encender es un toque; apagar exige repetirlo dentro de `WINDOW_MS`. */

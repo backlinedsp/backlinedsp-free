@@ -10,6 +10,7 @@ import { formatMs } from './library';
 import { channelLabel, projectPlugin, type ParamView, type PluginView } from './projection';
 import { readThumbnailMeta, type PluginThumbnailMeta } from './thumbnails';
 import type { CatalogEntry, RawPlugin, StateDoc } from './types';
+import { t } from './i18n';
 
 export type CardState = 'active' | 'bypass' | 'inactive' | 'failed' | 'loading';
 
@@ -46,16 +47,16 @@ export function cardStateOf(plugin: RawPlugin): CardState {
 }
 
 export function cardReasonOf(plugin: RawPlugin): string {
-  if (plugin.missing === true) return 'Falta el plugin';
+  if (plugin.missing === true) return t('remote.card.reason.missing');
   switch (plugin.instance) {
     case 'notInCatalog':
-      return 'No está en el catálogo';
+      return t('remote.card.reason.notInCatalog');
     case 'loadFailed':
-      return 'No se pudo cargar';
+      return t('remote.card.reason.loadFailed');
     case 'layoutUnsupported':
-      return 'No admite este ancho de canal';
+      return t('remote.card.reason.layoutUnsupported');
     case 'formatUnavailable':
-      return 'Formato no disponible aquí';
+      return t('remote.card.reason.formatUnavailable');
     default:
       return '';
   }
@@ -90,7 +91,7 @@ export function cardView(doc: StateDoc, pluginId: string, catalog: readonly Cata
   let scBadge = '';
   for (const [channelId, channel] of Object.entries(doc.channels ?? {})) {
     if (channel.sends?.some((send) => send.to === `${pluginId}:sidechain`)) {
-      scBadge = `KEY ← ${channelLabel(doc, channelId)}`;
+      scBadge = t('remote.key.badge', { channel: channelLabel(doc, channelId) });
       break;
     }
   }
@@ -138,13 +139,13 @@ export function cardMeta(card: CardView, options: MetaOptions): string {
 export function cardStateText(card: CardView): string {
   switch (card.state) {
     case 'bypass':
-      return 'Bypass';
+      return t('remote.card.state.bypass');
     case 'inactive':
-      return 'Inactivo';
+      return t('remote.card.state.inactive');
     case 'failed':
-      return card.reason || 'Fallo';
+      return card.reason || t('remote.card.state.failed');
     case 'loading':
-      return 'Cargando';
+      return t('remote.card.state.loading');
     default:
       return '';
   }
@@ -153,7 +154,7 @@ export function cardStateText(card: CardView): string {
 /** «+3 más · 1 en bypass · 1 con fallo · 4, 5, 7»: resumen de las tarjetas que no caben (sin las cuentas a cero). */
 export function moreSummary(hidden: readonly { card: CardView; position: number }[]): { title: string; bypass: number; failed: number; positions: string } {
   return {
-    title: `+${hidden.length} más`,
+    title: t('remote.strip.more', { n: hidden.length }),
     bypass: hidden.filter((h) => h.card.state === 'bypass').length,
     failed: hidden.filter((h) => h.card.state === 'failed').length,
     positions: hidden.map((h) => h.position).join(', ')

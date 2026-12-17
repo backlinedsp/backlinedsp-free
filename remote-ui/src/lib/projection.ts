@@ -7,6 +7,7 @@ import { formatDbUnit, formatPercent, formatSampleRate } from './format';
 import { projectListen, type ListenView } from './listen';
 import { readThumbnailMeta, type PluginThumbnailMeta } from './thumbnails';
 import type { EditionLimit, RawChannel, RawParam, RawPlugin, RawSnapshot, StateDoc } from './types';
+import { t } from './i18n';
 
 export interface SlotView {
   id: string;
@@ -139,12 +140,21 @@ export interface AudioView {
   bufferSizes: number[];
 }
 
-const SHAPE_REASONS: Record<string, string> = {
-  parallel: 'ramas en paralelo',
-  sidechainRouting: 'una key de otro canal',
-  hostNodes: 'bloques propios (suma o envío)',
-  notAChain: 'conexiones libres'
-};
+/** Por qué una tira no es una columna lineal; vacío si el motor no da la forma. */
+function shapeReasonOf(shape: string): string {
+  switch (shape) {
+    case 'parallel':
+      return t('remote.channel.reason.parallel');
+    case 'sidechainRouting':
+      return t('remote.channel.reason.sidechainRouting');
+    case 'hostNodes':
+      return t('remote.channel.reason.hostNodes');
+    case 'notAChain':
+      return t('remote.channel.reason.notAChain');
+    default:
+      return '';
+  }
+}
 
 function str(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
@@ -197,9 +207,11 @@ function sendText(doc: StateDoc, to: string): string {
     const pluginId = to.slice(0, -sidechain.length);
     const label = str(doc.plugins?.[pluginId]?.label, pluginId);
     const owner = channelOf(doc, pluginId);
-    return `→ Key de ${label}${owner ? ` · ${channelLabel(doc, owner[0])}` : ''}`;
+    return owner
+      ? t('remote.send.toKeyOwner', { plugin: label, channel: channelLabel(doc, owner[0]) })
+      : t('remote.send.toKey', { plugin: label });
   }
-  return `→ ${str(doc.channels?.[to]?.name, to)}`;
+  return t('remote.send.to', { channel: str(doc.channels?.[to]?.name, to) });
 }
 
 function slotView(doc: StateDoc, pluginId: string): SlotView {
@@ -207,7 +219,7 @@ function slotView(doc: StateDoc, pluginId: string): SlotView {
   let scBadge = '';
   for (const [channelId, channel] of Object.entries(doc.channels ?? {})) {
     if (channel.sends?.some((send) => send.to === `${pluginId}:sidechain`)) {
-      scBadge = `KEY ← ${channelLabel(doc, channelId)}`;
+      scBadge = t('remote.key.badge', { channel: channelLabel(doc, channelId) });
       break;
     }
   }
@@ -235,7 +247,7 @@ function channelView(doc: StateDoc, id: string): ChannelView {
     active: channel.active !== false,
     bus: channel.kind === 'bus',
     shape,
-    shapeReason: SHAPE_REASONS[shape] ?? '',
+    shapeReason: shapeReasonOf(shape),
     slots: (channel.chain ?? []).map((pluginId) => slotView(doc, pluginId)),
     sends: (channel.sends ?? []).map((send) => ({
       id: send.id,
@@ -296,7 +308,22 @@ function audioView(audio: Record<string, unknown> | undefined): AudioView | null
 export function audioStatusText(audio: AudioView | null): string {
   if (!audio || audio.state !== 'running' || audio.sampleRate <= 0) return '';
   const rate = formatSampleRate(audio.sampleRate);
-  return `${rate} · ${audio.bufferSize} · CPU ${Math.round(audio.cpuLoad * 100)} %`;
+  return t('remote.audio.status', { rate, buffer: audio.bufferSize, load: Math.round(audio.cpuLoad * 100) });
+}
+
+/** Literal en español del motor para una sesión sin ruta (`EngineImpl::publishedSessionName`, motores y clientes que no mandan `name`). */
+const ENGINE_UNTITLED = 'Sin t\u00edtulo';
+
+/**
+ * WS-348: nombre de la sesión para la barra superior. Un motor nuevo publica el nombre que mandó el cliente que la creó; para el caso de
+ * un motor o cliente que no mandó nombre, una sesión SIN ruta con el literal exacto del motor sale en el idioma del remoto
+ * (`remote.topbar.untitled`). Con ruta, o con cualquier otro nombre, va tal cual (un nombre guardado no se traduce).
+ */
+export function sessionDisplayName(session: { name?: string; path?: string | null } | undefined): string {
+  const name = str(session?.name);
+  const path = session?.path;
+  const hasPath = typeof path === 'string' && path !== '';
+  return !hasPath && name === ENGINE_UNTITLED ? t('remote.topbar.untitled') : name;
 }
 
 /** Vista del Rack, de los snapshots y de la barra superior. `doc` nulo = aún sin estado. */
@@ -319,7 +346,7 @@ export function projectRack(doc: StateDoc | null): RackView {
   if (!doc) return empty;
   const active = typeof doc.activeSnapshot === 'string' ? doc.activeSnapshot : null;
   return {
-    sessionName: str(doc.session?.name),
+    sessionName: sessionDisplayName(doc.session),
     dirty: doc.session?.dirty === true,
     readOnly: doc.session?.readOnly === true,
     showLocked: doc.engine?.showLocked === true,
@@ -421,8 +448,10 @@ export function paramValueText(param: Pick<ParamView, 'text' | 'unit' | 'value'>
 /** Origen del canal en la cabecera de la tira: «Ent 1», «Ent 1-2», «Ent 1, 3» o «Envíos» (como `sourceCaption`). */
 export function originText(channel: Pick<ChannelView, 'bus' | 'inputs'>): string {
   const inputs = [...channel.inputs].sort((a, b) => a - b);
-  if (inputs.length === 0) return channel.bus ? 'Envíos' : '';
+  if (inputs.length === 0) return channel.bus ? t('remote.origin.sends') : '';
   const contiguous = inputs.every((n, i) => i === 0 || n === inputs[i - 1] + 1);
-  if (inputs.length === 1) return `Ent ${inputs[0]}`;
-  return contiguous ? `Ent ${inputs[0]}-${inputs[inputs.length - 1]}` : `Ent ${inputs.join(', ')}`;
+  if (inputs.length === 1) return t('remote.origin.one', { n: inputs[0] });
+  return contiguous
+    ? t('remote.origin.range', { from: inputs[0], to: inputs[inputs.length - 1] })
+    : t('remote.origin.list', { list: inputs.join(', ') });
 }

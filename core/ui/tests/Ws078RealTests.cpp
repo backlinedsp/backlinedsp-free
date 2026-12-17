@@ -12,6 +12,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <fstream>
@@ -122,6 +123,25 @@ struct Rig
         return 0;
     }
 
+    /// WS-307: cuántas respuestas de `plugin.load` han llegado.
+    std::size_t loadOutcomes() const
+    {
+        return static_cast<std::size_t>(std::count_if(outcomes.begin(), outcomes.end(),
+                                                      [](const CommandOutcome& o) { return o.type == "plugin.load"; }));
+    }
+
+    /// WS-307: todos los resultados recibidos (tipo, código, mensaje, id de petición), para diagnosticar un fallo.
+    std::string describeOutcomes() const
+    {
+        std::string text;
+        for (std::size_t i = 0; i < outcomes.size(); ++i)
+            text += "[" + std::to_string(i) + "] type=" + outcomes[i].type +
+                    " req=" + std::to_string(outcomes[i].requestId) +
+                    " result=" + std::to_string(static_cast<int>(outcomes[i].result)) + " code='" +
+                    outcomes[i].errorCode + "' msg='" + outcomes[i].message + "'\n";
+        return text;
+    }
+
     fs::path pluginDir;
     TestEngine engine;
     ProtocolRackSource source;
@@ -161,7 +181,18 @@ TEST_CASE_METHOD(JuceFixture,
             CHECK(c.slots.back().label == name); // el motor lo cargó al final, con el nombre del catálogo
             CHECK(c.slots.back().uid == library.rowPlugin(1)->ref.uid);
         }
-    CHECK(rig.outcomes.back().errorCode.empty());
+    // WS-307: `outcomes` mezcla respuestas de órdenes y avisos del motor (`notice`), y la respuesta de `plugin.load`
+    // puede llegar después del delta que ya enseña el slot. Se espera a la respuesta de ESA orden y se comprueba ella,
+    // no la última de la lista; si falla, se vuelcan todos los resultados.
+    const auto loadAnswered = rig.waitFor([&] { return rig.loadOutcomes() >= 1; }, 15000ms);
+    // CAPTURE copia el texto en este punto (ya con lo recibido durante la espera), antes del REQUIRE.
+    CAPTURE(rig.describeOutcomes());
+    INFO("se esperaba la respuesta de plugin.load durante 15000 ms (las respuestas de plugin.load recibidas: "
+         << rig.loadOutcomes() << ")");
+    REQUIRE(loadAnswered);
+    for (const auto& outcome : rig.outcomes)
+        if (outcome.type == "plugin.load")
+            CHECK(outcome.errorCode.empty());
     CHECK_FALSE(rig.rack->hasUndo()); // añadir desde la biblioteca no se deshace
 }
 

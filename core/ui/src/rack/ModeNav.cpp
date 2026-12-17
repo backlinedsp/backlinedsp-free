@@ -1,5 +1,9 @@
 #include "backlinedsp/ui/rack/ModeNav.h"
 
+#include "backlinedsp/i18n/I18n.h"
+
+#include <array>
+
 namespace backlinedsp::ui
 {
 ModeNav goTo(const ModeNav& s, Mode m, NavEffects& fx) noexcept
@@ -84,20 +88,32 @@ std::optional<Mode> modeFromIndex(int index) noexcept
 
 const char* modeLabel(Mode m) noexcept
 {
+    // WS-299: el rótulo sale del catálogo. El puntero vale hasta la siguiente llamada con el mismo modo (hilo de
+    // mensajes).
+    const int i = modeIndex(m);
+    if (i < 0 || i >= kModeCount)
+        return "";
+    thread_local std::array<std::string, kModeCount> text;
+    auto& slot = text[static_cast<std::size_t>(i)];
     switch (m)
     {
     case Mode::Rack:
-        return "Rack";
+        slot = i18n::tr("app.shell.mode.rack");
+        break;
     case Mode::Chain:
-        return "Cadena";
+        slot = i18n::tr("app.shell.mode.chain");
+        break;
     case Mode::Cues:
-        return "Cues";
+        slot = i18n::tr("app.shell.mode.cues");
+        break;
     case Mode::Channels:
-        return "Canales";
+        slot = i18n::tr("app.shell.mode.channels");
+        break;
     case Mode::Mapping:
-        return "Mapping";
+        slot = i18n::tr("app.shell.mode.mapping");
+        break;
     }
-    return "";
+    return slot.c_str();
 }
 
 const char* modeKey(Mode m) noexcept
@@ -140,6 +156,6 @@ bool canEnter(Mode m, bool /*showMode*/) noexcept
 
 std::string modeUnavailableReason(Mode m)
 {
-    return isModeAvailable(m) ? std::string() : std::string("Pr\xc3\xb3xima versi\xc3\xb3n");
+    return isModeAvailable(m) ? std::string() : i18n::tr("app.shell.mode.unavailable");
 }
 } // namespace backlinedsp::ui

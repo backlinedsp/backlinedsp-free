@@ -3,6 +3,7 @@
 #include "backlinedsp/ui/HelpTexts.h"
 #include "backlinedsp/ui/PanicMenu.h"
 #include "backlinedsp/ui/PluginFamily.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include <algorithm>
 
@@ -36,15 +37,18 @@ void StripButton::setTab(const PanelTab& tab, const juce::String& text)
     missing_ = tab.missing;
     inactive_ = tab.inactive;
     floating_ = tab.floating;
+    // Cada estado es una plantilla completa `{name}, …` aplicada en cadena (X5): el traductor controla separador y
+    // orden.
     juce::String name = ws(tab.label);
+    const auto add = [&name](const char* key) { name = tr(key, {{"name", name.toStdString()}}); };
     if (tab.current)
-        name += ws(", activo");
+        add("app.chain.tab.active");
     if (tab.shownBypass())
-        name += ws(", en bypass");
+        add("app.chain.tab.bypass");
     if (tab.floating)
-        name += ws(", con ventana flotante abierta");
+        add("app.chain.tab.floating");
     if (tab.missing)
-        name += ws(", no instalado");
+        add("app.chain.tab.missing");
     setTitle(name);
     repaint();
 }
@@ -59,13 +63,14 @@ void StripButton::setChannel(const PanelChannelChoice& channel, bool showName)
     colour_ = channel.colourArgb;
     current_ = channel.current;
     empty_ = channel.empty;
-    juce::String name = ws("Canal ") + juce::String(channel.number);
-    if (!channel.name.empty())
-        name += ws(": ") + ws(channel.name);
+    juce::String name = channel.name.empty() ? tr("app.chain.tab.channel", {{"n", std::to_string(channel.number)}})
+                                             : tr("app.rack.strip.title",
+                                                  {{"n", std::to_string(channel.number)}, {"name", channel.name}});
+    const auto add = [&name](const char* key) { name = tr(key, {{"name", name.toStdString()}}); };
     if (channel.empty)
-        name += ws(" (sin plugins)");
+        add("app.chain.tab.channelEmpty");
     if (channel.current)
-        name += ws(", actual");
+        add("app.chain.tab.channelCurrent");
     setTitle(name);
     repaint();
 }
@@ -265,7 +270,7 @@ public:
     void setCount(int count)
     {
         count_ = count;
-        setTitle(ws("Más pestañas: ") + juce::String(count) + ws(" más en la cadena"));
+        setTitle(tr("app.chain.tab.more", {{"count", count}}));
         repaint();
     }
     [[nodiscard]] int count() const noexcept
@@ -396,12 +401,12 @@ ChainTabsBar::ChainTabsBar() : clip_(std::make_unique<TabsClip>()), more_(std::m
 {
     addChildComponent(*more_);
     more_->onClick = [this] { showHiddenMenu(); };
-    setTitle("Cadena del canal");
+    setTitle(tr("app.chain.tabs.title"));
     addAndMakeVisible(*clip_);
     addAndMakeVisible(add_);
     add_.setIcon(Icon::Add);
     help::set(add_, "plugin.tab-add");
-    add_.setAccessibleName(ws("Añadir un plugin detrás del activo"));
+    add_.setAccessibleName(tr("app.chain.tabs.add"));
     add_.onClick = [this]
     {
         if (onAdd)

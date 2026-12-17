@@ -4,10 +4,12 @@
 //
 // Uso: backlinedsp-ws048-capture <directorio-de-salida>
 
+#include "CaptureLanguage.h"
 #include "ChainTestSupport.h"
 #include "backlinedsp/ui/ChainView.h"
 #include "backlinedsp/ui/IoView.h"
 #include "backlinedsp/ui/PluginLibraryView.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/MockEngine.h"
 
 #include <iostream>
@@ -50,12 +52,13 @@ int rowOf(const PluginLibraryView& view, const std::string& name)
     return -1;
 }
 
-WsButton& chip(PluginLibraryView& view, const char* text)
+// WS-326: el texto del chip sale del catálogo en el idioma activo (`ui::tr`), no de un literal en español.
+WsButton& chip(PluginLibraryView& view, const juce::String& text)
 {
-    auto* c = view.chipByText(juce::String::fromUTF8(text));
+    auto* c = view.chipByText(text);
     if (c == nullptr)
     {
-        std::cerr << "chip no encontrado: " << text << "\n";
+        std::cerr << "chip no encontrado: " << text.toStdString() << "\n";
         std::exit(3);
     }
     return *c;
@@ -91,6 +94,7 @@ struct Library
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-326: BACKLINEDSP_TEST_LANG; sin ella, español
     if (argc < 2)
     {
         std::cerr << "uso: backlinedsp-ws048-capture <directorio>\n";
@@ -108,7 +112,7 @@ int main(int argc, char** argv)
             auto engine = loadEngine();
             engine->setLatencyBudgetMs(5.0f);
             Library lib(*engine, d);
-            chip(lib.view, "Latencia").onClick();
+            chip(lib.view, ui::tr("app.library.chip.sortLatency")).onClick();
             lib.view.selectRow(rowOf(lib.view, "Ecualizador Gr\xC3\xA1"
                                                "fico"));
             save(lib.view, file(juce::String("05-biblioteca-latencia-") + label(d)));
@@ -117,7 +121,9 @@ int main(int argc, char** argv)
         {
             auto engine = loadEngine();
             Library lib(*engine, d);
-            chip(lib.view, "\xE2\x89\xA4 3 ms").onClick();
+            // WS-308: el chip del tope dice «≤ 3,0 ms» desde WS-140; se pide al texto de la propia aplicación y no se
+            // copia.
+            chip(lib.view, juce::String::fromUTF8(latencyFilterText(3.0).c_str())).onClick();
             save(lib.view, file(juce::String("05-biblioteca-filtro-") + label(d)));
         }
         // 3. Aviso antes de insertar: el canal pasaría del presupuesto; el botón pide confirmar y hay "Cancelar".

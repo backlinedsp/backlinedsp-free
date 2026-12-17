@@ -6,6 +6,7 @@
 // Antes de cada apertura se comprueba el primer plano por pid y la inactividad del usuario (WindowTestGate.h); si no se
 // cumple, SKIP con el motivo. Nunca se pide el primer plano ni se simula entrada (regla del proyecto).
 
+#include "../support/ScopedTestThread.h" // WS-319
 #include "AllocationCounter.h"
 #include "TestPlugin.h"
 #include "clap/TestClapControl.h"
@@ -536,7 +537,9 @@ TEST_CASE("ws063 audio: no allocations in the callback while the editor is place
     std::atomic<std::uint64_t> allocations{0};
     std::atomic<int> blocks{0};
     std::atomic<int> wrongBlocks{0};
-    std::thread audio(
+    // WS-319: requireWindowsAllowed() puede hacer SKIP (lanza) con el hilo de audio en marcha: se para y se une
+    // al salir por cualquier camino; con un std::thread unible el proceso terminaba (0xC0000409).
+    backlinedsp::test::ScopedTestThread audio(
         [&]
         {
             std::vector<std::vector<float>> data(2, std::vector<float>(64, 0.25f));
@@ -554,7 +557,8 @@ TEST_CASE("ws063 audio: no allocations in the callback while the editor is place
                 std::this_thread::sleep_for(std::chrono::microseconds(500));
             }
             allocations.store(counter.allocations());
-        });
+        },
+        [&] { stop.store(true, std::memory_order_release); });
 
     runtime.runFor(100);
     CHECK(openAt(host, request(0, 0, 0, 0, kPrimary, true)).ok);
@@ -572,8 +576,7 @@ TEST_CASE("ws063 audio: no allocations in the callback while the editor is place
     runtime.runFor(50);
     host.close(PluginId{1});
     runtime.runFor(100);
-    stop.store(true, std::memory_order_release);
-    audio.join();
+    audio.join(); // baja `stop` y espera al hilo
 
     INFO("bloques procesados: " << blocks.load());
     CHECK(blocks.load() > 50);

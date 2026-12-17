@@ -5,6 +5,7 @@
   // remoto usa la heurística de parámetros clave (no conoce el perfil del usuario ni los fijados del escritorio).
   import type { ParamView, PluginView } from '../lib/projection';
   import type { RemoteStore } from '../lib/store';
+  import { t } from '../lib/i18n';
   import Icon from './Icon.svelte';
   import ParamBar from './ParamBar.svelte';
 
@@ -25,13 +26,13 @@
   function busy(param: ParamView): string {
     const gesture = param.gesture;
     if (!gesture) return '';
-    if (gesture.source === 'plugin') return 'Moviéndose desde el plugin';
-    if (gesture.clientId !== undefined && gesture.clientId !== myClientId) return 'Otro cliente lo está moviendo';
+    if (gesture.source === 'plugin') return t('remote.param.busy.plugin');
+    if (gesture.clientId !== undefined && gesture.clientId !== myClientId) return t('remote.param.busy.client');
     return '';
   }
 </script>
 
-<div class="panel" style:--columns={columns} role="group" aria-label={`Parámetros clave de ${plugin.label}`}>
+<div class="panel" style:--columns={columns} role="group" aria-label={t('remote.mini.a11y', { name: plugin.label })}>
   <div class="grid">
     {#each params as param (param.id)}
       <ParamBar
@@ -49,14 +50,14 @@
   </div>
   <div class="actions">
     {#if more > 0}
-      <button onclick={onopen} aria-label={`${more} parámetros más: abrir la pantalla de ${plugin.label}`}>
-        <Icon name="more" size={20} />+{more} más
+      <button onclick={onopen} aria-label={t('remote.mini.more.a11y', { count: more, name: plugin.label })}>
+        <Icon name="more" size={20} />{t('remote.mini.more', { n: more })}
       </button>
     {:else}
       <span></span>
     {/if}
     <button onclick={onopen}>
-      Abrir todo
+      {t('remote.mini.openAll')}
       <Icon name="chevronRight" size={20} />
     </button>
   </div>

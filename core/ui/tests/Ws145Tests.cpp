@@ -96,11 +96,6 @@ const std::vector<Whitelisted> kAppWhitelist = {
     {"MappingLogic.cpp", "/ws/snapshot/recall", "dirección OSC que el usuario configura en su consola: no cambia"},
     {"MappingLogic.cpp", "/ws/snapshot/step", "dirección OSC que el usuario configura en su consola: no cambia"},
     {"ModeNav.cpp", "snapshots", "alias de comando `view:snapshots` (compatibilidad de la consola y de las capturas)"},
-    {"PaletteLogic.cpp", "paso de snapshot",
-     "alias de búsqueda no visible de «Cue anterior/siguiente» (PaletteCommand::alias; decisión del proyecto "
-     "2026-11-11)"},
-    {"PaletteLogic.cpp", "snapshot",
-     "alias de búsqueda no visible de «Recall cue <nombre>» (PaletteCommand::alias; decisión del proyecto 2026-11-11)"},
     {"RackView.cpp", " snapshots)",
      "respuesta del comando de consola `snapshot:save` (protocolo de la consola, no UI); decisión del proyecto "
      "2026-11-11"},

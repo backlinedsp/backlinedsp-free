@@ -420,8 +420,8 @@ TEST_CASE_METHOD(JuceFixture,
         o.level = "warning";
         shell.showOutcome(o);
     };
-    const std::string before = "Plugin A dio un error interno al mostrar un valor. El recall se aplicÃ³ entero.";
-    const std::string after = "Plugin B dio un error interno al mostrar un valor. El recall se aplicÃ³ entero.";
+    const std::string before = "Plugin A dio un error interno al mostrar un valor. El recall se aplicó entero.";
+    const std::string after = "Plugin B dio un error interno al mostrar un valor. El recall se aplicó entero.";
     refresh();
     put(before);
     refresh();  // el refresco anterior: lo de antes queda atras

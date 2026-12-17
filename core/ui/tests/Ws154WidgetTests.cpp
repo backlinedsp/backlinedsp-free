@@ -246,7 +246,7 @@ TEST_CASE("ws154 help: the cuts counter explains what a cut (xrun) is and where 
     CHECK(text.find("Cortes de audio (xruns)") != std::string::npos); // el término técnico, una sola vez
     CHECK(text.find("xruns") == text.rfind("xruns"));
     CHECK(text.find("a tiempo") != std::string::npos);
-    CHECK(text.find("tarjeta de sonido") != std::string::npos);
+    CHECK(text.find("interfaz de audio") != std::string::npos);
     CHECK(text.find("la causa de cada corte") != std::string::npos); // WS-153 (c): tocarlo abre el panel
 }
 
@@ -1623,7 +1623,7 @@ TEST_CASE("ws160 panic: the shortcut is served before any layer, also through th
                         CHECK(shell.keyPressed(panicKey()));
                         CHECK_FALSE(rig.engine->state().panic.on);
                         CHECK(shell.noticeVisible());
-                        CHECK(shell.noticeText().contains("Sin enlace"));
+                        CHECK(shell.noticeText().contains("Sin conexi\xC3\xB3n"));
                         continue;
                     }
                     // 1. por la ventana (el foco no estaba en ninguna capa)

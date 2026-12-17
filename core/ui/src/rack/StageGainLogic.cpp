@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/rack/StageGainLogic.h"
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/DesignText.h"
 
 #include <cctype>
@@ -19,7 +20,7 @@ std::string formatStageGain(float db)
 {
     const float v = snapStageDb(db);
     if (v == 0.0f)
-        return "0,0";
+        return formatNumberText(0.0, 1, false); // WS-327: «0,0» en es, «0.0» en en (el cero no lleva signo)
     return formatNumberText(static_cast<double>(v), 1, true);
 }
 
@@ -93,8 +94,7 @@ std::optional<float> parseStageGainText(const std::string& text)
 
 std::string stageGainEntryHelp()
 {
-    return std::string("Escribe una ganancia entre ") + kMinusSign + "24 y +12 dB (por ejemplo +6 o " + kMinusSign +
-           "2,5)";
+    return i18n::tr("app.plugin.stageGain.entryHelp");
 }
 
 bool stageGainsShown(const ChannelView& channel) noexcept

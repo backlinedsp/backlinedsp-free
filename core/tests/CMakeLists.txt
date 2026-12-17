@@ -7,6 +7,7 @@ add_executable(backlinedsp-tests VersionTests.cpp HeadersCompile.cpp)
 target_link_libraries(backlinedsp-tests PRIVATE backlinedsp-core Catch2::Catch2WithMain)
 target_sources(backlinedsp-tests PRIVATE support/Ws250TestTmpTests.cpp) # WS-250 (a)
 target_sources(backlinedsp-tests PRIVATE protocol/Ws278ScratchTests.cpp) # WS-278
+target_sources(backlinedsp-tests PRIVATE control/Ws289MidiCuesTests.cpp) # WS-289
 
 # WS-015: tests de sesión y autosave (usan cabeceras internas de core/src/session y el fixture de ADR-0004).
 target_sources(backlinedsp-tests PRIVATE SessionTests.cpp AutosaveTests.cpp SessionMeasure.cpp)
@@ -19,6 +20,7 @@ target_compile_definitions(backlinedsp-tests PRIVATE BACKLINEDSP_TEST_FIXTURES_D
 target_sources(backlinedsp-tests PRIVATE protocol/Ws230bDataTests.cpp session/Ws230bSessionTests.cpp)
 target_compile_definitions(backlinedsp-tests PRIVATE BACKLINEDSP_TEST_SCRATCH_DIR="${CMAKE_BINARY_DIR}/tmp-ws-230b")
 target_compile_definitions(backlinedsp-tests PRIVATE BACKLINEDSP_TEST_SCRATCH_249A="${CMAKE_BINARY_DIR}/tmp-ws-249a") # WS-249 (a)
+target_compile_definitions(backlinedsp-tests PRIVATE BACKLINEDSP_I18N_SRC="${CMAKE_SOURCE_DIR}/i18n") # WS-300: el test CA7 de ws259 cuenta las claves de es desde el repositorio
 # --- fin WS-230 (b) ---
 
 # --- WS-010: tests del motor de audio (bloques sintéticos; el de dispositivo real exige WS_AUDIO_DEVICE_TESTS=1) ---
@@ -570,7 +572,7 @@ target_sources(backlinedsp-tests PRIVATE engine/Ws241ListDevicesTests.cpp)
 
 # --- WS-259 / ADR-0019: biblioteca de textos por clave (sin JUCE). El listener vuelve a `es` antes de cada caso. Las
 # carpetas de usuario de los tests viven SIEMPRE dentro de `build/` ---
-target_sources(backlinedsp-tests PRIVATE i18n/Ws259I18nTests.cpp i18n/Ws259DemoTests.cpp i18n/Ws259Round2Tests.cpp)
+target_sources(backlinedsp-tests PRIVATE i18n/Ws259I18nTests.cpp i18n/Ws259DemoTests.cpp i18n/Ws259Round2Tests.cpp i18n/Ws313I18nTests.cpp)
 target_link_libraries(backlinedsp-tests PRIVATE backlinedsp-i18n-test-listener)
 target_compile_definitions(backlinedsp-tests PRIVATE BACKLINEDSP_TEST_SCRATCH_259="${CMAKE_BINARY_DIR}/tmp-ws-259")
 # --- fin WS-259 ---
@@ -637,3 +639,21 @@ target_compile_definitions(backlinedsp-tests PRIVATE BACKLINEDSP_TEST_SCRATCH_26
 target_sources(backlinedsp-tests PRIVATE protocol/Ws257aCodecTests.cpp engine/Ws257aNoticeTests.cpp
                                          protocol/Ws257aEngineTests.cpp)
 # --- fin WS-257 (a) ---
+
+# --- WS-334 (a): `Notice::args` (códec), `i18n::trJson` y la paridad del catálogo `es` del motor con `message`.
+# Sin ventanas ni dispositivos reales (el simulado en modo manual) ---
+target_sources(backlinedsp-tests PRIVATE protocol/Ws334NoticeArgsCodecTests.cpp i18n/Ws334TrJsonTests.cpp
+                                         engine/Ws334NoticeArgsTests.cpp)
+# --- fin WS-334 (a) ---
+
+# --- WS-334 (fase 4ab) / WS-343: tabla de casos de `trJson` (la misma que leerá vitest en 4c) ---
+target_sources(backlinedsp-tests PRIVATE i18n/Ws343TrJsonCaseTableTests.cpp engine/Ws334Phase4abTests.cpp
+                                            session/Ws334SessionIssuesTests.cpp)
+target_compile_definitions(backlinedsp-tests PRIVATE BACKLINEDSP_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/i18n/data")
+# --- fin WS-334 (fase 4ab) ---
+
+# --- WS-334 (2a1): tabla de formas (paridad con el catálogo es), `ErrorInfo::args` en el códec, errores de órdenes con
+# `args` e instantánea de los mensajes del motor (sólo escribe con WS334_DUMP_DIR) ---
+target_sources(backlinedsp-tests PRIVATE engine/Ws334TextSnapshotTests.cpp engine/Ws334EngineTextFormsTests.cpp
+                                         protocol/Ws334ErrorArgsCodecTests.cpp)
+# --- fin WS-334 (2a1) ---

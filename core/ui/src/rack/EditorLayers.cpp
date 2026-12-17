@@ -38,12 +38,12 @@ std::vector<EditorLayerRow> build()
         {"drop-panel", "Panel de soltar un plugin (mover, copiar, sustituir)", R::Unreachable, S::Ok,
          "ws124 layers: with the panel open the strips", "Nace al soltar sobre las tiras del Rack."},
         {"minimize", "Minimizar y restaurar la app", R::OwnerHandles, S::Ok, "ws124 layers: minimising the app",
-         "Con ventana owned lo hace el SO (WS-123); sin dueña, editor.hide y editor.show en el hueco."},
+         "Con ventana owned lo hace el SO; sin dueña, editor.hide y editor.show en el hueco."},
         {"window-follow", "Pantalla completa, mover la ventana o pasar a otra pantalla", R::Follow, S::Ok,
          "ws124 layers: full screen and another display",
          "El editor se recoloca en el hueco nuevo sin ocultarse. La ventana real puede medir más que lo publicado: es "
          "el DPI "
-         "al 150 %, no un defecto. El defecto de pintado de TDR Nova se corrigió en WS-126 con recorte."},
+         "al 150 %, no un defecto. El defecto de pintado de TDR Nova se corrigió con recorte."},
         {"engine-banner", "Franja de aviso del motor (reconectando)", R::Follow, S::Ok,
          "ws124 layers: the engine banner", "La franja empuja el Rack y el editor sigue al hueco; al irse, vuelve."},
         {"engine-panel", "Panel de motor perdido o arrancando", R::NotApplicable, S::Ok,
@@ -52,17 +52,17 @@ std::vector<EditorLayerRow> build()
          "ws124 layers: a native save dialog", "El sistema lo dibuja por encima de todo; la app no dibuja nada."},
         {"notices", "Línea de motivo de la franja de modos", R::AvoidEditor, S::Ok,
          "ws124 layers: the reason line and the alerts indicator stay out",
-         "WS-253 (a): ya no hay avisos flotantes. La línea vive en la franja de modos y el indicador único «N cortes · "
+         "Ya no hay avisos flotantes. La línea vive en la franja de modos y el indicador único «N cortes · "
          "M avisos» (N7 = Q) en la barra superior: los dos quedan siempre fuera del hueco del editor."},
         {"toast", "Lista de avisos (parte «Avisos» del panel que abre el indicador)", R::HideRestore, S::Ok,
          "ws124 layers: each covering layer hides",
-         "WS-253 (a): sólo se abre al tocar el indicador. Es una capa: el editor se oculta con editor.hide al abrirla "
+         "Sólo se abre al tocar el indicador. Es una capa: el editor se oculta con editor.hide al abrirla "
          "y "
          "vuelve con editor.show al cerrarla."},
         {"floating-palette", "Paleta o Ajustes sobre una ventana flotante", R::HideRestore, S::Ok,
          "ws124 layers: a layer over a floating window hides it",
          "Las flotantes cuya ventana solapa la capa se ocultan con editor.hide y vuelven al cerrarla; las que no "
-         "solapan no cambian (WS-128)."},
+         "solapan no cambian."},
     };
 }
 } // namespace
@@ -114,7 +114,7 @@ std::string layerStatusText(LayerStatus status)
     case LayerStatus::Finding:
         return "Hallazgo abierto";
     case LayerStatus::Engine:
-        return "Defecto del motor, WS-126";
+        return "Defecto del motor";
     }
     return {};
 }

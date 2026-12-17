@@ -1,4 +1,5 @@
 #include "backlinedsp/ui/rack/MappingLogic.h"
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/DesignText.h"
 
 #include "backlinedsp/ui/rack/PanicLogic.h"
@@ -59,13 +60,14 @@ std::string paramText(const RackState&, const ParamNamer& namer, const ParamAddr
             return name;
         }
     }
-    return "parámetro " + std::to_string(address.param.value);
+    return i18n::tr("app.mapping.param.fallback", {{"number", address.param.value}});
 }
 
 /// Cómo reacciona un bypass o un mute al mensaje: un CC es on/off por umbral y el resto alterna (ControlRouter).
 std::string toggleOptions(MidiSourceKind kind)
 {
-    return kind == MidiSourceKind::ControlChange ? "Activa desde 64" : "Alterna";
+    return i18n::tr(kind == MidiSourceKind::ControlChange ? "app.mapping.options.onFrom64"
+                                                          : "app.mapping.options.toggle");
 }
 
 MappingRow bindingRow(const RackState& state, const Binding& b, const MappingBuildOptions& options)
@@ -90,11 +92,11 @@ MappingRow bindingRow(const RackState& state, const Binding& b, const MappingBui
         row.broken = indexOfSnapshot(state, b.action.snapshot) < 0;
         break;
     case ControlActionKind::StepSnapshot:
-        row.target = "Lista de cues";
+        row.target = i18n::tr("app.mapping.target.cueList");
         break;
     case ControlActionKind::Panic:
         row.kind = MappingRow::Kind::Panic;
-        row.target = "Bypass global";
+        row.target = i18n::tr("app.mapping.target.panic");
         break;
     case ControlActionKind::SetParam:
     {
@@ -105,13 +107,15 @@ MappingRow bindingRow(const RackState& state, const Binding& b, const MappingBui
         if (loc.slot == nullptr)
         {
             row.broken = true;
-            row.target = "Plugin borrado";
+            row.target = i18n::tr("app.mapping.target.pluginDeleted");
         }
         else
         {
             row.channel = loc.channel->id;
-            row.target =
-                pluginTargetText(state, row.plugin) + " › " + paramText(state, options.paramName, b.action.param);
+            const auto plugin = pluginTargetText(state, row.plugin);
+            const auto param = paramText(state, options.paramName, b.action.param);
+            row.target = i18n::tr("app.mapping.target.param",
+                                  {{"plugin", std::string_view(plugin)}, {"param", std::string_view(param)}});
         }
         break;
     }
@@ -148,7 +152,7 @@ MappingRow placeholder(MappingRow::Kind kind, std::string id, MapSource source, 
     row.sourceText = mapSourceLabel(source);
     row.action = action;
     row.actionText = actionText;
-    row.detail = "Sin asignar";
+    row.detail = i18n::tr("app.mapping.row.unassigned");
     row.assigned = false;
     return row;
 }
@@ -167,22 +171,22 @@ std::string mapSourceLabel(MapSource source)
     switch (source)
     {
     case MapSource::ProgramChange:
-        return "Program Change";
+        return i18n::tr("app.mapping.source.pc");
     case MapSource::ControlChange:
-        return "CC";
+        return i18n::tr("app.mapping.source.cc");
     case MapSource::Note:
-        return "Nota";
+        return i18n::tr("app.mapping.source.note");
     case MapSource::Key:
-        return "Tecla";
+        return i18n::tr("app.mapping.source.key");
     case MapSource::Remote:
-        return "Remoto";
+        return i18n::tr("app.mapping.source.remote");
     }
     return {};
 }
 
 std::string mapSourceChip(MapSource source)
 {
-    return source == MapSource::ProgramChange ? std::string("PC") : mapSourceLabel(source);
+    return source == MapSource::ProgramChange ? i18n::tr("app.mapping.source.pc.chip") : mapSourceLabel(source);
 }
 
 MapSource mapSourceOf(MidiSourceKind kind) noexcept
@@ -204,21 +208,21 @@ std::string mapActionLabel(MapAction action)
     switch (action)
     {
     case MapAction::RecallSnapshot:
-        return "Recuperar cue";
+        return i18n::tr("app.mapping.action.recall");
     case MapAction::NextSnapshot:
-        return "Siguiente cue";
+        return i18n::tr("app.mapping.action.next");
     case MapAction::PreviousSnapshot:
-        return "Anterior cue";
+        return i18n::tr("app.mapping.action.previous");
     case MapAction::Panic:
-        return "Pánico";
+        return i18n::tr("app.mapping.action.panic");
     case MapAction::Param:
-        return "Parámetro de plugin";
+        return i18n::tr("app.mapping.action.param");
     case MapAction::Bypass:
-        return "Bypass de plugin";
+        return i18n::tr("app.mapping.action.bypass");
     case MapAction::Mute:
-        return "Mute de canal";
+        return i18n::tr("app.mapping.action.mute");
     case MapAction::Fader:
-        return "Fader de canal";
+        return i18n::tr("app.mapping.action.fader");
     }
     return {};
 }
@@ -282,29 +286,36 @@ std::string channelTargetText(const RackState& state, ChannelId channel)
 {
     const int index = channelIndex(state, channel);
     if (index < 0)
-        return "Canal borrado";
-    return std::to_string(index + 1) + " · " + state.channels[static_cast<std::size_t>(index)].name;
+        return i18n::tr("app.mapping.target.channelDeleted");
+    return i18n::tr(
+        "app.mapping.target.channel",
+        {{"number", index + 1}, {"name", std::string_view(state.channels[static_cast<std::size_t>(index)].name)}});
 }
 
 std::string pluginTargetText(const RackState& state, PluginId plugin)
 {
     const auto loc = findPlugin(state, plugin);
     if (loc.slot == nullptr)
-        return "Plugin borrado";
-    return std::to_string(loc.channelIndex + 1) + " · " + loc.channel->name + " › " + loc.slot->label;
+        return i18n::tr("app.mapping.target.pluginDeleted");
+    return i18n::tr("app.mapping.target.plugin", {{"number", loc.channelIndex + 1},
+                                                  {"channel", std::string_view(loc.channel->name)},
+                                                  {"plugin", std::string_view(loc.slot->label)}});
 }
 
 std::string snapshotTargetText(const RackState& state, SnapshotId snapshot)
 {
     const int index = indexOfSnapshot(state, snapshot);
     if (index < 0)
-        return "Cue borrado";
-    return std::to_string(index + 1) + " · " + state.snapshots[static_cast<std::size_t>(index)].name;
+        return i18n::tr("app.mapping.target.cueDeleted");
+    return i18n::tr(
+        "app.mapping.target.cue",
+        {{"number", index + 1}, {"name", std::string_view(state.snapshots[static_cast<std::size_t>(index)].name)}});
 }
 
 std::string rangeText(float min, float max, bool inverted)
 {
-    return pct(min) + " a " + pct(max) + (inverted ? ", invertido" : "");
+    return i18n::tr(inverted ? "app.mapping.range.invertedShort" : "app.mapping.range",
+                    {{"min", std::string_view(pct(min))}, {"max", std::string_view(pct(max))}});
 }
 
 // ---- Filas
@@ -330,7 +341,7 @@ std::vector<MappingRow> buildMappingRows(const RackState& state, const MappingBu
         auto row = placeholder(MappingRow::Kind::Panic, "panic", MapSource::ProgramChange, MapAction::Panic,
                                mapActionLabel(MapAction::Panic));
         row.sourceText = "—";
-        row.target = "Bypass global";
+        row.target = i18n::tr("app.mapping.target.panic");
         row.learning = isLearning(row.id);
         rows.push_back(std::move(row));
     }
@@ -383,7 +394,8 @@ std::vector<MappingRow> buildMappingRows(const RackState& state, const MappingBu
         key.target = snapshotTargetText(state, sn.id);
         key.snapshot = sn.id;
         key.assigned = !sn.keyTrigger.empty();
-        key.detail = key.assigned ? snapshotKeyText(sn.keyTrigger, options.mac) : "Sin asignar";
+        key.detail =
+            key.assigned ? snapshotKeyText(sn.keyTrigger, options.mac) : i18n::tr("app.mapping.row.unassigned");
         key.capturing = !options.capturingRow.empty() && options.capturingRow == key.id;
         rows.push_back(std::move(key));
     }
@@ -401,19 +413,20 @@ std::vector<MappingRow> buildMappingRows(const RackState& state, const MappingBu
     // OSC: informa de las direcciones que el motor entiende (sólo con OSC activo).
     if (state.control.oscEnabled)
     {
-        const std::string where = state.control.oscPort > 0 ? "OSC UDP " + std::to_string(state.control.oscPort)
-                                                            : std::string("OSC (cerrado)");
+        const std::string where = state.control.oscPort > 0
+                                      ? i18n::tr("app.mapping.osc.port", {{"port", state.control.oscPort}})
+                                      : i18n::tr("app.mapping.osc.closed");
         struct Fixed
         {
             const char* id;
             const char* address;
             MapAction action;
-            const char* target;
+            const char* targetKey;
         };
         const Fixed fixed[] = {
-            {"osc:recall", "/ws/snapshot/recall", MapAction::RecallSnapshot, "Cue N (el número va en el mensaje)"},
-            {"osc:step", "/ws/snapshot/step", MapAction::NextSnapshot, "+1 siguiente, −1 anterior"},
-            {"osc:param", "/ws/param/<plugin>/<parámetro>", MapAction::Param, "Valor de 0 a 1"},
+            {"osc:recall", "/ws/snapshot/recall", MapAction::RecallSnapshot, "app.mapping.osc.recallTarget"},
+            {"osc:step", "/ws/snapshot/step", MapAction::NextSnapshot, "app.mapping.osc.stepTarget"},
+            {"osc:param", nullptr, MapAction::Param, "app.mapping.osc.paramTarget"},
         };
         for (const auto& f : fixed)
         {
@@ -422,11 +435,17 @@ std::vector<MappingRow> buildMappingRows(const RackState& state, const MappingBu
             row.id = f.id;
             row.source = MapSource::Remote;
             row.sourceText = mapSourceLabel(row.source);
-            row.detail = where + " · " + f.address;
+            // WS-347: la dirección con el parámetro del plugin lleva un marcador que se traduce; las otras son
+            // literales. i18n-keys: app.mapping.osc.paramAddress
+            const std::string address =
+                f.address != nullptr ? std::string(f.address) : i18n::tr("app.mapping.osc.paramAddress");
+            row.detail = i18n::tr("app.mapping.osc.detail",
+                                  {{"where", std::string_view(where)}, {"address", std::string_view(address)}});
             row.action = f.action;
-            row.actionText =
-                f.action == MapAction::NextSnapshot ? "Siguiente o anterior cue" : mapActionLabel(f.action);
-            row.target = f.target;
+            row.actionText = f.action == MapAction::NextSnapshot ? i18n::tr("app.mapping.action.nextOrPrevious")
+                                                                 : mapActionLabel(f.action);
+            // i18n-keys: app.mapping.osc.recallTarget, app.mapping.osc.stepTarget, app.mapping.osc.paramTarget
+            row.target = i18n::tr(f.targetKey);
             row.assigned = true;
             row.readOnly = true;
             rows.push_back(std::move(row));
@@ -459,17 +478,19 @@ std::string mappingCountText(const std::vector<MappingRow>& all, const std::vect
 {
     const auto assigned =
         std::count_if(all.begin(), all.end(), [](const MappingRow& r) { return r.assigned && !r.readOnly; });
-    std::string text = assigned == 0   ? std::string("Sin asignaciones")
-                       : assigned == 1 ? std::string("1 asignación")
-                                       : std::to_string(assigned) + " asignaciones";
     if (shown.size() != all.size())
-        text += " · se ven " + std::to_string(shown.size()) + " de " + std::to_string(all.size()) + " filas";
-    return text;
+    {
+        if (assigned == 0)
+            return i18n::tr("app.mapping.countFiltered.none", {{"shown", shown.size()}, {"total", all.size()}});
+        return i18n::tr("app.mapping.countFiltered",
+                        {{"count", assigned}, {"shown", shown.size()}, {"total", all.size()}});
+    }
+    return assigned == 0 ? i18n::tr("app.mapping.count.none") : i18n::tr("app.mapping.count", {{"count", assigned}});
 }
 
 std::string mappingEmptyText(const MappingFilter& filter)
 {
-    return filter.active() ? "Ninguna fila coincide con el filtro." : "Aún no hay nada que asignar.";
+    return i18n::tr(filter.active() ? "app.mapping.empty.filtered" : "app.mapping.empty.none");
 }
 
 // ---- Reparto de las columnas ----------------------------------------------------------------------------------------
@@ -536,15 +557,16 @@ MappingColumns planMappingColumns(int width, int control, int gap)
 
 std::string describeMidiActivity(const MidiActivity& activity)
 {
-    const std::string channel = " · canal " + std::to_string(activity.channel);
     switch (activity.kind)
     {
     case MidiSourceKind::ProgramChange:
-        return "PC " + std::to_string(activity.number) + channel;
+        return i18n::tr("app.mapping.activity.pc", {{"number", activity.number}, {"channel", activity.channel}});
     case MidiSourceKind::ControlChange:
-        return "CC " + std::to_string(activity.number) + channel + " · valor " + std::to_string(activity.value);
+        return i18n::tr("app.mapping.activity.cc",
+                        {{"number", activity.number}, {"channel", activity.channel}, {"value", activity.value}});
     case MidiSourceKind::Note:
-        return "Nota " + std::to_string(activity.number) + channel + " · velocidad " + std::to_string(activity.value);
+        return i18n::tr("app.mapping.activity.note",
+                        {{"number", activity.number}, {"channel", activity.channel}, {"value", activity.value}});
     }
     return {};
 }
@@ -556,13 +578,19 @@ MappingHeader describeMappingHeader(const RackState& state, const std::vector<Mi
     const auto midi = describeMidi(state, devices, linked, std::nullopt);
     header.indicator = midi.indicator;
     header.device = midi.status;
-    header.error = state.control.lastError;
-    header.lastLine = state.control.lastMessage ? "Último mensaje: " + describeMidiActivity(*state.control.lastMessage)
-                                                : std::string("Aún no ha llegado ningún mensaje MIDI.");
+    header.error = midi.error; // WS-334 (3b): ya compuesto con la causa del motor (`describeMidi`)
+    if (state.control.lastMessage)
+    {
+        const auto message = describeMidiActivity(*state.control.lastMessage);
+        header.lastLine = i18n::tr("app.mapping.header.last", {{"message", std::string_view(message)}});
+    }
+    else
+    {
+        header.lastLine = i18n::tr("app.mapping.header.noMessage");
+    }
     if (state.control.learnArmed)
-        header.learnLine = learningHere ? "Esperando MIDI… mueve el mando, toca la nota o envía el Program Change que "
-                                          "quieres usar (30 s como máximo)."
-                                        : "Hay un aprendizaje MIDI en curso (30 s como máximo).";
+        header.learnLine =
+            i18n::tr(learningHere ? "app.mapping.header.learnHere" : "app.mapping.header.learnElsewhere");
     return header;
 }
 
@@ -650,10 +678,9 @@ bool mappingEditable(bool showMode, bool linked) noexcept
 std::string mappingLockText(bool showMode, bool linked)
 {
     if (showMode)
-        return "Modo SHOW activo: la tabla es de sólo lectura. El pánico, el recall y las asignaciones que ya tienes "
-               "siguen funcionando.";
+        return i18n::tr("app.mapping.lock.show");
     if (!linked)
-        return "Sin enlace con el motor: las asignaciones no se pueden editar.";
+        return i18n::tr("app.mapping.lock.noLink");
     return {};
 }
 
@@ -662,7 +689,9 @@ std::string mappingLockText(bool showMode, bool linked)
 
 std::string defaultBindingLabel(const MappingRow& row)
 {
-    return row.target.empty() ? row.actionText : row.actionText + " · " + row.target;
+    return row.target.empty() ? row.actionText
+                              : i18n::tr("app.mapping.add.label", {{"action", std::string_view(row.actionText)},
+                                                                   {"target", std::string_view(row.target)}});
 }
 
 std::vector<MappingOp> opsToLearn(const MappingRow& row)
@@ -776,24 +805,26 @@ CommandResult applyMappingOp(IRackSource& source, const MappingOp& op)
 std::vector<MapActionChoice> addActionChoices()
 {
     std::vector<MapActionChoice> out;
-    const auto add = [&](MapAction action, const char* hint, bool enabled = true, const char* reason = "")
+    const auto add = [&](MapAction action, const char* hintKey, bool enabled = true, const char* reasonKey = nullptr)
     {
         MapActionChoice c;
         c.action = action;
         c.text = mapActionLabel(action);
-        c.hint = hint;
+        // i18n-keys: app.mapping.add.hint.*, app.mapping.add.reason.fader
+        c.hint = i18n::tr(hintKey);
         c.enabled = enabled;
-        c.disabledReason = reason;
+        // i18n-keys: app.mapping.add.reason.fader
+        c.disabledReason = reasonKey != nullptr ? i18n::tr(reasonKey) : std::string();
         out.push_back(std::move(c));
     };
-    add(MapAction::Param, "Un mando o fader MIDI mueve un parámetro de un plugin");
-    add(MapAction::Bypass, "Un botón o pedal activa y desactiva un plugin");
-    add(MapAction::Mute, "Un botón o pedal silencia un canal");
-    add(MapAction::RecallSnapshot, "Un mensaje MIDI recupera un cue");
-    add(MapAction::NextSnapshot, "Un pedal pasa al siguiente cue");
-    add(MapAction::PreviousSnapshot, "Un pedal vuelve al cue anterior");
-    add(MapAction::Panic, "Un pedal activa el pánico (bypass global)");
-    add(MapAction::Fader, "Un fader MIDI mueve la ganancia de un canal", false, "En la 1.1");
+    add(MapAction::Param, "app.mapping.add.hint.param");
+    add(MapAction::Bypass, "app.mapping.add.hint.bypass");
+    add(MapAction::Mute, "app.mapping.add.hint.mute");
+    add(MapAction::RecallSnapshot, "app.mapping.add.hint.recall");
+    add(MapAction::NextSnapshot, "app.mapping.add.hint.next");
+    add(MapAction::PreviousSnapshot, "app.mapping.add.hint.previous");
+    add(MapAction::Panic, "app.mapping.add.hint.panic");
+    add(MapAction::Fader, "app.mapping.add.hint.fader", false, "app.mapping.add.reason.fader");
     return out;
 }
 
@@ -879,10 +910,19 @@ std::string draftTarget(const MappingDraft& draft, const RackState& state)
     case MapAction::Mute:
         return channelTargetText(state, draft.channel);
     case MapAction::Panic:
-        return "Bypass global";
+        return i18n::tr("app.mapping.target.panic");
     default:
-        return "Lista de cues";
+        return i18n::tr("app.mapping.target.cueList");
     }
+}
+
+/// Etiqueta por defecto del binding nuevo: «acción · objetivo» (un dato que se guarda con el binding; ADR-0019 §10).
+std::string draftLabel(const MappingDraft& draft, const RackState& state)
+{
+    const auto action = mapActionLabel(draft.action);
+    const auto target = draftTarget(draft, state);
+    return i18n::tr("app.mapping.add.label",
+                    {{"action", std::string_view(action)}, {"target", std::string_view(target)}});
 }
 } // namespace
 
@@ -891,26 +931,26 @@ std::string draftProblem(const MappingDraft& draft, const RackState& state, bool
     switch (draft.action)
     {
     case MapAction::Fader:
-        return "El fader llega en la 1.1.";
+        return i18n::tr("app.mapping.problem.fader");
     case MapAction::RecallSnapshot:
         if (indexOfSnapshot(state, draft.snapshot) < 0)
-            return "Elige el cue.";
+            return i18n::tr("app.mapping.problem.chooseCue");
         break;
     case MapAction::Param:
         if (findPlugin(state, draft.plugin).slot == nullptr)
-            return "Elige el plugin.";
+            return i18n::tr("app.mapping.problem.choosePlugin");
         if (!draft.param)
-            return "Elige el parámetro.";
+            return i18n::tr("app.mapping.problem.chooseParam");
         if (!finiteUnit(draft.min) || !finiteUnit(draft.max))
-            return "El rango va de 0 a 100 %.";
+            return i18n::tr("app.mapping.problem.range");
         break;
     case MapAction::Bypass:
         if (findPlugin(state, draft.plugin).slot == nullptr)
-            return "Elige el plugin.";
+            return i18n::tr("app.mapping.problem.choosePlugin");
         break;
     case MapAction::Mute:
         if (channelIndex(state, draft.channel) < 0)
-            return "Elige el canal.";
+            return i18n::tr("app.mapping.problem.chooseChannel");
         break;
     default:
         break;
@@ -919,15 +959,15 @@ std::string draftProblem(const MappingDraft& draft, const RackState& state, bool
         return {};
     const auto kinds = allowedSourceKinds(draft.action);
     if (std::find(kinds.begin(), kinds.end(), draft.kind) == kinds.end())
-        return "Este mensaje MIDI no sirve para esa acción.";
+        return i18n::tr("app.mapping.problem.kind");
     if (draft.midiChannel < 0 || draft.midiChannel > 16)
-        return "El canal MIDI va de 1 a 16 (o cualquiera).";
+        return i18n::tr("app.mapping.problem.midiChannel");
     if (!draft.number)
-        return draft.kind == MidiSourceKind::ControlChange ? "Escribe el número de CC (0 a 127)."
-               : draft.kind == MidiSourceKind::Note        ? "Escribe el número de nota (0 a 127)."
-                                                           : "Escribe el número de programa (0 a 127).";
+        return i18n::tr(draft.kind == MidiSourceKind::ControlChange ? "app.mapping.problem.numberCc"
+                        : draft.kind == MidiSourceKind::Note        ? "app.mapping.problem.numberNote"
+                                                                    : "app.mapping.problem.numberProgram");
     if (*draft.number < 0 || *draft.number > 127)
-        return "El número va de 0 a 127.";
+        return i18n::tr("app.mapping.problem.numberRange");
     return {};
 }
 
@@ -943,7 +983,7 @@ std::vector<MappingOp> opsToAdd(const MappingDraft& draft, const RackState& stat
     op.kind = MappingOp::Kind::AddBinding;
     op.action = *action;
     op.source = *source;
-    op.label = draft.label.empty() ? mapActionLabel(draft.action) + " · " + draftTarget(draft, state) : draft.label;
+    op.label = draft.label.empty() ? draftLabel(draft, state) : draft.label;
     return {op};
 }
 
@@ -957,7 +997,7 @@ std::vector<MappingOp> opsToLearnDraft(const MappingDraft& draft, const RackStat
     MappingOp op;
     op.kind = MappingOp::Kind::LearnBinding;
     op.action = *action;
-    op.label = draft.label.empty() ? mapActionLabel(draft.action) + " · " + draftTarget(draft, state) : draft.label;
+    op.label = draft.label.empty() ? draftLabel(draft, state) : draft.label;
     return {op};
 }
 } // namespace backlinedsp::ui

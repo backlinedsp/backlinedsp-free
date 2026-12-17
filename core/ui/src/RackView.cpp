@@ -1,8 +1,10 @@
 #include "backlinedsp/ui/RackView.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include "backlinedsp/ui/rack/ChannelsLogic.h"
 #include "backlinedsp/ui/rack/ColumnLayout.h"
 #include "backlinedsp/ui/rack/ConsoleStripLogic.h"
+#include "backlinedsp/ui/rack/KeyMap.h"
 #include "backlinedsp/ui/rack/LayerAvoidLogic.h"
 
 #include "backlinedsp/ui/rack/SnapshotDiffLogic.h"
@@ -18,6 +20,13 @@ namespace
 juce::String utf8(const char* s)
 {
     return juce::String::fromUTF8(s);
+}
+
+/// WS-308: la combinación de deshacer según la plataforma («Ctrl+Z», «Cmd+Z» en macOS) para el marcador `{shortcut}`.
+std::string undoShortcutText()
+{
+    const bool mac = (juce::SystemStats::getOperatingSystemType() & juce::SystemStats::MacOSX) != 0;
+    return keyChordLabel(KeyChord{letterKey('Z'), true, false, false}, mac);
 }
 
 /// WS-143: reparto por fila. Las tiras con la misma `y` forman una fila; todas toman la zona de lista de la que tiene
@@ -116,7 +125,7 @@ RackView::RackView(IRackSource& source, RackViewOptions options)
     : source_(source), density_(options.density), theme_(options.theme), animate_(options.animate), floats_(source)
 {
     setLookAndFeel(&laf_);
-    setTitle("Rack");
+    setTitle(tr("app.rack.title"));
     // WS-190 (b): las extensiones de la interfaz y lo que se les presta. Con shell, ella llama a `attachExtensions()`
     // al terminar de construirse; sin ella (pruebas, capturas, demos) se atan aquí.
     extensions_ = std::make_unique<ext::ExtensionRegistry>(std::move(options.extensions));
@@ -175,7 +184,7 @@ RackView::RackView(IRackSource& source, RackViewOptions options)
             g.fillPath(dashed);
             g.setColour(theme_.textSecondary());
             g.setFont(font);
-            g.drawText(utf8("libre"), r, juce::Justification::centred, false);
+            g.drawText(tr("app.rack.slot.free"), r, juce::Justification::centred, false);
         }
     };
     output_.onOpenIo = [this] { showIo(true); };
@@ -232,7 +241,7 @@ RackView::RackView(IRackSource& source, RackViewOptions options)
             if (one == CommandResult::Ok || result == CommandResult::NoChange)
                 result = one;
         }
-        report(result, utf8("Solos quitados"));
+        report(result, tr("app.rack.toast.soloCleared"));
     };
     cutsPanel_.onClosed = [this]
     {
@@ -257,12 +266,11 @@ RackView::RackView(IRackSource& source, RackViewOptions options)
         const auto hhmm = juce::Time::getCurrentTime().formatted("%H:%M").toStdString();
         report(source_.resetXruns(), juce::String::fromUTF8(cuts::resetDoneText(hhmm).c_str()));
     };
-    cutsPanel_.onExport = [this]
-    { report(source_.saveDiagnostics(std::nullopt), utf8("Guardando el informe de diagn\xc3\xb3stico\xe2\x80\xa6")); };
+    cutsPanel_.onExport = [this] { report(source_.saveDiagnostics(std::nullopt), tr("app.rack.toast.diagnostics")); };
     cutsPanel_.onCopy = [this](const std::string& text)
     {
         juce::SystemClipboard::copyTextToClipboard(juce::String::fromUTF8(text.c_str()));
-        showStatus(utf8("Resumen de cortes copiado"));
+        showStatus(tr("app.rack.toast.cutsCopied"));
     };
     cutsPanel_.onGoToDevice = [this]
     {
@@ -278,21 +286,17 @@ RackView::RackView(IRackSource& source, RackViewOptions options)
     top_.onSnapshotPreview = [this](int delta, bool on) { previewSnapshot(delta, on); };
     top_.onSnapshotBlock = [this] { showSnapshots(true); }; // WS-091: el bloque de snapshot abre Snapshots
     top_.onShowMode = [this](bool on)
-    {
-        report(source_.setShowMode(on),
-               on ? utf8("Modo SHOW: routing y plugins bloqueados") : utf8("Modo SHOW desactivado"));
-    };
-    top_.onShowDisableArmed = [this]
-    { showReason(utf8("Toca SHOW otra vez o mant\xc3\xa9n 1 s para desactivarlo"), ReasonKind::Hint); };
+    { report(source_.setShowMode(on), on ? tr("app.rack.show.on") : tr("app.rack.show.off")); };
+    top_.onShowDisableArmed = [this] { showReason(tr("app.rack.show.disarm"), ReasonKind::Hint); };
     // WS-050 (b): un toque enciende el pánico; apagarlo exige mantener pulsado (la barra lo avisa si el toque fue
     // corto).
     top_.onPanic = [this](bool on)
     {
         if (on)
             help_.setMode(false); // activar el pánico saca del modo ayuda
-        report(source_.setPanic(on), on ? utf8("PÁNICO activado: bypass global") : utf8("PÁNICO desactivado"));
+        report(source_.setPanic(on), on ? tr("app.rack.panic.on") : tr("app.rack.panic.off"));
     };
-    top_.onPanicHoldHint = [this] { showReason(juce::String::fromUTF8(kPanicHoldHint), ReasonKind::Hint); };
+    top_.onPanicHoldHint = [this] { showReason(juce::String::fromUTF8(panicHoldHint().c_str()), ReasonKind::Hint); };
     modeBar_.onMode = [this](Mode mode) { showMode(mode); };
     modeBar_.onModeBlocked = [this](const juce::String& reason) { showReason(reason); };
     modeBar_.onSettings = [this]
@@ -303,7 +307,7 @@ RackView::RackView(IRackSource& source, RackViewOptions options)
         else if (onSettingsRequested) // WS-037 (b)
             onSettingsRequested();
         else
-            showReason(utf8("Ajustes: vista a\xc3\xban no disponible en esta demo"), ReasonKind::Warning);
+            showReason(tr("app.rack.settings.demo"), ReasonKind::Warning);
     };
     modeBar_.onLibrary = [this]
     {
@@ -649,10 +653,9 @@ int RackView::closeAllFloatingWindows()
 {
     const int n = floats_.closeAll();
     if (n == 0)
-        showReason(utf8("No hay ventanas flotantes abiertas"), ReasonKind::Hint); // no pasó nada: se dice por qué
+        showReason(tr("app.rack.floats.none"), ReasonKind::Hint); // no pasó nada: se dice por qué
     else
-        confirm(n == 1 ? utf8("Se cerr\xc3\xb3 1 ventana flotante")
-                       : juce::String(n) + utf8(" ventanas flotantes cerradas"));
+        confirm(tr("app.rack.floats.closed", {{"count", n}}));
     return n;
 }
 
@@ -737,12 +740,13 @@ void RackView::raisePanicChip()
 
 void RackView::syncPanicHiddenChip()
 {
-    auto text = floats_.panicHiddenText();
+    const auto texts = floats_.panicHiddenTexts();
+    const auto& text = texts.full;
     const bool show = text.isNotEmpty() && top_.isVisible();
     panicHiddenChip_.setVisible(show);
     if (!show)
         return;
-    panicHiddenChip_.setAccessibleName(text + juce::String::fromUTF8(". Tócalo para apartarla o mostrarla"));
+    panicHiddenChip_.setAccessibleName(tr("app.rack.panicChip.a11y", {{"text", text.toStdString()}}));
     panicHiddenChip_.setText(text);
     // Dónde: 1) en la zona del título, sobre la marca «BacklineDSP» y SIN tapar el nombre del show ni la insignia SHOW;
     // si ahí no cabe un aviso legible (barra estrecha: la zona puede medir 0 px), 2) en una franja propia bajo la barra
@@ -761,7 +765,7 @@ void RackView::syncPanicHiddenChip()
         std::min(bar.getHeight(), std::max(panicHiddenChip_.iconSide(), RackTopBar::preferredHeight(density_) - 8));
     const int minLegible =
         3 * panicHiddenChip_.iconSide(); // icono y unas palabras: el texto completo va en el nombre accesible
-    const auto short1 = text.replace(juce::String::fromUTF8("Ventana de "), "");
+    const auto& short1 = texts.brief;    // forma breve con su clave (WS-305)
     // En el título sólo si el aviso se lee entero (con o sin el «Ventana de »); si no, en la franja propia
     const int fullIdeal = panicHiddenChip_.idealWidth();
     panicHiddenChip_.setText(short1);
@@ -820,7 +824,7 @@ void RackView::requestAddAfter(PluginId after)
                 }
                 if (library_ == nullptr)
                 {
-                    showReason(utf8("La biblioteca de plugins a\xc3\xban no est\xc3\xa1 conectada"));
+                    showReason(tr("app.rack.library.offline"));
                     return;
                 }
                 panelReturn_.active = true;
@@ -1672,7 +1676,7 @@ void RackView::requestEffectBusFromChain(ChannelId channel)
 {
     if (library_ == nullptr)
     {
-        showReason(utf8("La biblioteca de plugins aún no está conectada"));
+        showReason(tr("app.rack.library.offline"));
         return;
     }
     nav_.mode = Mode::Chain; // el origen del cajón es la Cadena: al elegir o salir se vuelve a ella
@@ -1686,9 +1690,8 @@ void RackView::requestAddPluginFromChain(ChannelId channel, std::optional<Plugin
 {
     if (library_ == nullptr)
     {
-        report(source_.addPlugin(channel, "Plugin nuevo"),
-               utf8("Plugin a\xc3\xb1"
-                    "adido")); // desde la Cadena se vuelve a ella (WS-044 b)
+        report(source_.addPlugin(channel, i18n::tr("app.default.newPlugin")),
+               tr("app.rack.toast.pluginAdded")); // desde la Cadena se vuelve a ella (WS-044 b)
         return;
     }
     int gap = 0;
@@ -1783,9 +1786,8 @@ void RackView::requestAddPlugin(ChannelId channel)
         pendingAdd_.channel = channel;
         pendingAdd_.before = slotIdsOf(channel);
         pendingAdd_.untilMs = juce::Time::getMillisecondCounter() + 5000;
-        const auto result = source_.addPlugin(channel, "Plugin nuevo");
-        report(result, utf8("Plugin a\xc3\xb1"
-                            "adido"));
+        const auto result = source_.addPlugin(channel, i18n::tr("app.default.newPlugin"));
+        report(result, tr("app.rack.toast.pluginAdded"));
         if (result != CommandResult::Ok)
             pendingAdd_ = {};
         else
@@ -1845,7 +1847,7 @@ void RackView::requestReplacePlugin(PluginId plugin)
                 }
                 if (library_ == nullptr)
                 {
-                    showReason(utf8("La biblioteca de plugins a\xc3\xban no est\xc3\xa1 conectada"));
+                    showReason(tr("app.rack.library.offline"));
                     return;
                 }
                 showPlugins(true, PluginLibraryView::PickTarget{c.id, static_cast<int>(i), plugin});
@@ -2110,7 +2112,7 @@ void RackView::showPlugins(bool show, std::optional<PluginLibraryView::PickTarge
     }
     if (show && library_ == nullptr)
     {
-        showReason(utf8("La biblioteca de plugins a\xc3\xban no est\xc3\xa1 conectada"));
+        showReason(tr("app.rack.library.offline"));
         return;
     }
     if (show && target && panelReturn_.active && screen_ && screen_->isVisible())
@@ -2708,7 +2710,7 @@ void RackView::openKeyMenu(PluginId plugin)
         for (const auto& s : ch.slots)
             if (s.id == plugin)
                 label = juce::String::fromUTF8(s.label.c_str());
-    keyPanel_->setContent(utf8("Key desde: ") + label, keySourceChoices(entries),
+    keyPanel_->setContent(tr("app.rack.keyFrom", {{"label", label.toStdString()}}), keySourceChoices(entries),
                           {metricsFor(density_).margin, top_.getBottom()},
                           state.showMode ? juce::String::fromUTF8(keyShowReason().c_str()) : juce::String());
     keyPanel_->setBounds(getLocalBounds());
@@ -2758,7 +2760,7 @@ void RackView::openRouteMenu(ChannelId channel)
     {
         // Sin dispositivo no hay salidas que ofrecer: se dice por qué (la misma frase que la ficha de Canales).
         const auto text = noPortsText(state, false, false);
-        showReason(juce::String::fromUTF8(text.empty() ? "No hay salidas que elegir" : text.c_str()));
+        showReason(text.empty() ? tr("app.rack.route.noPorts") : juce::String::fromUTF8(text.c_str()));
         return;
     }
     if (!routePanel_)
@@ -2789,15 +2791,15 @@ void RackView::openRouteMenu(ChannelId channel)
         }
         ChoiceEntry c;
         c.id = e.id;
-        c.text = e.current ? e.text + "  \xC2\xB7 actual" : e.text;
+        c.text = e.current ? i18n::tr("app.rack.route.current", {{"text", e.text}}) : e.text;
         c.current = e.current;
         c.dimmed = e.dimmed;
         c.enabled = !e.dimmed;
         c.reason = e.reason;
         choices.push_back(std::move(c));
     }
-    routePanel_->setContent(utf8("Va a: ") + juce::String(position) + "  " + label, std::move(choices),
-                            {metricsFor(density_).margin, top_.getBottom()},
+    routePanel_->setContent(tr("app.rack.routeTo", {{"position", position}, {"label", label.toStdString()}}),
+                            std::move(choices), {metricsFor(density_).margin, top_.getBottom()},
                             state.showMode ? juce::String::fromUTF8(routeShowReason().c_str()) : juce::String());
     routePanel_->setBounds(getLocalBounds());
     routePanel_->setVisible(true);
@@ -2877,12 +2879,11 @@ void RackView::beginNewGroup(ChannelId channel)
         addChildComponent(*entry_);
     }
     TextEntryPanel::Config config;
-    config.title = utf8("Nuevo grupo");
-    config.summary =
-        utf8("El canal sale por el grupo en vez de por su salida; otros canales pueden salir por el mismo.");
-    config.nameLabel = utf8("Nombre");
+    config.title = tr("app.rack.newGroup.title");
+    config.summary = tr("app.rack.newGroup.summary");
+    config.nameLabel = tr("app.rack.newGroup.name");
     config.initialName = juce::String::fromUTF8(proposedGroupName(source_.state()).c_str());
-    config.confirmText = utf8("Crear");
+    config.confirmText = tr("app.rack.newGroup.create");
     entry_->onSubmit = [this, channel](const juce::String& name, const juce::String&) -> juce::String
     {
         const auto problem = groupNameProblem(source_.state(), name.toStdString());
@@ -2930,9 +2931,9 @@ void RackView::handleDrop(PluginId plugin, ChannelId from, ChannelId to, int gap
 {
     (void)from;
     if (copy)
-        report(source_.copyPlugin(plugin, to, gap), utf8("Plugin copiado"));
+        report(source_.copyPlugin(plugin, to, gap), tr("app.rack.toast.copied"));
     else
-        report(source_.movePlugin(plugin, to, gap), utf8("Plugin movido"));
+        report(source_.movePlugin(plugin, to, gap), tr("app.rack.toast.moved"));
 }
 
 // ---- WS-076: arrastrar y soltar
@@ -3010,16 +3011,16 @@ bool RackView::runRackOperation(DropAction action, PluginId plugin, ChannelId to
     case DropAction::Move:
         pending.kind = UndoKind::Move;
         r = source_.movePlugin(plugin, to, gap);
-        okText = utf8("Plugin movido. Ctrl+Z lo deshace");
+        okText = tr("app.rack.toast.movedUndo", {{"shortcut", undoShortcutText()}});
         break;
     case DropAction::Copy:
         pending.kind = UndoKind::Copy;
         r = source_.copyPlugin(plugin, to, gap);
-        okText = utf8("Plugin copiado. Ctrl+Z lo deshace");
+        okText = tr("app.rack.toast.copiedUndo", {{"shortcut", undoShortcutText()}});
         break;
     case DropAction::Replace:
         r = source_.replacePlugin(target, ref);
-        okText = utf8("Plugin reemplazado. No se puede deshacer");
+        okText = tr("app.rack.toast.replaced");
         break;
     case DropAction::None:
         return false;
@@ -3050,13 +3051,12 @@ bool RackView::runLibraryDrop(const CardZone::DropRequest& request)
             return false;
         }
         r = library_->addPlugin(request.to, request.libraryRef, request.gap);
-        okText = utf8("Plugin a\xc3\xb1"
-                      "adido");
+        okText = tr("app.rack.toast.pluginAdded");
     }
     else if (request.action == DropAction::Replace)
     {
         r = source_.replacePlugin(request.targetPlugin, request.libraryRef);
-        okText = utf8("Plugin reemplazado. No se puede deshacer");
+        okText = tr("app.rack.toast.replaced");
     }
     if (r == CommandResult::Ok && prefs_)
         prefs_->markUsed(keyOf(request.libraryRef));
@@ -3086,15 +3086,15 @@ void RackView::applyDrop(const CardZone::DropRequest& request)
         juce::String title, message;
         if (request.action == DropAction::Replace)
         {
-            title = utf8("Reemplazar");
+            title = tr("app.rack.drag.replace");
             message = juce::String::fromUTF8(request.confirmText.c_str());
-            entries.push_back({"replace", "Sustituir", true, false, false});
+            entries.push_back({"replace", i18n::tr("app.rack.drop.replaceButton"), true, false, false});
         }
         else
         {
-            title = utf8("Soltar plugin");
-            entries.push_back({"move", "Mover aqu\xc3\xad", true, false, false});
-            entries.push_back({"copy", "Copiar aqu\xc3\xad", true, false, false});
+            title = tr("app.rack.drop.title");
+            entries.push_back({"move", i18n::tr("app.rack.drag.moveHere"), true, false, false});
+            entries.push_back({"copy", i18n::tr("app.rack.drag.copyHere"), true, false, false});
         }
         dropPanel_->setContent(title, entries, {metricsFor(density_).margin, top_.getBottom()}, message);
         dropPanel_->setBounds(getLocalBounds());
@@ -3164,7 +3164,7 @@ bool RackView::undoLastOperation()
     if (r == CommandResult::Ok || r == CommandResult::NoChange)
     {
         undo_ = {};
-        report(CommandResult::Ok, utf8("Operaci\xc3\xb3n deshecha"));
+        report(CommandResult::Ok, tr("app.rack.toast.undone"));
         return true;
     }
     report(r);
@@ -3886,7 +3886,7 @@ std::string RackView::runAction(const juce::String& action)
         // WS-083: los ids de los pasos llevan ":" (copy-to:ch2)
         return chooseChannelMenuEntry(parts.joinIntoString(":", 1).toStdString()) ? "ok" : "entrada desconocida";
     else if (kind == "addch")
-        r = source_.addChannel(parts.size() >= 2 ? parts[1].toStdString() : std::string("Canal nuevo"));
+        r = source_.addChannel(parts.size() >= 2 ? parts[1].toStdString() : i18n::tr("app.default.newChannel"));
     else if (kind == "device" && parts.size() >= 2)
         r = source_.changeDevice(parts[1].toStdString());
     else if (kind == "menu" && parts.size() >= 2)

@@ -3,14 +3,16 @@
 #include "backlinedsp/edition/LimitChecks.h"
 
 #include "backlinedsp/session/ActiveSet.h"
+#include "protocol/EngineTexts.h"
 
 namespace backlinedsp
 {
 namespace
 {
-LimitError makeError(ErrorCode code, int used, int max, std::string message)
+/// WS-334: el texto en español y sus `args` salen de la misma forma (EngineTexts).
+LimitError makeError(ErrorCode code, int used, int max, const engine_texts::EngineText& text)
 {
-    return LimitError{code, used, max, std::move(message)};
+    return LimitError{code, used, max, text.message, text.args};
 }
 } // namespace
 
@@ -19,9 +21,7 @@ std::optional<LimitError> checkCanAddChannel(const SessionModel& session, const 
     const auto used = static_cast<int>(resolveActiveSet(session, limits).activeChannels.size());
     if (canAddOne(limits.channels, used))
         return std::nullopt;
-    return makeError(ErrorCode::LimitChannels, used, limits.channels,
-                     "Has alcanzado el límite de " + std::to_string(limits.channels) +
-                         " canales de esta edición. Quita un canal para añadir otro.");
+    return makeError(ErrorCode::LimitChannels, used, limits.channels, engine_texts::limitChannels(limits.channels));
 }
 
 std::optional<LimitError> checkCanAddPlugin(const SessionModel& session, const EditionLimits& limits)
@@ -30,8 +30,7 @@ std::optional<LimitError> checkCanAddPlugin(const SessionModel& session, const E
     if (canAddOne(limits.pluginInstances, used))
         return std::nullopt;
     return makeError(ErrorCode::LimitPluginInstances, used, limits.pluginInstances,
-                     "Has alcanzado el límite de " + std::to_string(limits.pluginInstances) +
-                         " plugins de esta edición. Quita un plugin para añadir otro.");
+                     engine_texts::limitPluginInstances(limits.pluginInstances));
 }
 
 std::optional<LimitError> checkCanAddRemoteClient(int inUse, const EditionLimits& limits)
@@ -39,7 +38,6 @@ std::optional<LimitError> checkCanAddRemoteClient(int inUse, const EditionLimits
     if (canAddOne(limits.remoteClients, inUse))
         return std::nullopt;
     return makeError(ErrorCode::LimitRemoteClients, inUse, limits.remoteClients,
-                     "Has alcanzado el límite de " + std::to_string(limits.remoteClients) +
-                         " clientes remotos de esta edición.");
+                     engine_texts::limitRemoteClients(limits.remoteClients));
 }
 } // namespace backlinedsp

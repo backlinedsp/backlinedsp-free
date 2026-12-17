@@ -4,6 +4,7 @@
   // (conectar, quitar, sumas) se hace en la app de escritorio.
   import { NODE_WIDTH, chainGeometry, describeEdges, formatLatency, type ChainNode, type ChainView } from '../lib/chain';
   import { formatDb, type ChannelView } from '../lib/projection';
+  import { t } from '../lib/i18n';
   import { fitLabel, fitScale, fitSegments, measureWith } from '../lib/text';
 
   interface Props {
@@ -46,15 +47,15 @@
     const metaMeasure = measureWith(`400 ${META_FONT}px ${family}`);
     const scale = fitScale(node.label, TEXT_WIDTH, nameMeasure, 0.85);
     const name = fitLabel(node.label, TEXT_WIDTH, (text) => nameMeasure(text) * scale, 1);
-    const meta = node.kind === 'plugin' ? fitSegments(parts.length > 0 ? parts : ['Tocar para abrir'], TEXT_WIDTH, metaMeasure) : { lines: [] as string[] };
+    const meta = node.kind === 'plugin' ? fitSegments(parts.length > 0 ? parts : [t('remote.chain.node.tapToOpen')], TEXT_WIDTH, metaMeasure) : { lines: [] as string[] };
     return { name: name.lines[0] ?? '', nameSize: NAME_FONT * scale, meta: meta.lines[0] ?? '' };
   }
 
   function detailParts(node: ChainNode): string[] {
     const parts: string[] = [];
     if (node.kind === 'plugin') {
-      if (node.missing) parts.push('falta');
-      if (node.bypass) parts.push('BYPASS');
+      if (node.missing) parts.push(t('remote.chain.node.missing'));
+      if (node.bypass) parts.push(t('remote.chain.node.bypass'));
       const latency = formatLatency(node.latencyMs);
       if (latency) parts.push(latency);
       if (node.badge) parts.push(node.badge);
@@ -66,6 +67,12 @@
 
   function detail(node: ChainNode): string {
     return detailParts(node).join(' · ');
+  }
+
+  function sendMeta(send: { pre: boolean; gainDb: number; mute: boolean }): string {
+    const gain = formatDb(send.gainDb);
+    if (send.pre) return send.mute ? t('remote.send.meta.preMute', { gain }) : t('remote.send.meta.pre', { gain });
+    return send.mute ? t('remote.send.meta.postMute', { gain }) : t('remote.send.meta.post', { gain });
   }
 
   function openNode(node: ChainNode) {
@@ -80,8 +87,8 @@
   }
 </script>
 
-<section class="chain" aria-label="Cadena">
-  <nav class="channels" aria-label="Canal">
+<section class="chain" aria-label={t('remote.mode.chain')}>
+  <nav class="channels" aria-label={t('remote.chain.channels.a11y')}>
     {#each channels as channel (channel.id)}
       <button
         class="chip"
@@ -96,20 +103,20 @@
   </nav>
 
   {#if !view}
-    <p class="muted empty">Este canal ya no existe.</p>
+    <p class="muted empty">{t('remote.chain.gone')}</p>
   {:else if geometry}
     <header>
       <h2>{view.name}</h2>
       <div class="badges">
-        {#if view.bus}<span class="badge">BUS</span>{/if}
-        {#if view.shape !== 'linear'}<span class="badge">Cadena · {view.shapeReason}</span>{/if}
-        {#if totalLatency}<span class="badge mono" title="Latencia del canal que publica el motor">{totalLatency}</span>{/if}
+        {#if view.bus}<span class="badge">{t('remote.chain.badge.bus')}</span>{/if}
+        {#if view.shape !== 'linear'}<span class="badge">{t('remote.chain.badge.shape', { reason: view.shapeReason })}</span>{/if}
+        {#if totalLatency}<span class="badge mono" title={t('remote.chain.latency.title')}>{totalLatency}</span>{/if}
       </div>
-      <button onclick={() => onaddplugin(view.channelId)}>+ Plugin</button>
+      <button onclick={() => onaddplugin(view.channelId)}>{t('remote.chain.addPlugin')}</button>
     </header>
 
-    <div class="canvas" role="group" aria-label={`Nodos y cables de ${view.name}`} bind:clientWidth={canvasWidth}>
-      <svg width={geometry.width * fit} height={geometry.height * fit} viewBox={`0 0 ${geometry.width} ${geometry.height}`} role="img" aria-label={`Cadena de ${view.name}`}>
+    <div class="canvas" role="group" aria-label={t('remote.chain.canvas.a11y', { name: view.name })} bind:clientWidth={canvasWidth}>
+      <svg width={geometry.width * fit} height={geometry.height * fit} viewBox={`0 0 ${geometry.width} ${geometry.height}`} role="img" aria-label={t('remote.channel.chainOf', { name: view.name })}>
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M 0 0 L 10 5 L 0 10 z" class="arrow" />
@@ -134,7 +141,7 @@
               class:missing={node.missing}
               role="button"
               tabindex="0"
-              aria-label={`Abrir ${node.label}${second ? `, ${second}` : ''}`}
+              aria-label={second ? t('remote.chain.node.openDetail', { name: node.label, detail: second }) : t('remote.chain.node.open', { name: node.label })}
               onclick={() => openNode(node)}
               onkeydown={(event) => nodeKey(event, node)}
             >
@@ -155,24 +162,24 @@
     </div>
 
     <p class="legend muted">
-      <span class="swatch"></span> cable
-      <span class="swatch key"></span> key (sidechain)
-      · Sólo lectura: el routing se edita en la app de escritorio.
+      <span class="swatch"></span> {t('remote.chain.legend.cable')}
+      <span class="swatch key"></span> {t('remote.chain.legend.key')}
+      · {t('remote.chain.legend.readOnly')}
     </p>
 
     {#if view.sends.length > 0}
-      <ul class="sends" aria-label="Envíos">
+      <ul class="sends" aria-label={t('remote.channels.card.sends')}>
         {#each view.sends as send (send.id)}
           <li>
             <span>{send.text}</span>
-            <span class="muted mono">{send.pre ? 'pre' : 'post'} · {formatDb(send.gainDb)}{send.mute ? ' · mute' : ''}</span>
+            <span class="muted mono">{sendMeta(send)}</span>
           </li>
         {/each}
       </ul>
     {/if}
 
     <details class="cables">
-      <summary>Cables en texto ({edgeText.length})</summary>
+      <summary>{t('remote.chain.cables', { n: edgeText.length })}</summary>
       <ul>
         {#each edgeText as line}
           <li>{line}</li>

@@ -185,9 +185,14 @@ TEST_CASE("ws230b session: every old fixture converts to exactly the content of 
         INFO(name);
         const auto old = parseSession(legacyFixture((std::string(name) + ".wstage").c_str()));
         REQUIRE(old.session.has_value());
-        const auto converted = serializeSession(*old.session);
-        // el fixture nuevo es el antiguo con sólo la clave `format` cambiada: los dos dan el mismo modelo, y el archivo
-        // que se escribe al convertir es el que escribe el formato nuevo
+        auto model = *old.session;
+        // WS-285: la sesión de ejemplo nueva (la que lleva incrustada `--rack-demo`) dice «BacklineDSP Free» en
+        // `savedWith`; el antiguo conserva «Workstage Free» a propósito (los de `legacy/` no se tocan)
+        if (std::string(name) == "session-v1-example")
+            model.savedWith.app = "BacklineDSP Free";
+        const auto converted = serializeSession(model);
+        // el fixture nuevo es el antiguo con sólo la clave `format` cambiada (y, en el de ejemplo, `savedWith.app`):
+        // los dos dan el mismo modelo, y el archivo que se escribe al convertir es el que escribe el formato nuevo
         const auto fresh = parseSession(readBytes(fixtures() / (std::string(name) + ".backline")));
         REQUIRE(fresh.session.has_value());
         CHECK(converted == serializeSession(*fresh.session));

@@ -1,4 +1,5 @@
 #include "backlinedsp/ui/rack/BankLogic.h"
+#include "backlinedsp/i18n/I18n.h"
 
 #include <algorithm>
 
@@ -71,7 +72,8 @@ std::vector<Bank> computeBanks(const std::vector<ChannelView>& channels, int siz
         const int to = positionOf(inputs[last - 1]->id);
         bank.id = "num:" + std::to_string(n);
         bank.label = rangeLabel(from, to, kEnDash);
-        bank.spoken = "Banco " + rangeLabel(from, to, " a ");
+        bank.spoken = from == to ? i18n::tr("app.rack.bank.spoken", {{"label", std::to_string(from)}})
+                                 : i18n::tr("app.rack.bank.spokenRange", {{"from", from}, {"to", to}});
         banks.push_back(std::move(bank));
     }
 
@@ -113,7 +115,7 @@ std::vector<Bank> computeBanks(const std::vector<ChannelView>& channels, int siz
             bank.parts = parts;
             bank.id = "grp:" + std::to_string(g.id.value) + ":" + std::to_string(part);
             bank.label = partLabel(groupName, part, parts);
-            bank.spoken = "Banco " + bank.label;
+            bank.spoken = i18n::tr("app.rack.bank.spoken", {{"label", bank.label}});
             banks.push_back(std::move(bank));
         }
     }
@@ -131,8 +133,8 @@ std::vector<Bank> computeBanks(const std::vector<ChannelView>& channels, int siz
         bank.part = part;
         bank.parts = busParts;
         bank.id = "buses:" + std::to_string(part);
-        bank.label = partLabel("Buses", part, busParts);
-        bank.spoken = "Banco " + bank.label;
+        bank.label = partLabel(i18n::tr("app.rack.bank.buses"), part, busParts);
+        bank.spoken = i18n::tr("app.rack.bank.spoken", {{"label", bank.label}});
         banks.push_back(std::move(bank));
     }
 
@@ -140,8 +142,8 @@ std::vector<Bank> computeBanks(const std::vector<ChannelView>& channels, int siz
     Bank all;
     all.kind = BankKind::All;
     all.id = "all";
-    all.label = "Todos";
-    all.spoken = "Todos los canales, vista general";
+    all.label = i18n::tr("app.rack.bank.all");
+    all.spoken = i18n::tr("app.overview.button");
     banks.push_back(std::move(all));
 
     // H2/H4 de QA (WS-225): un rótulo de banco de grupo que choca con CUALQUIER otro de la barra (otro grupo con su
@@ -164,7 +166,7 @@ std::vector<Bank> computeBanks(const std::vector<ChannelView>& channels, int siz
         const std::string base =
             (it != channels.end() ? it->name : std::string{}) + " " + std::to_string(positionOf(b.group));
         b.label = partLabel(base, b.part, b.parts);
-        b.spoken = "Banco " + b.label;
+        b.spoken = i18n::tr("app.rack.bank.spoken", {{"label", b.label}});
     }
     return banks;
 }
@@ -267,7 +269,7 @@ BankMarks marksOf(const Bank& bank, const std::vector<ChannelView>& channels)
 
 std::string markGlyph(const BankMarks& marks)
 {
-    return marks.solo ? "S" : (marks.mute ? "M" : "");
+    return marks.solo ? i18n::tr("app.rack.mark.solo") : (marks.mute ? i18n::tr("app.rack.mark.mute") : std::string());
 }
 
 std::string bankAccessibleName(const Bank& bank, BankActivity activity, const BankMarks& marks, bool selected)
@@ -278,24 +280,22 @@ std::string bankAccessibleName(const Bank& bank, BankActivity activity, const Ba
         switch (activity)
         {
         case BankActivity::Silent:
-            name += ", sin se\xC3\xB1"
-                    "al";
+            name = i18n::tr("app.rack.bank.state.silent", {{"name", name}});
             break;
         case BankActivity::Signal:
-            name += ", con se\xC3\xB1"
-                    "al";
+            name = i18n::tr("app.rack.bank.state.signal", {{"name", name}});
             break;
         case BankActivity::Clip:
-            name += ", saturando";
+            name = i18n::tr("app.rack.bank.state.clip", {{"name", name}});
             break;
         }
         if (marks.solo)
-            name += ", con solo";
+            name = i18n::tr("app.rack.bank.state.solo", {{"name", name}});
         if (marks.mute)
-            name += ", con mute";
+            name = i18n::tr("app.rack.bank.state.mute", {{"name", name}});
     }
     if (selected)
-        name += ", seleccionado";
+        name = i18n::tr("app.rack.selected", {{"name", name}});
     return name;
 }
 

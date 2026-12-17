@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -23,13 +24,18 @@ enum class SettingsSection : std::uint8_t
     Midi,
     Tablet,
     Appearance,
-    Plugins, ///< WS-087: carpetas de escaneo
+    Language, ///< WS-344: idioma de la interfaz (debajo de Apariencia)
+    Plugins,  ///< WS-087: carpetas de escaneo
     Data
 };
-inline constexpr std::size_t kSettingsSectionCount = 5;
+inline constexpr std::size_t kSettingsSectionCount = 6;
 
-/// "MIDI", "Tablet", "Apariencia", "Plugins", "Datos y sesión". Pura.
+/// "MIDI", "Tablet", "Apariencia", "Idioma", "Plugins", "Datos y sesión". Pura.
 [[nodiscard]] std::string settingsSectionTitle(SettingsSection section);
+/// WS-344: nombre estable de la sección para la línea de comandos (`--settings=language`): «midi», «tablet»,
+/// «appearance», «language», «plugins», «data». No se traduce. Pura.
+[[nodiscard]] const char* settingsSectionName(SettingsSection section) noexcept;
+[[nodiscard]] std::optional<SettingsSection> settingsSectionFromName(std::string_view name) noexcept;
 
 /// Ajustes sólo es editable fuera del modo SHOW (ShowModePolicy); el indicador MIDI siempre se ve. Pura.
 [[nodiscard]] bool settingsEditable(bool showMode) noexcept;
@@ -196,6 +202,9 @@ public:
     /// WS-225 (a): banco elegido en la barra de bancos del Rack (clave `rackBank`: `num:1`, `grp:<id>:<parte>`,
     /// `buses:1`, `all`). Sin fijar, vacío o que ya no exista = el primero. Sólo lo escribe un toque del usuario.
     std::optional<std::string> rackBank;
+    /// WS-295 (d): idioma elegido (clave `language`, código BCP 47); sin fijar = el del sistema. Lo escribe el selector
+    /// de Ajustes › Idioma (WS-344) al confirmar; se lee al arrancar. Un archivo antiguo sin la clave carga igual.
+    std::optional<std::string> language;
 
     /// WS-073: plugins fijados en la tira, por `session.id` (preferencia de UI: no va a la sesión ni al remoto).
     [[nodiscard]] bool isPinned(const std::string& sessionId, PluginId plugin) const;
@@ -245,6 +254,12 @@ struct Appearance
 /// La línea de comandos manda; si no se pasó, las preferencias; si tampoco, `defaults`. Pura.
 [[nodiscard]] Appearance resolveAppearance(const AppearanceRequest& commandLine, const UiPrefs& prefs,
                                            Appearance defaults = {});
+
+/// WS-295 (d): idioma con el que arranca la interfaz: `--lang=` > `language` de ui-prefs.json > idiomas del sistema
+/// («es-ES» y «es_ES» valen) > `en` > `es` (ADR-0019 §14). Sólo elige idiomas con catálogo publicado o en la carpeta de
+/// usuario, más `qps-ploc` si se pide por `--lang=`. Pura: no cambia el idioma de la biblioteca.
+[[nodiscard]] std::string resolveStartupLanguage(std::optional<std::string_view> commandLine, const UiPrefs& prefs,
+                                                 std::span<const std::string> systemLanguages);
 
 // ---- Datos y sesión ------------------------------------------------------------------------------------------------
 

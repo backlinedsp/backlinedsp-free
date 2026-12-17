@@ -47,6 +47,9 @@ struct RfxChain
 {
     std::vector<RfxChainPlugin> plugins;
     std::vector<std::string> warnings; ///< avisos de export (canal no lineal, CLAP como comentario...)
+    /// WS-334 (fase 4ab, L3): la causa con forma de cada aviso (`engine_texts::causeToText`; vacío = sin forma), del
+    /// mismo tamaño y orden que `warnings`. El cliente compone cada elemento con `engine.status.chain.warning`.
+    std::vector<std::string> warningCauses;
 
     friend bool operator==(const RfxChain&, const RfxChain&) = default;
 };
@@ -57,6 +60,11 @@ struct RfxIssue
     IssueSeverity severity = IssueSeverity::Warning;
     std::string message;
     int line = 0; ///< 1-based; 0 = no aplica
+    /// OJO (R3 de la revisión): a diferencia de `SessionIssue::args` (los `args` del texto), aquí se guarda la CAUSA
+    /// entera. WS-334 (fase 4ab, L3): la causa con forma de `message` (`{"code": "chain.parse…", "args": {…}}`, el
+    /// texto que da `engine_texts::causeToText`) que el cliente compone con `engine.cause.<código>`; vacío = sin forma.
+    /// Último miembro.
+    std::string args = {};
 };
 
 /// Resultado de leer. Sin `chain` = el texto no es una cadena. @thread any @owner valor @blocking no
@@ -108,6 +116,8 @@ struct ImportReport
     std::vector<std::string> stateNotImported; ///< plugins cuyo estado no se pudo aplicar (se guarda en bruto)
     std::vector<std::string> substituted;      ///< "Original -> Sustituto"
     std::vector<std::string> warnings;
+    std::vector<std::string>
+        warningCauses; ///< WS-334 (L3): la causa de cada aviso, paralela a `warnings` (como en `RfxChain`)
     std::optional<LimitError> limit; ///< con Status::LimitReached
 };
 

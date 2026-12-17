@@ -411,6 +411,10 @@ TEST_CASE_METHOD(JuceFixture,
     REQUIRE(rig.waitFor([&] { return !quits.empty(); }));
     CHECK(quits == std::vector<bool>{true});
     CHECK(suggested.find("BacklineDSP/") != std::string::npos); // propone Documentos/BacklineDSP/<nombre>.backline
+    const std::string untitledFile =
+        "Sin t\xC3\xADtulo.backline"; // WS-347: el nombre del idioma, no el literal del motor
+    CHECK((suggested.size() >= untitledFile.size() &&
+           suggested.compare(suggested.size() - untitledFile.size(), untitledFile.size(), untitledFile) == 0));
     CHECK(fs::exists(docs / "BacklineDSP" / "Mi show.backline"));
     CHECK(rig.source.state().sessionPath.find("Mi show.backline") != std::string::npos);
     CHECK(rig.source.state().showName == "Mi show"); // el nombre es el del archivo

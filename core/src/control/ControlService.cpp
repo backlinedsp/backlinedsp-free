@@ -2,6 +2,8 @@
 
 #include "control/ControlService.h"
 
+#include "protocol/EngineTexts.h" // WS-334 (3a)
+
 #include <algorithm> // WS-179 (c)
 
 namespace backlinedsp
@@ -90,6 +92,39 @@ ControlCommand fromOsc(const OscMessage& message)
     }
     return command;
 }
+
+/// WS-334 (3a): la causa con forma de un fallo al abrir MIDI (`engine.cause.control.midi*`); vacía sin fallo.
+std::string midiCauseOf(MidiOpenFailure failure, const std::string& device)
+{
+    switch (failure)
+    {
+    case MidiOpenFailure::None:
+        return {};
+    case MidiOpenFailure::NotFound:
+        return engine_texts::causeToText(engine_texts::causeControlMidiNotFound(device));
+    case MidiOpenFailure::OpenFailed:
+        return engine_texts::causeToText(engine_texts::causeControlMidiOpenFailed(device));
+    }
+    return {};
+}
+
+/// Ídem para el OSC (`engine.cause.control.osc*`), con los datos que ya guarda `OscOpenFailure`.
+std::string oscCauseOf(const OscOpenFailure& failure)
+{
+    switch (failure.kind)
+    {
+    case OscOpenFailure::Kind::None:
+        return {};
+    case OscOpenFailure::Kind::InPortBusy:
+        return engine_texts::causeToText(engine_texts::causeControlOscInPortBusy(failure.inPort));
+    case OscOpenFailure::Kind::ReceiveFailed:
+        return engine_texts::causeToText(engine_texts::causeControlOscReceiveFailed(failure.inPort));
+    case OscOpenFailure::Kind::OutputFailed:
+        return engine_texts::causeToText(
+            engine_texts::causeControlOscOutputFailed(failure.outHost, failure.outPort, failure.inPort));
+    }
+    return {};
+}
 } // namespace
 
 ControlService::ControlService(std::shared_ptr<MidiInbox> inbox)
@@ -103,9 +138,13 @@ void ControlService::configure(const ControlMap& map)
     {
         midi_.close();
         midiError_.clear();
+        midiCause_.clear();
         openedDevice_ = map.midiDevice;
         if (!map.midiDevice.empty())
+        {
             midiError_ = midi_.open(map.midiDevice, *inbox_); // si falla se sigue sin dispositivo
+            midiCause_ = midiCauseOf(midi_.lastFailure(), map.midiDevice);
+        }
     }
 
     // Sólo cuenta lo que afecta a los sockets: enabled, puertos y host.
@@ -114,9 +153,15 @@ void ControlService::configure(const ControlMap& map)
     {
         osc_.close();
         oscError_.clear();
+        oscCause_.clear();
+        oscFailure_ = {};
         openedOsc_ = wanted;
         if (wanted)
+        {
             oscError_ = osc_.open(wanted->inPort, wanted->outHost, wanted->outPort);
+            oscFailure_ = osc_.lastFailure();
+            oscCause_ = oscCauseOf(oscFailure_);
+        }
     }
     publishUrgentPanicTriggers(map); // WS-179 (c)
 }
@@ -221,9 +266,17 @@ std::string ControlService::lastError() const
     return midiError_.empty() ? oscError_ : midiError_;
 }
 
-void ControlService::setActionError(std::string error)
+std::string ControlService::lastErrorCause() const
+{
+    if (!actionError_.empty())
+        return actionCause_;
+    return midiError_.empty() ? oscCause_ : midiCause_;
+}
+
+void ControlService::setActionError(std::string error, std::string cause)
 {
     actionError_ = std::move(error);
+    actionCause_ = actionError_.empty() ? std::string() : std::move(cause);
 }
 
 std::uint64_t ControlService::dropped() const noexcept

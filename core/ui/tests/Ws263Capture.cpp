@@ -2,6 +2,8 @@
 // llamada «Procesos») en Normal y Táctil, a 1366 px y al ancho mínimo de ventana. Sin ventanas de escritorio, sin
 // dispositivo de audio y sin entrada simulada. Uso: backlinedsp-ws263-capture <directorio>.
 
+#include "CaptureLanguage.h" // WS-328
+#include "CaptureSamples.h"
 #include "ExtTestSupport.h"
 #include "backlinedsp/ui/CortesPanel.h"
 #include "backlinedsp/ui/RackBars.h"
@@ -80,6 +82,7 @@ void save(juce::Component& c, const juce::File& file)
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-328: BACKLINEDSP_TEST_LANG (sin ella, español)
     if (argc < 2)
     {
         std::cerr << "uso: backlinedsp-ws263-capture <directorio>" << std::endl;
@@ -99,7 +102,8 @@ int main(int argc, char** argv)
             panel.setStyle(ThemeMode::Dark, density, TextScale::Normal);
             panel.setAlertsPart(true);
             testing::NullExtensionContext context;
-            TitledExtension extension("Procesos");
+            TitledExtension extension(backlinedsp::ui::capture_lang::sample(
+                "Procesos", "Processes")); // WS-328: la pestaña es de la extensión de la maqueta
             panel.setExtensionTabs(testing::tabSpecsOf(extension, context));
             panel.open({width - 300, 4, 120, layoutFor(density, TextScale::Normal).ctl});
             panel.setTab("ws263.tab");

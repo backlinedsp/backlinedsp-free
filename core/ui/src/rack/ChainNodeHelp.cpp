@@ -1,76 +1,74 @@
 #include "backlinedsp/ui/rack/ChainNodeHelp.h"
 
+#include "backlinedsp/i18n/I18n.h"
+
 #include <algorithm>
+#include <utility>
 
 namespace backlinedsp::ui
 {
 namespace
 {
-std::vector<NodeHelp> buildAll()
+struct TopicKey
 {
-    std::vector<NodeHelp> v;
-    // Primero lo que de verdad es un nodo del lienzo; al final lo que vive en la columna «Salida y envíos» (WS-163 b).
-    v.push_back({HelpTopic::Input, "Entrada",
-                 "Por aquí entra la señal del canal; «Ent 2 ▾» elige qué entrada de la interfaz.",
-                 "Toca «Ent 2 ▾» para elegir otra entrada. Si cambia de mono a estéreo, avisa de que los plugins se "
-                 "reiniciarán. De aquí salen los cables hacia el primer plugin o las ramas.",
-                 "[Ent 2 ▾] -> plugin -> ..."});
-    v.push_back({HelpTopic::Plugin, "Plugin",
-                 "Un plugin de la cadena: la señal entra por un lado y sale procesada por el otro.",
-                 "Es un módulo como el del Rack: «Abrir» enseña su pantalla y los tres puntos abren su menú. Si admite "
-                 "sidechain tiene una celda «KEY»: tócala y elige de qué canal viene la señal que debe vigilar.",
-                 "[Entrada] -> [Plugin] -> [Plugin]"});
-    v.push_back(
-        {HelpTopic::Sum, "Unión ⊕", "Junta varias ramas en una sola señal; se crea y se quita sola.",
-         "Aparece al poner un plugin en paralelo («⋯ → + Rama en paralelo»): es un punto ⊕ que suma sus cables y dice "
-         "«N ramas». Al quitar una rama, la unión se deshace sola cuando queda una.",
-         "     +-> [Plugin A] -+\n[In]--+                +--(⊕ 2 ramas)--> ...\n     +-> [Plugin B] -+"});
-    v.push_back(
-        {HelpTopic::Sidechain, "Sidechain",
-         "Lleva una señal a la entrada de detección (key) de un plugin, p. ej. de un compresor.",
-         "Así un compresor reacciona a otro canal y no a su propia señal. Se elige en el propio plugin: toca su celda "
-         "«KEY» y elige «Key desde: 3 Bombo». El plugin muestra «KEY ← 3 Bombo».",
-         "[Canal 2] --(key)--> [Compresor] <-- [Canal 3]"});
-    v.push_back(
-        {HelpTopic::Pre, "Salida",
-         "Aquí acaba lo de dentro del canal: junta las ramas, sigue al fader y elige la salida.",
-         "Aquí se juntan las ramas (lo marca un ⊕). Es un selector: tócalo para elegir la salida del canal. Los "
-         "envíos pre-fader toman la señal aquí; el fader y los envíos, en la columna de la derecha.",
-         "... -> (⊕) -> [Fader ▸] | columna «Salida y envíos»"});
-    v.push_back(
-        {HelpTopic::Bus, "Bus", "Canal de mezcla al que envían otros canales; su entrada es la suma de esos envíos.",
-         "Recibe lo que otros canales le mandan con un envío y lo procesa con sus plugins, por ejemplo una reverb "
-         "común. «RECIBE DE» dice cuántos le mandan: tócalo para ver cada uno y subir su envío.",
-         "[RECIBE DE · 2 canales] -> [Plugin] -> salida\n  (toca: 1 Voz -12 · 2 Bajo -15)"});
-    v.push_back({HelpTopic::External, "Otro canal",
-                 "Señal de otro canal que llega a este: la fuente de un sidechain o de un envío.",
-                 "No es un nodo de este canal: marca de dónde viene una señal que entra desde otro canal. Se usa como "
-                 "origen de una key; los envíos que llegan a un bus se ven en «RECIBE DE».",
-                 "[Otro canal] ~~> [Plugin]"});
-    v.push_back({HelpTopic::Trim, "Fader (en la columna)",
-                 "El fader del canal no es un nodo: está en la columna de la derecha.",
-                 "Es el mismo nivel que el fader del Rack: coge el mando y arrástralo (el carril no lo mueve) o toca "
-                 "su valor para escribirlo. Los envíos "
-                 "post-fader toman la señal después de él.",
-                 "columna:  Fader  ====o=====  -3,0 dB"});
-    v.push_back({HelpTopic::Output, "Salida (en la columna)",
-                 "Por dónde sale el canal se elige en «Va a», arriba de la columna de la derecha.",
-                 "«Va a» dice por qué salida sale el canal («Sal 1-2») y deja elegir otra; «Hasta la PA» da la "
-                 "latencia hasta ahí. Con SHOW no cambia.",
-                 "columna:  Va a: [Sal 1-2 ▾]\n          Hasta la PA 2,7 ms"});
-    v.push_back({HelpTopic::Send, "Envío (en la columna)",
-                 "Cada bus tiene una fila en la columna de la derecha: sube su fader para crear el envío.",
-                 "Manda una copia de la señal a un bus compartido, como una reverb. Cada fila tiene su fader, M "
-                 "(mute) y Post/Pre; a −∞ aún no hay envío.",
-                 "columna:  5 Reverb  [Post] [M] [→]\n          ====o=======  -12,0 dB"});
+    HelpTopic topic;
+    const char* name; ///< parte de la clave `help.chainnode.<name>.<campo>` del catálogo
+};
+
+/// En el orden de la hoja «?»: primero lo que de verdad es un nodo del lienzo; al final lo que vive en la columna
+/// «Salida y envíos» (WS-163 b).
+constexpr TopicKey kTopics[] = {{HelpTopic::Input, "input"},       {HelpTopic::Plugin, "plugin"},
+                                {HelpTopic::Sum, "sum"},           {HelpTopic::Sidechain, "sidechain"},
+                                {HelpTopic::Pre, "pre"},           {HelpTopic::Bus, "bus"},
+                                {HelpTopic::External, "external"}, {HelpTopic::Trim, "trim"},
+                                {HelpTopic::Output, "output"},     {HelpTopic::Send, "send"}};
+
+void assign(std::string& field, std::string value)
+{
+    if (field != value)
+        field = std::move(value); // sólo si cambió: las referencias ya entregadas siguen valiendo
+}
+
+/// WS-346: los textos viven en el catálogo (`i18n/help/<idioma>.json`, claves `help.chainnode.*`) y se releen en cada
+/// consulta, así un cambio de idioma se ve enseguida. El vector no cambia de tamaño.
+std::vector<NodeHelp>& storage()
+{
+    static std::vector<NodeHelp> v = []
+    {
+        std::vector<NodeHelp> built;
+        for (const auto& t : kTopics)
+        {
+            NodeHelp h;
+            h.topic = t.topic;
+            built.push_back(std::move(h));
+        }
+        return built;
+    }();
     return v;
+}
+
+void refresh()
+{
+    auto& all = storage();
+    for (std::size_t i = 0; i < all.size(); ++i)
+    {
+        const std::string base = std::string("help.chainnode.") + kTopics[i].name + ".";
+        // i18n-keys: help.chainnode.*
+        assign(all[i].title, i18n::tr(base + "title"));
+        // i18n-keys: help.chainnode.*
+        assign(all[i].shortText, i18n::tr(base + "short"));
+        // i18n-keys: help.chainnode.*
+        assign(all[i].longText, i18n::tr(base + "long"));
+        // i18n-keys: help.chainnode.*
+        assign(all[i].diagram, i18n::tr(base + "diagram"));
+    }
 }
 } // namespace
 
 const std::vector<NodeHelp>& allNodeHelp()
 {
-    static const std::vector<NodeHelp> all = buildAll();
-    return all;
+    refresh();
+    return storage();
 }
 
 const NodeHelp& helpFor(HelpTopic topic)
@@ -146,13 +144,13 @@ std::string edgeHoverText(const ChainState& state, const ChainEdgeView& edge)
         return help->title + "\n" + help->shortText + "\n\n" + help->longText;
     const auto* from = state.findNode(edge.from);
     const auto* to = state.findNode(edge.to);
-    std::string text = "Cable\nLleva la señal ";
     if (from != nullptr && to != nullptr)
-        text += "de «" + ellipsize(from->label, kHoverNameMaxChars) + "» a «" +
-                ellipsize(to->label, kHoverNameMaxChars) + "»";
-    else
-        text += "de un nodo a otro";
-    return text + ". Fuera del modo «?», tócalo para seleccionarlo y ver sus opciones, como quitarlo.";
+    {
+        const auto fromName = ellipsize(from->label, kHoverNameMaxChars);
+        const auto toName = ellipsize(to->label, kHoverNameMaxChars);
+        return i18n::tr("help.chainnode.cable.between", {{"from", fromName}, {"to", toName}});
+    }
+    return i18n::tr("help.chainnode.cable.generic");
 }
 
 int utf8Length(const std::string& text) noexcept
@@ -174,18 +172,17 @@ bool isChainEmpty(const ChainState& state) noexcept
 
 std::string emptyChainText()
 {
-    return "Este canal aún no tiene plugins: añade uno con «+ Plugin»; después, «⋯ → + Rama en paralelo» crea ramas "
-           "paralelas, y la columna de la derecha manda a un bus (sube el fader de su fila).";
+    return i18n::tr("help.chainnode.empty");
 }
 
 std::string helpSheetTitle()
 {
-    return "Tipos de nodo de la cadena";
+    return i18n::tr("help.chainnode.sheetTitle");
 }
 
 std::string helpManualText()
 {
-    return "Más detalle en el manual: capítulo «Plugins y cadenas».";
+    return i18n::tr("help.chainnode.manual");
 }
 
 std::string helpManualFile()

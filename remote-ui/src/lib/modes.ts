@@ -3,6 +3,7 @@
 // sólo aplican lo que sale de aquí y los tests lo prueban a varios anchos.
 
 import type { IconName } from './icons';
+import { t } from './i18n';
 
 /** Los seis modos de la franja, en este orden y con las teclas 1 a 6 del escritorio. */
 export type Mode = 'rack' | 'chain' | 'cues' | 'channels' | 'mapping' | 'live';
@@ -17,13 +18,14 @@ export interface ModeSpec {
   label: string;
 }
 
+// Los rótulos se leen con `get`: salen del idioma vigente cada vez que se usan, no del que había al importar el módulo.
 export const MODES: readonly ModeSpec[] = [
-  { mode: 'rack', tab: 'rack', icon: 'rack', label: 'Rack' },
-  { mode: 'chain', tab: 'chain', icon: 'chain', label: 'Cadena' },
-  { mode: 'cues', tab: 'snapshots', icon: 'snapshots', label: 'Cues' },
-  { mode: 'channels', tab: 'channels', icon: 'io', label: 'Canales' },
-  { mode: 'mapping', tab: 'mapping', icon: 'midi', label: 'Mapping' },
-  { mode: 'live', tab: 'live', icon: 'live', label: 'Directo' }
+  { mode: 'rack', tab: 'rack', icon: 'rack', get label() { return t('remote.mode.rack'); } },
+  { mode: 'chain', tab: 'chain', icon: 'chain', get label() { return t('remote.mode.chain'); } },
+  { mode: 'cues', tab: 'snapshots', icon: 'snapshots', get label() { return t('remote.mode.cues'); } },
+  { mode: 'channels', tab: 'channels', icon: 'io', get label() { return t('remote.mode.channels'); } },
+  { mode: 'mapping', tab: 'mapping', icon: 'midi', get label() { return t('remote.mode.mapping'); } },
+  { mode: 'live', tab: 'live', icon: 'live', get label() { return t('remote.mode.live'); } }
 ];
 
 /** Ancho (px) desde el que la app es la de la tablet; por debajo, la del teléfono con pestaña inferior. */
@@ -80,19 +82,19 @@ export interface PhoneTab {
 
 /** Pestaña inferior del teléfono: Directo · Cues · Rack · Más. */
 export const PHONE_TABS: readonly PhoneTab[] = [
-  { tab: 'live', icon: 'live', label: 'Directo' },
-  { tab: 'snapshots', icon: 'snapshots', label: 'Cues' },
-  { tab: 'rack', icon: 'rack', label: 'Rack' },
-  { tab: 'more', icon: 'more', label: 'Más' }
+  { tab: 'live', icon: 'live', get label() { return t('remote.mode.live'); } },
+  { tab: 'snapshots', icon: 'snapshots', get label() { return t('remote.mode.cues'); } },
+  { tab: 'rack', icon: 'rack', get label() { return t('remote.mode.rack'); } },
+  { tab: 'more', icon: 'more', get label() { return t('remote.nav.more'); } }
 ];
 
 /** Entradas de «Más»: Canales y Mapping (sólo lectura), la Cadena (sólo lectura), los plugins y Ajustes. */
 export const MORE_ENTRIES: readonly PhoneTab[] = [
-  { tab: 'channels', icon: 'io', label: 'Canales' },
-  { tab: 'mapping', icon: 'midi', label: 'Mapping' },
-  { tab: 'chain', icon: 'chain', label: 'Cadena' },
-  { tab: 'library', icon: 'plugins', label: 'Plugins' },
-  { tab: 'settings', icon: 'settings', label: 'Ajustes' }
+  { tab: 'channels', icon: 'io', get label() { return t('remote.mode.channels'); } },
+  { tab: 'mapping', icon: 'midi', get label() { return t('remote.mode.mapping'); } },
+  { tab: 'chain', icon: 'chain', get label() { return t('remote.mode.chain'); } },
+  { tab: 'library', icon: 'plugins', get label() { return t('remote.nav.plugins'); } },
+  { tab: 'settings', icon: 'settings', get label() { return t('remote.nav.settings'); } }
 ];
 
 /** Objetivo táctil mínimo del teléfono (px). */

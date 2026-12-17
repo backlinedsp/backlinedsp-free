@@ -2,7 +2,7 @@
 
 ## Qué es un corte
 
-Un **corte** es una vez que el sonido no llega a tiempo a la tarjeta de sonido. Se oye como un clic o como un silencio muy
+Un **corte** es una vez que el sonido no llega a tiempo a la interfaz de audio. Se oye como un clic o como un silencio muy
 breve. La barra superior muestra el número de cortes como **«N cortes»** (antes decía «N xruns»).
 
 ## El indicador «Avisos»: cortes y avisos en un solo botón
@@ -25,10 +25,10 @@ Los colores:
 - **Rojo:** algo afecta al sonido y sigue sin resolverse (por ejemplo, un dispositivo que se perdió o un plugin que no se
   pudo cargar). Se queda en rojo mientras el problema siga. Cuando se resuelve, vuelve al color normal, pero el aviso sigue
   en la lista. Un fallo de un plugin o de un canal deja de estar en rojo al quitar ese plugin o ese canal, o al
-  sustituir el plugin por otro; la fila sigue en la lista, ya sin rojo. Un canal que no suena sólo deja de estar en
+  reemplazar el plugin por otro; la fila sigue en la lista, ya sin rojo. Un canal que no suena sólo deja de estar en
   rojo al quitarlo. Una carga fallida o un plugin que falta se resuelven también al recuperarse, cuando el plugin queda
   cargado. *Pendiente de verificar con plugins reales y con un motor real*: lo anterior se ha comprobado con un motor de
-  prueba, y la sustitución de un plugin cuya carga falló no se ha comprobado aparte.
+  prueba, y el reemplazo de un plugin cuya carga falló no se ha comprobado aparte.
 - **Relleno rojo del número de cortes:** hubo un corte en los últimos 60 segundos. Con más de 60 segundos, el número sale en
   rojo sin relleno.
 
@@ -100,20 +100,19 @@ Al quitar «EQ voz» del rack, su aviso sigue en la lista, con la hora en gris, 
 
 ### La pestaña «Historial de cortes»
 
-- **El total** y desde cuándo se cuenta: «desde que lo puso a cero», «desde que se abrió el audio» o «desde que volvió la tarjeta
-  de sonido», con la hora.
+- **El total** y desde cuándo se cuenta: «desde que lo puso a cero», «desde que se abrió el audio» o «desde que volvió la interfaz de audio», con la hora.
 - **El desglose por causa**, con una línea que explica cada una:
-  - «El equipo tardó en procesar»: el equipo tardó más en procesar un bloque de audio que lo que dura ese bloque.
+  - «Sobrecarga de CPU»: el equipo tardó más en procesar un bloque de audio que lo que dura ese bloque.
   - «Windows llamó tarde al audio» (en macOS, «El sistema llamó tarde al audio»): el sistema llamó a BacklineDSP más tarde de lo debido.
-  - «La tarjeta o su driver avisó de un corte».
-- **El último corte:** hace cuánto, de qué tipo, cuántos milisegundos duró y con qué tamaño de búfer.
+  - «La interfaz o su driver avisó de un corte».
+- **El último corte:** hace cuánto, de qué tipo, cuántos milisegundos duró y con qué tamaño de buffer.
 - **No cuentan en el total**, aparte:
   - «Al arrancar el audio»: los cortes de los 2 primeros segundos tras abrir el audio. Son normales.
   - «Parones del sistema»: parones de más de 1 segundo, por suspensión o bloqueo del equipo.
 - **«Qué probar primero»:** un consejo según la causa más frecuente y el tipo de dispositivo que usa.
   - Con menos de 3 cortes, dice que puede ser casual y que observe antes de cambiar nada.
-  - Con Windows Audio compartido, el consejo **nunca** le pide subir el búfer, porque Windows lo fija.
-- **El historial:** los últimos 200 sucesos, con hora, duración y clase. Tiene un filtro: «Desde el último cero», «Solo cortes» o «Todo».
+  - Con Windows Audio compartido, el consejo **nunca** le pide subir el buffer, porque Windows lo fija.
+- **El historial:** los últimos 200 sucesos, con hora, duración y clase. Tiene un filtro: «Desde el último cero», «Sólo cortes» o «Todo».
 - **Los botones:** «Poner a cero», «Exportar informe», «Copiar», «Ir a Dispositivo» y «Cerrar».
 
 ![Insignia con 150 cortes y 3 avisos, en Normal, con la campana](../versiones/img/0.10.0-beta.27/20-rotulo-B-150-cortes-normal-oscuro.png)

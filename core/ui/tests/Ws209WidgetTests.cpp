@@ -530,7 +530,7 @@ TEST_CASE_METHOD(JuceFixture,
     // motivo (este «Añadir» llama a `onStatus` de la vista con clase CommandError: un bloqueo se ve).
     CHECK(r.rack->modeBar().reasonText().toStdString() == describeResult(CommandResult::Locked));
     CHECK(r.rack->reasonLine().kind() == ReasonKind::Error);
-    CHECK(describeResult(CommandResult::Locked) == "Bloqueado por modo show");
+    CHECK(describeResult(CommandResult::Locked) == "Bloqueado por el modo SHOW");
     // y con SHOW un canal con plugins abre la pantalla igual
     r.rack->showPluginScreen(false);
     r.tapPanel(1);

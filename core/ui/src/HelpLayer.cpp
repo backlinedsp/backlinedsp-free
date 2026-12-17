@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/HelpLayer.h"
 
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/LayerAvoidLogic.h"
 
 #include <algorithm>
@@ -33,8 +34,6 @@ juce::Rectangle<int> visibleIn(juce::Component& root, juce::Component& c)
     }
     return p == &root ? r : juce::Rectangle<int>(); // vacío si no cuelga de `root`
 }
-
-constexpr const char* kModeHint = "Modo ayuda: toca un control para ver qué hace. Toca «?» o pulsa Esc para salir.";
 
 juce::TextLayout layoutText(const juce::String& text, const juce::Font& font, juce::Colour colour, float maxWidth)
 {
@@ -80,7 +79,7 @@ HelpLayer::HelpLayer(juce::Component& root) : root_(root)
 {
     setInterceptsMouseClicks(false, false);
     setWantsKeyboardFocus(false);
-    setTitle("Ayuda");
+    setTitle(ui::tr("app.shell.help.title"));
     root_.addChildComponent(*this);
 }
 
@@ -247,7 +246,7 @@ juce::Rectangle<int> HelpLayer::modeHintRect() const
 {
     const int pad = metrics().gap + 2;
     const auto f = font(TypeRole::BodyStrong);
-    const auto text = juce::String::fromUTF8(kModeHint);
+    const auto text = ui::tr("app.shell.help.modeHint");
     const int maxW = std::max(160, root_.getWidth() - 4 * pad);
     const auto layout = layoutText(text, f, juce::Colour(), static_cast<float>(maxW - 2 * pad)) /* sólo mide */;
     const int w = std::min(maxW, static_cast<int>(std::ceil(layout.getWidth())) + 2 * pad);
@@ -287,7 +286,7 @@ void HelpLayer::paint(juce::Graphics& g)
     if (mode_ && !bubbleVisible()) // el aviso se ve hasta el primer toque; luego manda la ayuda del control
     {
         const auto r = modeHintRect().translated(-origin.x, -origin.y).toFloat();
-        const auto text = juce::String::fromUTF8(kModeHint);
+        const auto text = ui::tr("app.shell.help.modeHint");
         g.setColour(colour(t.accent));
         g.fillRoundedRectangle(r, radius);
         g.setColour(colour(t.onAccent));

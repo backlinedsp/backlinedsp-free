@@ -1,6 +1,7 @@
 #include "backlinedsp/ui/CardZone.h"
 
 #include "backlinedsp/ui/PanicMenu.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/KeyParamsLogic.h"
 #include "backlinedsp/ui/rack/PluginLibraryState.h"
 
@@ -509,9 +510,7 @@ DropDecision CardZone::evaluateLibraryDrop(const LibraryDragInfo& info, DropTarg
     if (check.exceeds)
     {
         in.budgetExceeded = true;
-        in.budgetReason = insertWarningText(check) + ". Usa \xC2\xAB"
-                                                     "A\xC3\xB1"
-                                                     "adir a\xC2\xBB de la biblioteca para confirmarlo";
+        in.budgetReason = i18n::tr("app.plugin.cardZone.budgetReason", {{"warning", insertWarningText(check)}});
     }
     return decideDrop(in);
 }
@@ -755,7 +754,7 @@ void CardZone::paintOverChildren(juce::Graphics& g)
     const auto& t = tokens();
     const bool ok = previewDecision_.valid;
     const auto line = colour(ok ? t.accent : t.danger);
-    const juce::String label = ok ? ws(previewDecision_.hint.c_str()) : ws("No permitido");
+    const juce::String label = ok ? ws(previewDecision_.hint.c_str()) : tr("app.plugin.cardZone.notAllowed");
     const auto labelFont = font(TypeRole::Caption);
     const auto drawChip = [&](juce::Point<int> centre)
     {
@@ -883,10 +882,10 @@ void CardZone::showDefaultMenu(PluginId plugin, juce::Component* target)
     if (slot == nullptr)
         return;
     juce::PopupMenu menu;
-    menu.addItem(1, ws("Abrir pantalla del plugin"));
-    menu.addItem(2, slot->bypass ? ws("Quitar bypass") : ws("Activar bypass"));
+    menu.addItem(1, tr("app.plugin.cardZone.menu.openScreen"));
+    menu.addItem(2, slot->bypass ? tr("app.plugin.cardZone.menu.bypassOff") : tr("app.plugin.cardZone.menu.bypassOn"));
     if (uiPrefs_ != nullptr)
-        menu.addItem(3, slot->pinned ? ws("Soltar de la tira") : ws("Fijar en la tira"));
+        menu.addItem(3, slot->pinned ? tr("app.plugin.cardZone.menu.unpin") : tr("app.plugin.cardZone.menu.pin"));
     const bool pinned = slot->pinned;
     const bool bypass = slot->bypass;
     showMenuPanicSafe(std::move(menu), juce::PopupMenu::Options().withTargetComponent(target).withMinimumWidth(220),

@@ -1,5 +1,6 @@
 #include "backlinedsp/ui/rack/ChannelsLogic.h"
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/rack/RackLogic.h"
 
 #include "backlinedsp/ui/DesignText.h"
@@ -9,6 +10,7 @@
 #include "backlinedsp/ui/rack/StripLogic.h" // WS-196: canales físicos que el dispositivo no tiene
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 
@@ -52,7 +54,9 @@ int hexValue(char c) noexcept
 
 std::string channelsTabLabel(ChannelsTab tab)
 {
-    return tab == ChannelsTab::Channels ? "Canales" : "Dispositivo";
+    if (tab == ChannelsTab::Channels)
+        return i18n::tr("app.channels.tab.channels");
+    return i18n::tr("app.channels.tab.device");
 }
 
 // ---- Qué se puede editar -------------------------------------------------------------------------------------------
@@ -77,8 +81,7 @@ std::string channelsShowText(bool showMode)
 {
     if (!showMode)
         return {};
-    return "SHOW activo: el patch, el dispositivo y la estructura (añadir, quitar y mover canales) están bloqueados. "
-           "El nombre, el color, el fader, el mute y el solo siguen disponibles.";
+    return i18n::tr("app.channels.banner.show");
 }
 
 // ---- Lista ---------------------------------------------------------------------------------------------------------
@@ -104,6 +107,73 @@ std::string portsText(const std::vector<int>& ports)
     return out;
 }
 
+namespace
+{
+enum class BusLabel
+{
+    Plain,
+    Group,
+    Effect
+};
+
+/// «Ent 3 (no disponible)»: el texto de un lado con lo que el dispositivo no tiene (WS-196).
+std::string summarySide(std::string text, const std::vector<int>& ports, int available)
+{
+    if (const auto missing = unavailableText(ports, available); !missing.empty())
+        return i18n::tr("app.channels.summary.withMissing", {{"text", text}, {"missing", missing}});
+    return text;
+}
+
+/// El lado de salida del resumen. `group` = etiqueta del grupo por el que sale (vacía si no sale por ninguno): sin
+/// salida física dice «→ 6 Batería»; con ella, «Sal 1-2 + 6 Batería» (WS-166 a).
+std::string summaryOut(const ChannelView& channel, int outputsAvailable, const std::string& group)
+{
+    if (channel.out.empty())
+        return group.empty() ? i18n::tr("app.channels.summary.noOut")
+                             : i18n::tr("app.channels.viaGroup", {{"group", group}});
+    const auto out = summarySide(i18n::tr("app.channels.patch.out", {{"ports", portsText(channel.out)}}), channel.out,
+                                 outputsAvailable);
+    return group.empty() ? out : i18n::tr("app.channels.summary.outAndGroup", {{"out", out}, {"group", group}});
+}
+
+std::string patchSummary(const ChannelView& channel, int inputsAvailable, int outputsAvailable, BusLabel busLabel,
+                         const std::string& group)
+{
+    const auto out = summaryOut(channel, outputsAvailable, group);
+    if (channel.bus)
+    {
+        if (busLabel == BusLabel::Group)
+            return i18n::tr("app.channels.summary.group", {{"out", out}});
+        if (busLabel == BusLabel::Effect)
+            return i18n::tr("app.channels.summary.effectBus", {{"out", out}});
+        return i18n::tr("app.channels.summary.bus", {{"out", out}});
+    }
+    const auto inText = portsText(channel.in);
+    const auto in = inText.empty() ? i18n::tr("app.channels.summary.noIn")
+                                   : summarySide(i18n::tr("app.channels.patch.in", {{"ports", inText}}), channel.in,
+                                                 inputsAvailable);
+    return i18n::tr("app.channels.summary.channel", {{"in", in}, {"out", out}});
+}
+
+// Una clave por combinación de mute, solo y «fuera del límite» (8) y por tipo (canal o bus).
+constexpr std::array<std::string_view, 16> kRowNameKeys = {"app.channels.row.a11y.channel.plain",
+                                                           "app.channels.row.a11y.channel.mute",
+                                                           "app.channels.row.a11y.channel.solo",
+                                                           "app.channels.row.a11y.channel.muteSolo",
+                                                           "app.channels.row.a11y.channel.inactive",
+                                                           "app.channels.row.a11y.channel.muteInactive",
+                                                           "app.channels.row.a11y.channel.soloInactive",
+                                                           "app.channels.row.a11y.channel.muteSoloInactive",
+                                                           "app.channels.row.a11y.bus.plain",
+                                                           "app.channels.row.a11y.bus.mute",
+                                                           "app.channels.row.a11y.bus.solo",
+                                                           "app.channels.row.a11y.bus.muteSolo",
+                                                           "app.channels.row.a11y.bus.inactive",
+                                                           "app.channels.row.a11y.bus.muteInactive",
+                                                           "app.channels.row.a11y.bus.soloInactive",
+                                                           "app.channels.row.a11y.bus.muteSoloInactive"};
+} // namespace
+
 std::string patchSummaryText(const ChannelView& channel)
 {
     return patchSummaryText(channel, -1, -1);
@@ -112,20 +182,7 @@ std::string patchSummaryText(const ChannelView& channel)
 std::string patchSummaryText(const ChannelView& channel, int inputsAvailable, int outputsAvailable)
 {
     // WS-196: «Ent 3 (no disponible)», «Sal 1, 3 (3 no disponible)» si el dispositivo no tiene esos canales físicos.
-    const auto side = [](std::string text, const std::vector<int>& ports, int available)
-    {
-        if (const auto missing = unavailableText(ports, available); !missing.empty())
-            text += " (" + missing + ")";
-        return text;
-    };
-    const auto outText = portsText(channel.out);
-    const auto out =
-        outText.empty() ? std::string("sin salida") : side("Sal " + outText, channel.out, outputsAvailable);
-    if (channel.bus)
-        return "Bus · " + out;
-    const auto inText = portsText(channel.in);
-    return (inText.empty() ? std::string("sin entrada") : side("Ent " + inText, channel.in, inputsAvailable)) + " · " +
-           out;
+    return patchSummary(channel, inputsAvailable, outputsAvailable, BusLabel::Plain, {});
 }
 
 std::vector<ChannelsRow> channelsRows(const RackState& state)
@@ -145,22 +202,15 @@ std::vector<ChannelsRow> channelsRows(const RackState& state)
         r.mute = c.mute;
         r.solo = c.solo;
         r.active = c.active;
-        r.patchText = patchSummaryText(c, inputs, outputs);
-        if (c.bus) // WS-166 (a): «Grupo · Sal 1-2» o «Bus de efecto · Sal 5-6»
-            r.patchText = (c.busRole == BusRole::Group ? "Grupo" : "Bus de efecto") + r.patchText.substr(3);
-        if (c.outBus.isValid()) // WS-166 (a): sale por un grupo: «Ent 1 · → 6 Batería» o «… · Sal 1-2 + 6 Batería»
-        {
-            const auto group = rackChannelLabel(state, c.outBus);
-            const std::string none = "sin salida";
-            if (c.out.empty() && r.patchText.size() >= none.size() &&
-                r.patchText.compare(r.patchText.size() - none.size(), none.size(), none) == 0)
-                r.patchText.replace(r.patchText.size() - none.size(), none.size(), "\xE2\x86\x92 " + group);
-            else
-                r.patchText += " + " + group;
-        }
-        r.accessible = std::string(c.bus ? "Bus " : "Canal ") + std::to_string(r.number) + ", " + c.name + ", " +
-                       r.patchText + (c.mute ? ", mute" : "") + (c.solo ? ", solo" : "") +
-                       (c.active ? "" : ", fuera del límite de la edición");
+        // WS-166 (a): «Grupo · Sal 1-2» o «Bus de efecto · Sal 5-6»; si sale por un grupo: «Ent 1 · → 6 Batería» o
+        // «… · Sal 1-2 + 6 Batería». Cada forma es una frase completa del catálogo (sin recortar texto traducido).
+        const auto group = c.outBus.isValid() ? rackChannelLabel(state, c.outBus) : std::string();
+        r.patchText =
+            patchSummary(c, inputs, outputs, c.busRole == BusRole::Group ? BusLabel::Group : BusLabel::Effect, group);
+        const auto flags = (c.mute ? 1u : 0u) | (c.solo ? 2u : 0u) | (c.active ? 0u : 4u);
+        // i18n-keys: app.channels.row.a11y.*
+        r.accessible = i18n::tr(kRowNameKeys[(c.bus ? 8u : 0u) + flags],
+                                {{"number", r.number}, {"name", c.name}, {"patch", r.patchText}});
         rows.push_back(std::move(r));
     }
     return rows;
@@ -170,9 +220,10 @@ std::string channelsCountText(const RackState& state)
 {
     const int n = static_cast<int>(state.channels.size());
     if (isUnlimited(state.limits.channels))
-        return std::to_string(n) + (n == 1 ? " canal" : " canales");
-    return std::to_string(n) + " de " + std::to_string(state.limits.channels) + " canales" +
-           (state.isFreeEdition ? " (Free)" : "");
+        return i18n::tr("app.channels.count.unlimited", {{"count", n}});
+    if (state.isFreeEdition)
+        return i18n::tr("app.channels.count.limitedFree", {{"used", n}, {"max", state.limits.channels}});
+    return i18n::tr("app.channels.count.limited", {{"used", n}, {"max", state.limits.channels}});
 }
 
 ChannelId resolveSelection(const RackState& state, ChannelId current, int previousIndex)
@@ -212,12 +263,12 @@ std::string channelNameProblem(const std::string& raw)
 {
     const auto name = normalizeChannelName(raw);
     if (name.empty())
-        return "Escribe un nombre.";
+        return i18n::tr("app.channels.name.empty");
     if (channelNameLength(name) > kChannelNameMaxChars)
-        return "El nombre admite como máximo " + std::to_string(kChannelNameMaxChars) + " caracteres.";
+        return i18n::tr("app.channels.name.tooLong", {{"max", kChannelNameMaxChars}});
     for (const unsigned char c : name)
         if (c < 0x20 || c == 0x7F)
-            return "El nombre no puede llevar saltos de línea ni caracteres de control.";
+            return i18n::tr("app.channels.name.control");
     return {};
 }
 
@@ -333,18 +384,22 @@ std::string patchRejectedText(const RackState& state, const PatchRejection& reje
         if (c.id == rejection.channel)
             name = c.name;
     const auto reason = rejection.message.empty() ? describeResult(rejection.result) : rejection.message;
-    return "No se pudo cambiar " + std::string(rejection.input ? "la entrada" : "la salida") + " de \xC2\xAB" + name +
-           "\xC2\xBB: " + reason;
+    if (rejection.input)
+        return i18n::tr("app.channels.patch.rejected.in", {{"name", name}, {"reason", reason}});
+    return i18n::tr("app.channels.patch.rejected.out", {{"name", name}, {"reason", reason}});
 }
 
 std::string noPortsText(const RackState& state, bool input, bool bus)
 {
     if (input && bus)
-        return "Un bus no tiene entradas físicas: recibe los envíos de otros canales.";
+        return i18n::tr("app.channels.patch.noPorts.bus");
     const auto& names = input ? state.io.inputNames : state.io.outputNames;
     if (names.empty())
-        return input ? "El dispositivo no ofrece entradas. Elige otro en la subpestaña Dispositivo."
-                     : "El dispositivo no ofrece salidas. Elige otro en la subpestaña Dispositivo.";
+    {
+        if (input)
+            return i18n::tr("app.channels.patch.noPorts.in");
+        return i18n::tr("app.channels.patch.noPorts.out");
+    }
     return {};
 }
 
@@ -361,13 +416,16 @@ std::vector<PatchOption> patchOptions(const RackState& state, const ChannelView&
     std::vector<int> mineSorted = mine;
     std::sort(mineSorted.begin(), mineSorted.end());
     mineSorted.erase(std::unique(mineSorted.begin(), mineSorted.end()), mineSorted.end());
-    const std::string prefix = input ? "Ent " : "Sal ";
 
     const auto make = [&](std::vector<int> ports)
     {
         PatchOption o;
         o.ports = std::move(ports);
-        o.label = o.ports.empty() ? (input ? "Sin entrada" : "Sin salida") : prefix + portsText(o.ports);
+        if (!o.ports.empty())
+            o.label = input ? i18n::tr("app.channels.patch.in", {{"ports", portsText(o.ports)}})
+                            : i18n::tr("app.channels.patch.out", {{"ports", portsText(o.ports)}});
+        else
+            o.label = input ? i18n::tr("app.channels.patch.noIn") : i18n::tr("app.channels.patch.noOut");
         o.current = o.ports == mineSorted;
         for (const auto& other : state.channels)
         {
@@ -389,15 +447,16 @@ std::vector<PatchOption> patchOptions(const RackState& state, const ChannelView&
         {
             const auto& deviceName = names[static_cast<std::size_t>(o.ports.front() - 1)];
             if (!deviceName.empty())
-                o.menuText += " · " + deviceName;
+                o.menuText = i18n::tr("app.channels.patch.withDevice", {{"text", o.menuText}, {"device", deviceName}});
         }
         if (const auto missing = unavailableText(o.ports, count); !missing.empty())
-            o.menuText += " · " + missing;
+            o.menuText = i18n::tr("app.channels.patch.withMissing", {{"text", o.menuText}, {"missing", missing}});
         if (!o.usedBy.empty())
         {
-            o.menuText += " · en uso: ";
+            std::string names; // los nombres son datos del usuario: se unen con comas, sin traducir
             for (std::size_t i = 0; i < o.usedBy.size(); ++i)
-                o.menuText += (i > 0 ? ", " : "") + o.usedBy[i];
+                names += (i > 0 ? ", " : "") + o.usedBy[i];
+            o.menuText = i18n::tr("app.channels.patch.inUse", {{"text", o.menuText}, {"names", names}});
         }
         // WS-252 (c): las salidas de la escucha no son de ningún canal (lo rechaza el motor): se marcan.
         if (!input && state.listen.designated)
@@ -406,7 +465,7 @@ std::vector<PatchOption> patchOptions(const RackState& state, const ChannelView&
                     state.listen.outputs.end())
                 {
                     o.listen = true;
-                    o.menuText += " · Escucha";
+                    o.menuText = i18n::tr("app.channels.patch.listen", {{"text", o.menuText}});
                     break;
                 }
         return o;
@@ -432,15 +491,16 @@ std::string patchSelectText(const ChannelView& channel, bool input)
 {
     const auto text = portsText(input ? channel.in : channel.out);
     if (text.empty())
-        return input ? "Sin entrada" : "Sin salida";
-    return (input ? "Ent " : "Sal ") + text;
+        return input ? i18n::tr("app.channels.patch.noIn") : i18n::tr("app.channels.patch.noOut");
+    return input ? i18n::tr("app.channels.patch.in", {{"ports", text}})
+                 : i18n::tr("app.channels.patch.out", {{"ports", text}});
 }
 
 std::string patchSelectText(const ChannelView& channel, bool input, int available)
 {
     auto text = patchSelectText(channel, input);
     if (const auto missing = unavailableText(input ? channel.in : channel.out, available); !missing.empty())
-        text += " · " + missing;
+        return i18n::tr("app.channels.patch.withMissing", {{"text", text}, {"missing", missing}});
     return text;
 }
 
@@ -460,9 +520,14 @@ NewChannelPatch newChannelPatch(const RackState& state)
             p.in = {port};
     }
     if (p.in.empty())
-        p.notice = inputs < 0    ? "Canal creado sin entrada: no hay dispositivo de audio abierto"
-                   : inputs == 0 ? "Canal creado sin entrada: el dispositivo no tiene entradas"
-                                 : "Canal creado sin entrada: el dispositivo no tiene más";
+    {
+        if (inputs < 0)
+            p.notice = i18n::tr("app.channels.newChannel.noDevice");
+        else if (inputs == 0)
+            p.notice = i18n::tr("app.channels.newChannel.noInputs");
+        else
+            p.notice = i18n::tr("app.channels.newChannel.noMore");
+    }
     // Salida: la principal de los demás canales (la lista más repetida entre los que salen por canales que existen; a
     // igualdad, la del primero). Sin ninguna, el par 1-2 (o la 1 si el dispositivo sólo tiene una).
     std::vector<std::pair<std::vector<int>, int>> counts;
@@ -496,7 +561,7 @@ NewChannelPatch newChannelPatch(const RackState& state)
 
 std::string moveUnsupportedText()
 {
-    return "Mover canales llegará en una versión posterior";
+    return i18n::tr("app.channels.order.unsupported");
 }
 
 MovePlan planMove(const RackState& state, ChannelId channel, bool supported)
@@ -507,7 +572,7 @@ MovePlan planMove(const RackState& state, ChannelId channel, bool supported)
     const int count = static_cast<int>(state.channels.size());
     if (at < 0)
     {
-        p.reason = "El canal ya no existe.";
+        p.reason = i18n::tr("app.channels.order.notFound");
         return p;
     }
     p.canUp = at > 0;
@@ -515,7 +580,7 @@ MovePlan planMove(const RackState& state, ChannelId channel, bool supported)
     p.upIndex = std::max(at - 1, 0);
     p.downIndex = std::min(at + 1, std::max(count - 1, 0));
     if (state.showMode)
-        p.reason = "Bloqueado por el modo SHOW.";
+        p.reason = i18n::tr("app.channels.blockedShow");
     else if (!supported)
         p.reason = moveUnsupportedText();
     return p;
@@ -527,37 +592,39 @@ AddPlan planAdd(const RackState& state, bool bus)
 {
     AddPlan p;
     p.bus = bus;
-    const char* base = bus ? "Bus " : "Canal ";
     int n = static_cast<int>(state.channels.size()) + 1;
+    // WS-347: el nombre por defecto sale en el idioma de la interfaz al crearlo; después es texto del usuario.
+    const auto nameFor = [bus](int number)
+    { return bus ? "Bus " + std::to_string(number) : i18n::tr("app.default.channel", {{"n", number}}); };
     const auto taken = [&](const std::string& name)
     {
         return std::any_of(state.channels.begin(), state.channels.end(),
                            [&](const ChannelView& c) { return c.name == name; });
     };
-    std::string name = base + std::to_string(n);
+    std::string name = nameFor(n);
     while (taken(name))
-        name = base + std::to_string(++n);
+        name = nameFor(++n);
     p.name = name;
     if (state.showMode)
     {
         p.block = AddBlock::ShowMode;
-        p.reason = "Bloqueado por el modo SHOW.";
+        p.reason = i18n::tr("app.channels.blockedShow");
     }
     else if (!canAddOne(state.limits.channels, static_cast<int>(state.channels.size())))
     {
         p.block = AddBlock::LimitReached;
-        p.reason = state.isFreeEdition
-                       ? "BacklineDSP Free admite " + std::to_string(state.limits.channels) +
-                             " canales (buses incluidos) y ya están todos. Pro no tiene límite."
-                       : "Se alcanzó el límite de " + std::to_string(state.limits.channels) + " canales.";
+        p.reason = state.isFreeEdition ? i18n::tr("app.channels.add.freeLimit", {{"max", state.limits.channels}})
+                                       : i18n::tr("app.channels.add.limit", {{"max", state.limits.channels}});
     }
     return p;
 }
 
 std::string removeConfirmText(const RemovePlan& plan)
 {
-    return plan.confirmTitle.empty() ? std::string(plan.bus ? "¿Quitar este bus?" : "¿Quitar este canal?")
-                                     : plan.confirmTitle;
+    if (!plan.confirmTitle.empty())
+        return plan.confirmTitle;
+    return plan.bus ? i18n::tr("app.channels.remove.titleGeneric.bus")
+                    : i18n::tr("app.channels.remove.titleGeneric.channel");
 }
 
 // ---- Órdenes -------------------------------------------------------------------------------------------------------
@@ -773,31 +840,31 @@ std::string channelOpDoneText(const ChannelOp& op)
     switch (op.kind)
     {
     case ChannelOp::Kind::Rename:
-        return "Canal renombrado";
+        return i18n::tr("app.channels.done.rename");
     case ChannelOp::Kind::SetColour:
-        return "Color cambiado";
+        return i18n::tr("app.channels.done.colour");
     case ChannelOp::Kind::SetTrim:
-        return "Fader: " + trimText(op.db);
+        return i18n::tr("app.channels.done.trim", {{"value", trimText(op.db)}});
     case ChannelOp::Kind::SetMute:
-        return op.flag ? "Canal en mute" : "Mute quitado";
+        return op.flag ? i18n::tr("app.channels.done.mute.on") : i18n::tr("app.channels.done.mute.off");
     case ChannelOp::Kind::SetSolo:
         return {}; // WS-239: el botón Solo ya enseña su estado; sin aviso de confirmación (los errores sí se avisan)
     case ChannelOp::Kind::PatchIn:
-        return op.flag ? "Entrada " + std::to_string(op.port) + " asignada"
-                       : "Entrada " + std::to_string(op.port) + " quitada";
+        return op.flag ? i18n::tr("app.channels.done.in.added", {{"port", op.port}})
+                       : i18n::tr("app.channels.done.in.removed", {{"port", op.port}});
     case ChannelOp::Kind::PatchOut:
-        return op.flag ? "Salida " + std::to_string(op.port) + " asignada"
-                       : "Salida " + std::to_string(op.port) + " quitada";
+        return op.flag ? i18n::tr("app.channels.done.out.added", {{"port", op.port}})
+                       : i18n::tr("app.channels.done.out.removed", {{"port", op.port}});
     case ChannelOp::Kind::SetPatch:
-        return op.flag ? "Entrada cambiada" : "Salida cambiada";
+        return op.flag ? i18n::tr("app.channels.done.patch.in") : i18n::tr("app.channels.done.patch.out");
     case ChannelOp::Kind::Move:
-        return "Canal movido";
+        return i18n::tr("app.channels.done.move");
     case ChannelOp::Kind::Add:
-        return op.notice.empty() ? std::string("Canal añadido") : op.notice; // WS-196
+        return op.notice.empty() ? i18n::tr("app.channels.done.add.channel") : op.notice; // WS-196
     case ChannelOp::Kind::AddBus:
-        return "Bus añadido";
+        return i18n::tr("app.channels.done.add.bus");
     case ChannelOp::Kind::Remove:
-        return "Canal quitado";
+        return i18n::tr("app.channels.remove.done.channel");
     }
     return {};
 }

@@ -1031,6 +1031,10 @@ private:
     void cancelTemplatePick();
     void wirePluginsForTemplates();
     juce::String submitSaveTemplate(ChannelId channel, const juce::String& name, const juce::String& description);
+    /// WS-308: acciones de PRUEBA y de captura de las plantillas (`tplname`, `tpldesc`, `tplsave`, `tplcancel`,
+    /// `tplopen`, `tplapply`, `copychain`); `std::nullopt` si la acción no es suya. Su respuesta («ok», «sin panel»,
+    /// «rechazado: …») es un código de diagnóstico para los tests, no un texto de la interfaz: no se traduce (ADR-0019
+    /// §11) y ninguna pantalla la muestra.
     std::optional<std::string> runTemplateAction(const juce::StringArray& parts);
     void checkOpenOnAdd();
     std::vector<std::uint32_t> slotIdsOf(ChannelId channel) const;

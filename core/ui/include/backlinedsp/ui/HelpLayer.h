@@ -18,6 +18,7 @@
 #include "backlinedsp/ui/DesignComponent.h"
 #include "backlinedsp/ui/HelpTexts.h"
 #include "backlinedsp/ui/IconButton.h"
+#include "backlinedsp/ui/Tr.h"
 #include "backlinedsp/ui/rack/HelpLogic.h"
 
 #include <functional>
@@ -32,7 +33,7 @@ public:
     HelpButton()
     {
         setToggleable(false); // el estado lo decide `HelpLayer`, no el toque
-        setAccessibleName(ws("Ayuda"));
+        setAccessibleName(tr("app.shell.help.button"));
     }
     void paint(juce::Graphics& g) override;
 };

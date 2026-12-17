@@ -16,6 +16,7 @@
 //   - `ExtensionContext` @thread main @owner AppShell (vive lo mismo que la ventana) @blocking no
 //   - contribuciones y `LockInfo` @thread main @owner valor @blocking no
 
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/DesignComponent.h"
 #include "backlinedsp/ui/HelpTexts.h"
 #include "backlinedsp/ui/rack/AppShellLogic.h" // ShellNotice
@@ -166,7 +167,7 @@ public:
     /// curso o ninguna forma de reiniciar); vacío = se puede. Por defecto, un motivo fijo.
     [[nodiscard]] virtual std::string engineRestartBlockedReason() const
     {
-        return "No se puede reiniciar el motor desde aquí.";
+        return i18n::tr("app.settings.engineRestart.blocked");
     }
     /// Empieza «Reiniciar el motor» SIN la pregunta de confirmación (quien llama ya avisó del corte), con las mismas
     /// comprobaciones; si algo lo impide devuelve el motivo y no hace nada. Vacío = empezó (el progreso sale en la

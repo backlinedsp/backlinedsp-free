@@ -2,6 +2,7 @@
 
 #include "backlinedsp/ui/DesignText.h"
 #include "backlinedsp/ui/PanicMenu.h"
+#include "backlinedsp/ui/Tr.h"
 
 #include <algorithm>
 
@@ -9,11 +10,6 @@ namespace backlinedsp::ui
 {
 namespace
 {
-juce::String utf8(const char* s)
-{
-    return juce::String::fromUTF8(s);
-}
-
 juce::String latencyText(float ms)
 {
     return juce::String::fromUTF8(formatMsValueText(static_cast<double>(ms)).c_str()); // WS-140
@@ -25,8 +21,8 @@ juce::String latencyText(float ms)
 // ---------------------------------------------------------------------------------------------------------------------
 SlotComponent::SlotComponent()
 {
-    more_.setText(utf8("\xe2\x8b\xaf"));
-    more_.setTitle(utf8("M\xc3\xa1s acciones"));
+    more_.setText(juce::String::fromUTF8("\xe2\x8b\xaf"));
+    more_.setTitle(tr("app.chain.slot.more"));
     addAndMakeVisible(bypass_);
     addAndMakeVisible(more_);
     setWantsKeyboardFocus(true);
@@ -60,11 +56,14 @@ void SlotComponent::setView(const SlotView& view, int index, int count)
         return;
     bypass_.setActive(view_.shownBypass()); // WS-220 (b): se pinta el efectivo
     const juce::String name = juce::String::fromUTF8(view_.label.c_str());
-    bypass_.setTitle(utf8("Bypass de ") + name);
-    setTitle(utf8("Slot ") + juce::String(index_ + 1) + ": " + name);
-    setDescription(juce::String(view_.shownBypass() ? "Bypass activo. " : "") +
-                   (view_.active ? "" : "Fuera del l\xc3\xadmite de la edici\xc3\xb3n. ") +
-                   latencyText(view_.latencyMs));
+    bypass_.setTitle(tr("app.chain.slot.bypassOf", {{"name", name.toStdString()}}));
+    setTitle(tr("app.chain.slot.title", {{"n", std::to_string(index_ + 1)}, {"name", name.toStdString()}}));
+    const std::string latency = latencyText(view_.latencyMs).toStdString();
+    // Frases completas (X5): una plantilla por combinación de «bypass activo» y «fuera del límite».
+    const bool shownBypass = view_.shownBypass();
+    const char* descKey = shownBypass ? (view_.active ? "app.chain.slot.desc.bypass" : "app.chain.slot.desc.bypassOut")
+                                      : (view_.active ? nullptr : "app.chain.slot.desc.out");
+    setDescription(descKey != nullptr ? tr(descKey, {{"latency", latency}}) : latencyText(view_.latencyMs));
     repaint();
 }
 
@@ -105,13 +104,14 @@ void SlotComponent::paint(juce::Graphics& g)
         // Segunda línea: estado en texto (no sólo color) + formato + latencia.
         juce::String detail;
         if (!view_.active)
-            detail = utf8("Fuera de l\xc3\xadmite");
+            detail = tr("app.chain.slot.outOfLimit");
         else if (view_.shownBypass())
-            detail = "BYPASS";
+            detail = tr("app.chain.slot.bypassLabel");
         else
             detail = juce::String(view_.format);
         if (view_.active && !view_.shownBypass())
-            detail << " \xc2\xb7 " << latencyText(view_.latencyMs);
+            detail = tr("app.chain.slot.formatLatency",
+                        {{"format", view_.format}, {"latency", latencyText(view_.latencyMs).toStdString()}});
         auto detailArea = text.withTrimmedTop(lineH);
         if (!view_.scBadge.empty())
         {
@@ -214,8 +214,7 @@ std::unique_ptr<juce::AccessibilityHandler> SlotComponent::createAccessibilityHa
 ChainStrip::ChainStrip()
 {
     add_.setText("(+)");
-    add_.setTitle(utf8("A\xc3\xb1"
-                       "adir plugin"));
+    add_.setTitle(tr("app.rack.strip.addPlugin"));
     addAndMakeVisible(add_);
     add_.onClick = [this]
     {
@@ -228,7 +227,7 @@ ChainStrip::ChainStrip()
         if (onAddRequested)
             onAddRequested();
     };
-    setTitle("Cadena de plugins");
+    setTitle(tr("app.chain.strip.title"));
 }
 
 void ChainStrip::styleChanged()
@@ -274,7 +273,7 @@ void ChainStrip::paint(juce::Graphics& g)
         g.setColour(t.outline());
         g.drawRoundedRectangle(b, static_cast<float>(spacing::cornerRadius), 1.0f);
         auto inner = r.reduced(spacing::s, 0);
-        const auto tap = juce::String(sends_[i].pre ? "pre" : "post");
+        const auto tap = tr(sends_[i].pre ? "app.chain.send.pre" : "app.chain.send.post");
         g.setColour(t.textSecondary());
         g.setFont(t.uiFont(density())); // WS-141: «pre»/«post» es una palabra
         g.drawFittedText(
@@ -330,19 +329,23 @@ std::unique_ptr<SlotMenuPreview> ChainStrip::makeMenuPreview(PluginId plugin, in
 std::vector<SlotMenuEntry> slotMenuEntries(bool bypass, bool locked, bool admitsKey)
 {
     std::vector<SlotMenuEntry> e;
-    const auto lock = [&](const char* text) { return locked ? utf8(text) + utf8("  (bloqueado)") : utf8(text); };
-    e.push_back({kMenuOpen, utf8("Abrir")});
-    e.push_back({kMenuBypass, bypass ? utf8("Quitar bypass") : utf8("Bypass")});
+    const auto lock = [&](const char* key)
+    {
+        const auto text = tr(key);
+        return locked ? tr("app.chain.menu.locked", {{"text", text.toStdString()}}) : text;
+    };
+    e.push_back({kMenuOpen, tr("app.chain.menu.open")});
+    e.push_back({kMenuBypass, tr(bypass ? "app.chain.menu.unbypass" : "app.chain.bypass")});
     e.push_back({0, {}, true});
-    e.push_back({kMenuUp, lock("Mover arriba"), false, false, locked});
-    e.push_back({kMenuDown, lock("Mover abajo"), false, false, locked});
-    e.push_back({kMenuMoveToChannel, lock("Mover al canal"), false, true, locked});
-    e.push_back({kMenuCopyToChannel, lock("Copiar al canal"), false, true, locked});
-    e.push_back({kMenuReplace, lock("Reemplazar"), false, false, locked});
+    e.push_back({kMenuUp, lock("app.chain.menu.moveUp"), false, false, locked});
+    e.push_back({kMenuDown, lock("app.chain.menu.moveDown"), false, false, locked});
+    e.push_back({kMenuMoveToChannel, lock("app.chain.menu.moveToChannel"), false, true, locked});
+    e.push_back({kMenuCopyToChannel, lock("app.chain.menu.copyToChannel"), false, true, locked});
+    e.push_back({kMenuReplace, lock("app.rack.drag.replace"), false, false, locked});
     if (admitsKey)
-        e.push_back({kMenuKeyFrom, lock("Key desde\xE2\x80\xA6"), false, false, locked});
+        e.push_back({kMenuKeyFrom, lock("app.chain.menu.keyFrom"), false, false, locked});
     e.push_back({0, {}, true});
-    e.push_back({kMenuRemove, lock("Quitar"), false, false, locked});
+    e.push_back({kMenuRemove, lock("app.chain.menu.remove"), false, false, locked});
     return e;
 }
 
@@ -400,8 +403,7 @@ void ChainStrip::setSlots(ChannelId channel, const std::vector<SlotView>& slots,
         s->onOpen = [this](PluginId id)
         {
             if (onStatus)
-                onStatus("Abrir plugin " + toString(id) + " (editor a pantalla completa: otra tarea)",
-                         NoticeClass::CommandError);
+                onStatus(i18n::tr("app.chain.slot.openPending", {{"id", toString(id)}}), NoticeClass::CommandError);
         };
         addAndMakeVisible(*s);
         slotComponents_.push_back(std::move(s));

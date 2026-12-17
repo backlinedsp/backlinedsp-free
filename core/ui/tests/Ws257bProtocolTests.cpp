@@ -15,6 +15,7 @@
 #include <atomic>
 #include <chrono>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <string>
 #include <thread>
@@ -36,6 +37,16 @@ std::uint16_t nextPort()
     static const int base = 43000 + static_cast<int>(std::random_device{}() % 1000) * 10;
     return static_cast<std::uint16_t>(base + 10 * counter++);
 }
+
+const char* const kStateWithPlugin = R"({"channelOrder":["ch1"],
+    "channels":{"ch1":{"name":"Voz","kind":"input","in":[1],"out":[1],"gainDb":0.0,"mute":false,"chain":["pl1"]}},
+    "plugins":{"pl1":{"label":"EQ","bypass":false,"missing":false,"listenBypass":false}},
+    "snapshotOrder":[],"snapshots":{},"activeSnapshot":null,
+    "listen":{"designated":false,"outputs":[],"point":"pfl","levelDb":-10.0,"available":false,"reason":"none",
+              "freeOutputs":[3,4]},
+    "solo":{"active":[],"routing":"inPlace"},
+    "engine":{"audio":{"state":"running","sampleRate":48000,"bufferSize":64,"cpuLoad":0.5},"showLocked":false},
+    "session":{"name":"Avisos"}})";
 
 const char* const kState = R"({"channelOrder":["ch1","ch2"],
     "channels":{"ch1":{"name":"Voz","kind":"input","in":[1],"out":[1],"gainDb":0.0,"mute":false,"chain":[]},
@@ -65,7 +76,7 @@ public:
     }
     StateFull makeStateFull() override
     {
-        return StateFull{1, kState};
+        return StateFull{1, stateJson};
     }
     void onCommand(const ClientInfo&, const CommandEnvelope& envelope, ReplyFn reply) override
     {
@@ -73,17 +84,38 @@ public:
         result.requestId = envelope.requestId;
         result.ok = true;
         result.revision = 1;
+        {
+            // WS-334 (2b): una orden puede contestar con un error con `args` (hilo del servidor; lo fija el test).
+            std::lock_guard lock(failMutex);
+            if (failWith)
+            {
+                result.ok = false;
+                result.error = *failWith;
+            }
+        }
         reply(std::move(result));
+    }
+    void failEveryCommandWith(ErrorInfo error)
+    {
+        std::lock_guard lock(failMutex);
+        failWith = std::move(error);
     }
     void onDisconnected(const ClientInfo&, bool) override
     {
     }
+
+    const char* stateJson = kState; // WS-334 (2b): el estado que sirve (fijarlo antes de conectar)
+
+private:
+    std::mutex failMutex;
+    std::optional<ErrorInfo> failWith;
 };
 
 struct Rig
 {
-    Rig()
+    explicit Rig(const char* state = kState)
     {
+        handler.stateJson = state;
         ServerConfig config;
         config.firstPort = nextPort();
         config.lastPort = static_cast<std::uint16_t>(config.firstPort + 4);
@@ -105,6 +137,14 @@ struct Rig
                     server.sendNotice(n);
             });
         source.connect("127.0.0.1", started.port, kToken);
+        source.setListener(
+            [this](const RackChange& change)
+            {
+                std::lock_guard lock(mutex);
+                for (const auto& plugin : change.plugins)
+                    if (plugin == PluginId{1})
+                        ++pluginChanges;
+            });
         source.setOutcomeListener(
             [this](const CommandOutcome& o)
             {
@@ -183,6 +223,7 @@ struct Rig
     std::vector<Notice> outNotices;
     std::vector<CommandOutcome> outcomes;
     int patchRejections = 0;
+    int pluginChanges = 0; ///< avisos de cambio del plugin 1 (WS-334 2b)
 };
 
 Notice notice(const std::string& code, NoticeLevel level, const std::string& text)
@@ -255,4 +296,111 @@ TEST_CASE("ws257b source: neither the editor nor the patch tracking reacts to a 
     // El estado de la fuente no cambia: ningún editor, ninguna ranura.
     CHECK(r.source.state().channels.size() == before.channels.size());
     CHECK(r.source.state().connection == ConnectionStatus::Connected);
+}
+
+// WS-334 (1b): el hilo de red sólo copia `args` (texto JSON) al `CommandOutcome`; no compone. Un aviso sin `args` (un
+// motor anterior) llega con `args` vacío.
+TEST_CASE("ws334b source: the notice args reach the outcome as text, untouched", "[ws334b][source][notices]")
+{
+    Rig r;
+    auto withArgs = notice("plugin.loadFailed", NoticeLevel::Error, "No se pudo cargar EQ voz: x. Suena en seco.");
+    withArgs.nodeId = PluginId{3};
+    withArgs.args = R"({"plugin":"EQ voz","cause":{"code":"plugin.duplicate"}})";
+    auto without = notice("plugin.nonFinite", NoticeLevel::Warning, "EQ voz entrega muestras NaN o infinitas.");
+    without.nodeId = PluginId{4};
+    r.sendNotice(withArgs);
+    r.sendNotice(without);
+    REQUIRE(r.waitFor([&] { return r.count("plugin.loadFailed") == 1 && r.count("plugin.nonFinite") == 1; }));
+    r.run(200ms);
+    const auto a = r.find("plugin.loadFailed");
+    // Sólo se compara como JSON: el códec reescribe el texto con su formato, y la fuente no lo toca.
+    CHECK(a.args.find("\"plugin\"") != std::string::npos);
+    CHECK(a.args.find("EQ voz") != std::string::npos);
+    CHECK(a.args.find("plugin.duplicate") != std::string::npos);
+    CHECK(a.message == "No se pudo cargar EQ voz: x. Suena en seco."); // el respaldo sigue intacto
+    CHECK(r.find("plugin.nonFinite").args.empty());
+}
+
+// WS-334 (2b): el hilo de red sólo copia `error.args` (texto JSON) al `CommandOutcome`; no compone, y `message` (la
+// identidad y el respaldo) llega intacto. El error de un módulo (`moduleCode`) no lleva `args`: no hay clave
+// `engine.error.<moduleCode>`.
+TEST_CASE("ws334e source: the error args reach the outcome as text, untouched; a module error keeps none",
+          "[ws334e][source][errors]")
+{
+    Rig r;
+    ErrorInfo core;
+    core.code = ErrorCode::RoutingCycle;
+    core.message = "La salida a ch2 crear\xC3\xAD"
+                   "a un ciclo en el grafo";
+    core.args = R"({"channel":"ch2","form":"output"})";
+    r.handler.failEveryCommandWith(core);
+    REQUIRE(r.source.setMute(ChannelId{1}, true) == CommandResult::Ok);
+    REQUIRE(r.waitFor([&] { return !r.seen().empty(); }));
+    const auto a = r.seen().front();
+    CHECK(a.result != CommandResult::Ok);
+    CHECK(a.errorCode == "routing.cycle");
+    CHECK(a.message == core.message); // el respaldo sigue intacto
+    CHECK(a.args.find("\"channel\"") != std::string::npos);
+    CHECK(a.args.find("ch2") != std::string::npos);
+    CHECK(a.args.find("output") != std::string::npos);
+
+    ErrorInfo module;
+    module.moduleCode = "license.required";
+    module.message = "Esta funci\xC3\xB3n es de la edici\xC3\xB3n Pro";
+    module.args = R"({"feature":"x"})";
+    r.handler.failEveryCommandWith(module);
+    REQUIRE(r.source.setMute(ChannelId{2}, true) == CommandResult::Ok);
+    REQUIRE(r.waitFor([&] { return r.seen().size() >= 2; }));
+    const auto b = r.seen()[1];
+    CHECK(b.errorCode == "license.required");
+    CHECK(b.message == module.message);
+    CHECK(b.args.empty());
+}
+
+// WS-334 (2b): el rechazo de editor se deduplica por identidad (`errorCode` + `message` + `args`), nunca por el texto
+// mostrado: el mismo rechazo repetido no vuelve a avisar; con otro `message` (o otros `args`) sí.
+TEST_CASE("ws334e source: a repeated editor refusal is one change and a different one is another",
+          "[ws334e][source][errors]")
+{
+    Rig r(kStateWithPlugin);
+    const auto refuse = [&](const std::string& message, const std::string& args)
+    {
+        ErrorInfo error;
+        error.code = ErrorCode::NotFoundNode;
+        error.message = message;
+        error.args = args;
+        r.handler.failEveryCommandWith(error);
+        const int before = [&]
+        {
+            std::lock_guard lock(r.mutex);
+            return r.pluginChanges;
+        }();
+        const auto seenBefore = r.seen().size();
+        REQUIRE(r.source.openEditor(PluginId{1}, EditorPlacement{}, EditorFocus{}) == CommandResult::Ok);
+        REQUIRE(r.waitFor([&] { return r.seen().size() > seenBefore; }));
+        r.run(100ms);
+        std::lock_guard lock(r.mutex);
+        return r.pluginChanges - before;
+    };
+    CHECK(refuse("Rechazo A", "") >= 1);                   // la primera vez avisa
+    CHECK(refuse("Rechazo A", "") == 0);                   // el mismo rechazo: una sola vez
+    CHECK(refuse("Rechazo B", "") >= 1);                   // otro `message`: otra
+    CHECK(refuse("Rechazo B", R"({"plugin":"EQ"})") >= 1); // mismos `message`, otros `args`: otra
+}
+
+// WS-334 (2a3): los dos literales de la interfaz que quedaban («informe ilegible», «resultado ilegible») salen del
+// catálogo de la app con el español de siempre. El servidor de prueba contesta `ok` sin datos, así que ni el informe ni
+// la transferencia de cadena se pueden leer.
+TEST_CASE("ws334f source: an unreadable report or chain result keeps its Spanish reason", "[ws334f][source][errors]")
+{
+    Rig r;
+    REQUIRE(r.source.saveDiagnostics(std::nullopt) == CommandResult::Ok);
+    REQUIRE(r.waitFor([&] { return !r.source.diagnostics().error.empty(); }));
+    CHECK_FALSE(r.source.diagnostics().ok);
+    CHECK(r.source.diagnostics().error == "El motor respondi\xC3\xB3 con un informe ilegible");
+
+    REQUIRE(r.source.exportChain(ChannelId{1}, "C:/x/cadena.RfxChain", false) == CommandResult::Ok);
+    REQUIRE(r.waitFor([&] { return !r.source.chainTransfer().error.empty(); }));
+    CHECK_FALSE(r.source.chainTransfer().ok);
+    CHECK(r.source.chainTransfer().error == "El motor respondi\xC3\xB3 con un resultado ilegible");
 }

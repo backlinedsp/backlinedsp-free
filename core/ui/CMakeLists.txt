@@ -3,6 +3,7 @@
 add_library(backlinedsp-ui-logic INTERFACE)
 target_include_directories(backlinedsp-ui-logic INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_features(backlinedsp-ui-logic INTERFACE cxx_std_20)
+target_link_libraries(backlinedsp-ui-logic INTERFACE backlinedsp-i18n) # WS-297: DesignText.h toma el separador decimal del idioma
 
 # WS-031: lógica de la vista Rack y motor simulado (sin JUCE; usa el modelo de sesión de backlinedsp-core).
 add_library(backlinedsp-rack STATIC
@@ -43,6 +44,7 @@ add_library(backlinedsp-rack STATIC
     src/rack/PanicLogic.cpp # WS-050 (b)
     src/rack/DiagnosticsLogic.cpp # WS-051 (b)
     src/rack/SettingsLogic.cpp # WS-061
+    src/rack/LanguageLogic.cpp # WS-344
     src/rack/WindowLogic.cpp # WS-085
     src/rack/RemoveLogic.cpp # WS-090
     src/rack/DragLogic.cpp # WS-076
@@ -52,6 +54,7 @@ add_library(backlinedsp-rack STATIC
     src/rack/NoticeCenter.cpp # WS-223 (c), WS-253 (a): la lista de avisos
     src/rack/ReasonLine.cpp # WS-253 (a): la línea de motivo
     src/rack/EngineAlertsLogic.cpp # WS-253 (b): qué hace la interfaz con cada código de aviso del motor
+    src/rack/EngineText.cpp # WS-334 (1b): compone el texto de un aviso del motor con su `code` + `args`
     src/rack/IndicatorLogic.cpp # WS-253 (a), ronda 4: el indicador único de cortes y avisos
     src/rack/LoadSummary.cpp # WS-223 (b)
     src/rack/LibraryDrawerLogic.cpp # WS-078
@@ -143,6 +146,7 @@ add_library(backlinedsp-ui STATIC
     src/EngineExit.cpp # WS-198 (c1)
     src/EngineRestart.cpp # WS-198 (c2)
     src/UiCrashHandler.cpp # WS-198 (c1)
+    src/UiRestart.cpp # WS-344
     src/AppRoot.cpp # WS-039 (b)
     src/CloseFlow.cpp # WS-039 (c)
     src/KeyBridge.cpp # WS-059

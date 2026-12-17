@@ -98,7 +98,7 @@ que cambia es lo que se puede tocar. La línea de motivo de la franja de modos l
 | **Mute** y **Solo** | **Añadir**, **quitar** o **mover** canales y buses |
 | Reiniciar el contador de xruns | La medida de latencia con loopback (emite señal) |
 
-Los controles bloqueados se ven atenuados y, al tocarlos, el aviso dice "Bloqueado por modo show". El motor es quien lo
+Los controles bloqueados se ven atenuados y, al tocarlos, el aviso dice "Bloqueado por el modo SHOW". El motor es quien lo
 impide: aunque otra pantalla o un mando mande la orden, responde `show.locked`.
 
 ![Canales con SHOW](../versiones/img/0.10.0-beta.7/c-05-show-lista-normal-oscuro.png)

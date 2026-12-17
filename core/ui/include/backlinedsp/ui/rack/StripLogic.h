@@ -127,7 +127,11 @@ struct FooterLayout
 /// Texto de la franja en `availableWidth` px: «ESCUCHANDO ENTRADA», si no cabe «ESCUCHANDO» y, si tampoco, vacío (sólo
 /// la franja).
 [[nodiscard]] std::string stripListenText(int availableWidth, const std::function<int(const std::string&)>& textWidth);
-/// Nombre accesible de la tira: el de siempre y, escuchando, «, escuchando la entrada».
+/// Nombre accesible de la tira («Canal 3: Voz») y, escuchando la entrada, «Canal 3: Voz, escuchando la entrada».
+/// `position` es el número de la tira (empieza en 1).
+[[nodiscard]] std::string stripAccessibleName(const ChannelView& channel, int position);
+/// Sólo el final «, escuchando la entrada» (vacío sin escucha). Lo usa un test de WS-219; la tira usa
+/// `stripAccessibleName`.
 [[nodiscard]] std::string stripListenSuffix(const ChannelView& channel);
 
 // ---- WS-209 (a): botones de la cabecera de la tira ------------------------------------------------------------------

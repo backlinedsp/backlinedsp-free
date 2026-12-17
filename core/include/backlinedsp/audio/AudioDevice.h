@@ -26,6 +26,9 @@ struct AudioDeviceInfo
     bool isInput = false;
     bool isOutput = false;
     std::string error; ///< no se pudo describir (p. ej. driver ASIO sin su interfaz conectada); vacío = descrito
+    /// WS-334 (3a): `error` con forma, como JSON de la causa `{"code", "args"}` (`engine.cause.*`); vacío = sin forma
+    /// (texto de un driver o del sistema: el cliente enseña `error`).
+    std::string errorCause;
 };
 
 /// Configuración pedida al abrir. Canales físicos numerados desde 1 (ADR-0004). Canales vacíos = los dos primeros del
@@ -84,8 +87,12 @@ struct AudioDeviceDescription
     std::vector<int> defaultOutputChannels; ///< los dos primeros de salida
     DescribeMethod method = DescribeMethod::None;
     std::vector<std::string> warnings; ///< p. ej. "no existe la salida 'X' en esta máquina: se usa 'Y'" (ADR-0004)
-    std::string error;                 ///< vacío = descrito
-    double elapsedMs = 0.0;            ///< lo que tardó la descripción
+    /// WS-334 (fase 4): la causa con forma de cada aviso (JSON de `{"code", "args"}`), en el mismo orden y del mismo
+    /// tamaño que `warnings`; vacío = ese aviso no tiene forma.
+    std::vector<std::string> warningCauses;
+    std::string error;      ///< vacío = descrito
+    std::string errorCause; ///< WS-334 (3a): `error` con forma (JSON de `{"code", "args"}`); vacío = sin forma
+    double elapsedMs = 0.0; ///< lo que tardó la descripción
 };
 
 /// Estado del dispositivo. @thread any @owner valor @blocking rt
@@ -118,6 +125,7 @@ struct AudioEngineStatus
     std::uint64_t callbackGaps = 0; ///< huecos entre callbacks de más de 2 periodos (definición de xrun de WS-003)
     float cpuLoad = 0.0f;           ///< tiempo de callback / periodo, suavizado; 0..1 (puede pasar de 1)
     std::string lastError;
+    std::string lastErrorCause; ///< WS-334 (3a): `lastError` con forma (JSON de `{"code", "args"}`); vacío = sin forma
     // --- WS-112: para atribuir saltos y xruns (medidos en el callback con el reloj monotónico) ---
     std::int64_t maxGapNs = 0;       ///< mayor intervalo entre inicios de callback en el último segundo completo
     std::int64_t maxCallbackNs = 0;  ///< callback más largo en el último segundo completo

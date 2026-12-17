@@ -4,6 +4,10 @@
 //
 // Uso: backlinedsp-appshell-capture <directorio-de-salida>
 
+#include "CaptureLanguage.h" // WS-328
+#include "CaptureSession.h"  // WS-333
+#include "CaptureSource.h"   // WS-333
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/AppShell.h"
 #include "backlinedsp/ui/rack/MockEngine.h"
 
@@ -40,11 +44,13 @@ int main(int argc, char** argv)
         return 2;
     }
     juce::ScopedJuceInitialiser_GUI init;
+    backlinedsp::ui::capture_lang::applyCaptureLanguage(); // WS-328: BACKLINEDSP_TEST_LANG (sin ella, español)
     const juce::File out(juce::String::fromUTF8(argv[1]));
 
     std::unique_ptr<MockEngine> engine;
     std::string error;
-    if (!MockEngine::loadFile(BACKLINEDSP_RACK_FIXTURE, MockScenario::Demo, kReferenceLimits, engine, error))
+    if (!backlinedsp::ui::capture_lang::loadMockEngine(BACKLINEDSP_RACK_FIXTURE, MockScenario::Demo, kReferenceLimits,
+                                                       engine, error))
     {
         std::cerr << "no se pudo cargar el fixture: " << error << "\n";
         return 1;
@@ -53,7 +59,8 @@ int main(int argc, char** argv)
     AppShellOptions options;
     options.animate = false;
     options.autoRefresh = false;
-    AppShell shell(*engine, options);
+    backlinedsp::ui::capture_lang::CaptureSourceHolder source(*engine); // WS-333
+    AppShell shell(source.get(), options);
     shell.setSize(1280, 760);
 
     ShellInputs inputs;
@@ -77,7 +84,10 @@ int main(int argc, char** argv)
     inputs = {ConnectionStatus::Reconnecting, false, {}};
     shoot("05-appshell-starting.png");
 
-    inputs = {ConnectionStatus::Reconnecting, false, "El motor se cerró (código 2). FAIL: no se pudo abrir la sesión"};
+    // WS-328: la primera frase es la del producto (`AppRoot` usa esta misma clave); la cola «FAIL: …» imita la última
+    // línea del registro del motor, que hoy sólo sale en español (el motor no tiene catálogo en inglés).
+    inputs = {ConnectionStatus::Reconnecting, false,
+              backlinedsp::i18n::tr("app.shell.engine.exited", {{"code", 2}}) + " FAIL: no se pudo abrir la sesión"};
     shoot("05-appshell-failed.png");
 
     inputs = {ConnectionStatus::Connected, true, {}};

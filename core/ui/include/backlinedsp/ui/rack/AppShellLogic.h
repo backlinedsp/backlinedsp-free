@@ -114,7 +114,7 @@ CloseView describeSaving(bool closing = true);
 
 /// El motor no pudo guardar: motivo y Reintentar / Salir sin guardar / Cancelar. `discardLabel` rotula la segunda
 /// opción (WS-249 b: «No guardar» cuando el guardado era previo a abrir otra sesión). Pura.
-CloseView describeSaveFailure(const std::string& message, const std::string& discardLabel = "Salir sin guardar");
+CloseView describeSaveFailure(const std::string& message, const std::string& discardLabel = std::string());
 
 /// Dónde guarda una sesión que aún no tiene archivo: `<documentos>/BacklineDSP/<nombre>.backline`, sin caracteres que
 /// Windows no admita en un nombre. Pura.

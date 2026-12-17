@@ -32,8 +32,8 @@ namespace backlinedsp::ui
 /// s".
 [[nodiscard]] std::string panicAccessibleName(const PanicInfo& panic, std::int64_t nowLocalMs);
 
-/// Aviso que acompaña a un toque corto sobre el botón con el pánico activo.
-inline constexpr const char* kPanicHoldHint = "Mant\xc3\xa9n pulsado PÁNICO 1 s para desactivarlo";
+/// Aviso que acompaña a un toque corto sobre el botón con el pánico activo («Mantén pulsado PÁNICO 1 s…»).
+[[nodiscard]] std::string panicHoldHint();
 
 /// Puerta del atajo de teclado. Encender es una pulsación; apagar exige repetirla dentro de `kWindowMs` (evita
 /// desactivarlo por error con un dedo de más). Máquina de estados pura: el tiempo lo pone quien llama.

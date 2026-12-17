@@ -7,6 +7,7 @@
 #include "control/ControlJson.h"
 #include "engine/AudioCommands.h" // WS-022: audioDeviceDescriptionJson
 #include "engine/AudioState.h"    // WS-056
+#include "protocol/EngineTexts.h" // WS-334 (3a)
 
 #include <algorithm>
 #include <charconv>
@@ -391,6 +392,9 @@ json buildStateDocument(const StateInputs& in, StateDetail detail)
                         {"dropped", in.control.dropped},
                         {"lastError", in.control.lastError.empty() ? json(nullptr) : json(in.control.lastError)},
                         {"lastMessage", nullptr}};
+    // WS-334 (3a): con forma, el motivo viaja también como código y argumentos (el texto no cambia).
+    engine_texts::addStatusCause(state["control"], "lastErrorCode", "lastErrorArgs",
+                                 engine_texts::StatusField::ControlLastError, in.control.lastErrorCause);
     if (const auto& last = in.control.lastMessage) // WS-062
         state["control"]["lastMessage"] = {{"kind", last->kind},
                                            {"channel", last->channel},

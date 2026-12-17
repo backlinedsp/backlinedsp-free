@@ -1,6 +1,8 @@
 // Tests de OSC (WS-018) por loopback UDP con puerto efimero: entrada interpretada y salida de snapshot activo.
 
+#include "PortBlocker.h"
 #include "backlinedsp/control/Osc.h"
+#include "protocol/EngineTexts.h"
 
 #include <juce_osc/juce_osc.h>
 
@@ -143,4 +145,25 @@ TEST_CASE("osc: sending without output configured is a no-op and the endpoint ca
     CHECK(endpoint.inPort() == 0);
     REQUIRE(endpoint.open(0, "", 0).empty());
     CHECK(endpoint.inPort() != 0);
+}
+
+// WS-334 (2a3): el motivo de un fallo al abrir el OSC tiene forma (qué falló y con qué puertos) y su texto en español
+// sale de la misma fila que el catálogo: el de siempre, carácter a carácter.
+TEST_CASE("ws334 osc: a busy port is reported with its kind and the Spanish text stays", "[osc][ws334]")
+{
+    testing::UdpPortBlocker blocker; // otro socket ocupa el puerto en exclusiva
+    REQUIRE(blocker.port() != 0);
+    OscEndpoint endpoint;
+    const auto text = endpoint.open(blocker.port(), "", 0);
+    CHECK(text == "No se pudo abrir el puerto OSC UDP " + std::to_string(blocker.port()) +
+                      " (\xC2\xBF"
+                      "est\xC3\xA1 en uso?)");
+    CHECK(endpoint.lastFailure().kind == OscOpenFailure::Kind::InPortBusy);
+    CHECK(endpoint.lastFailure().inPort == blocker.port());
+    CHECK(text == engine_texts::controlOscInPortBusy(blocker.port()).message);
+    CHECK_FALSE(endpoint.isOpen());
+
+    // Abrir bien borra el fallo anterior.
+    REQUIRE(endpoint.open(0, "", 0).empty());
+    CHECK(endpoint.lastFailure().kind == OscOpenFailure::Kind::None);
 }

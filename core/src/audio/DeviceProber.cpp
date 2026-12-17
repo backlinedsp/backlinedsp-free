@@ -2,6 +2,8 @@
 
 #include "audio/DeviceProber.h"
 
+#include "audio/DeviceFault.h" // WS-334 (3a)
+
 #include <exception>
 #include <utility>
 #include <vector>
@@ -150,11 +152,9 @@ std::size_t DeviceProber::deliver()
                 result.description.backend = job.setup.backend;
                 result.description.inputDevice = job.setup.inputDevice;
                 result.description.outputDevice = job.setup.outputDevice;
-                result.description.error =
-                    job.state == JobState::Running
-                        ? "el dispositivo no respondió en " + std::to_string(timeoutMs_) + " ms"
-                        : "el hilo de dispositivos sigue esperando a otro driver que no responde (" +
-                              std::to_string(timeoutMs_) + " ms)";
+                DeviceFault::of(job.state == JobState::Running ? engine_texts::causeDeviceTimedOut(timeoutMs_)
+                                                               : engine_texts::causeDeviceStuck(timeoutMs_))
+                    .applyTo(result.description);
             }
             ready.emplace_back(std::move(job.callback), std::move(result));
             it = jobs_.erase(it);
@@ -231,11 +231,11 @@ void DeviceProber::workerLoop()
         }
         catch (const std::exception& e)
         {
-            result.error = std::string("error al describir el dispositivo: ") + e.what();
+            DeviceFault::of(engine_texts::causeDeviceDescribeFailed(e.what())).applyTo(result);
         }
         catch (...)
         {
-            result.error = "error desconocido al describir el dispositivo";
+            DeviceFault::of(engine_texts::causeDeviceDescribeUnknown()).applyTo(result);
         }
 
         lock.lock();

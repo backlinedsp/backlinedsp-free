@@ -5,6 +5,9 @@
 // simula ninguna entrada. Las ventanas nativas del editor no salen en un snapshot: el hueco lleva una leyenda. Uso:
 // backlinedsp-ws209c-capture <directorio-de-salida>. No es un test: se lanza a mano.
 
+#include "CaptureSamples.h" // WS-328
+#include "CaptureSession.h" // WS-333
+#include "CaptureSource.h"  // WS-333
 #include "ChainTestSupport.h"
 #include "backlinedsp/ui/PanelSideColumns.h"
 #include "backlinedsp/ui/PluginScreen.h"
@@ -37,7 +40,7 @@ void saveImage(const juce::Image& image, const juce::File& file)
 SessionModel session()
 {
     SessionModel s;
-    s.name = "Directo";
+    s.name = backlinedsp::ui::capture_lang::sample("Directo", "Live"); // WS-328
     s.audio.sampleRate = 48000.0;
     auto voz = makeChannel(1, "Voz", 1, 1);
     voz.chain = {PluginId{1}, PluginId{2}, PluginId{3}};
@@ -55,7 +58,7 @@ struct Rig
 {
     Rig(Density d, int width, int height, bool thumbnails = true)
     {
-        engine = std::make_unique<MockEngine>(session(), EditionLimits::unlimited());
+        engine = backlinedsp::ui::capture_lang::makeMockEngine(session(), EditionLimits::unlimited());
         for (std::uint32_t n = 1; n <= 4; ++n)
         {
             engine->setHasEditor(pl(n), true);
@@ -68,7 +71,8 @@ struct Rig
         options.density = d;
         options.animate = false;
         options.theme = ThemeMode::Dark; // Clásico oscuro
-        rack = std::make_unique<RackView>(*engine, options);
+        source = std::make_unique<backlinedsp::ui::capture_lang::CaptureSourceHolder>(*engine);
+        rack = std::make_unique<RackView>(source->get(), options);
         rack->setPluginLibrary(engine.get());
         rack->setShowThumbnails(thumbnails);
         rack->onPluginScreenCreated = [](PluginScreen& s)
@@ -102,6 +106,8 @@ struct Rig
         return n;
     }
     std::unique_ptr<MockEngine> engine;
+    std::unique_ptr<backlinedsp::ui::capture_lang::CaptureSourceHolder>
+        source; // WS-333: en inglés, parámetros y MIDI de ejemplo en inglés
     std::unique_ptr<RackView> rack;
 };
 
@@ -139,7 +145,9 @@ int main(int argc, char** argv)
     }
     const juce::File out(juce::String::fromUTF8(argv[1]));
     const int desktopBefore = juce::Desktop::getInstance().getNumComponents();
-    const juce::String legend = juce::String::fromUTF8("Aquí va la ventana nativa del editor (la pone el motor)");
+    const juce::String legend = juce::String::fromUTF8(backlinedsp::ui::capture_lang::sample(
+        "Aquí va la ventana nativa del editor (la pone el motor)",
+        "The editor's native window goes here (the engine provides it)")); // WS-328: leyenda del hueco, texto del arnés
 
     for (const auto density : {Density::Normal, Density::Touch})
         for (const auto size : {std::pair<int, int>{1366, 768}, std::pair<int, int>{1920, 1080}})
@@ -183,7 +191,7 @@ int main(int argc, char** argv)
                 // Ocho plugins: la lista se desplaza y la tarjeta que se edita se ve
                 Rig r(density, w, h);
                 for (int i = 0; i < 5; ++i)
-                    r.engine->addPlugin(ch(1), "Plugin nuevo");
+                    r.engine->addPlugin(ch(1), backlinedsp::ui::capture_lang::sample("Plugin nuevo", "New plugin"));
                 auto& s = r.open(1);
                 s.switchToPlugin(s.chainColumn().cards()[6].plugin);
                 r.feedMeters(s);

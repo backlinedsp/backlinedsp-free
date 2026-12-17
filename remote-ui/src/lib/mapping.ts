@@ -2,6 +2,9 @@
 // escritorio pero sin Aprender, Añadir ni Quitar (el aprendizaje exige estar junto al equipo): el Program Change y la
 // tecla de cada snapshot, los bindings del control externo y el OSC, con el filtro y el último valor recibido.
 
+import { formatPercent } from './format';
+import { composeStatusText } from './engineText';
+import { t } from './i18n';
 import type { RawBinding, RawControl, StateDoc } from './types';
 
 export type MapSource = 'pc' | 'cc' | 'note' | 'key' | 'osc';
@@ -9,8 +12,8 @@ export type MapSource = 'pc' | 'cc' | 'note' | 'key' | 'osc';
 export const MAP_SOURCES: readonly { source: MapSource; chip: string; label: string }[] = [
   { source: 'pc', chip: 'PC', label: 'Program Change' },
   { source: 'cc', chip: 'CC', label: 'CC' },
-  { source: 'note', chip: 'Nota', label: 'Nota' },
-  { source: 'key', chip: 'Tecla', label: 'Tecla' },
+  { source: 'note', get chip() { return t('remote.mapping.source.note'); }, get label() { return t('remote.mapping.source.note'); } },
+  { source: 'key', get chip() { return t('remote.mapping.source.key'); }, get label() { return t('remote.mapping.source.key'); } },
   { source: 'osc', chip: 'OSC', label: 'OSC' }
 ];
 
@@ -57,9 +60,11 @@ export function parseSource(text: string | undefined): ParsedSource | null {
 }
 
 function detailText(source: ParsedSource): string {
-  const label = source.kind === 'pc' ? 'PC' : source.kind === 'cc' ? 'CC' : 'Nota';
-  const channel = source.channel === '*' ? 'cualquier canal' : `canal ${source.channel}`;
-  return `${label} ${source.number} · ${channel}${source.bank !== null ? ` · banco ${source.bank}` : ''}`;
+  const label = source.kind === 'pc' ? 'PC' : source.kind === 'cc' ? 'CC' : t('remote.mapping.source.note');
+  const channel = source.channel === '*' ? t('remote.mapping.anyChannel') : t('remote.mapping.channel', { n: source.channel });
+  return source.bank !== null
+    ? t('remote.mapping.detailBank', { label, number: source.number, channel, bank: source.bank })
+    : t('remote.mapping.detail', { label, number: source.number, channel });
 }
 
 function sourceLabel(source: MapSource): string {
@@ -67,26 +72,26 @@ function sourceLabel(source: MapSource): string {
 }
 
 function percent(value: number | undefined, fallback: number): string {
-  return `${Math.round((typeof value === 'number' ? value : fallback) * 100)} %`;
+  return formatPercent(Math.round((typeof value === 'number' ? value : fallback) * 100) / 100);
 }
 
 function snapshotTarget(doc: StateDoc, id: string | undefined): { text: string; broken: boolean } {
   const order = doc.snapshotOrder ?? Object.keys(doc.snapshots ?? {});
   const snapshot = id ? doc.snapshots?.[id] : undefined;
-  if (!id || !snapshot) return { text: 'Cue borrado', broken: true };
+  if (!id || !snapshot) return { text: t('remote.mapping.target.cueDeleted'), broken: true };
   return { text: `${order.indexOf(id) + 1} · ${snapshot.name ?? id}`, broken: false };
 }
 
 function channelTarget(doc: StateDoc, id: string | undefined): { text: string; broken: boolean } {
   const order = doc.channelOrder ?? Object.keys(doc.channels ?? {});
   const channel = id ? doc.channels?.[id] : undefined;
-  if (!id || !channel) return { text: 'Canal borrado', broken: true };
+  if (!id || !channel) return { text: t('remote.mapping.target.channelDeleted'), broken: true };
   return { text: `${order.indexOf(id) + 1} · ${channel.name ?? id}`, broken: false };
 }
 
 function pluginTarget(doc: StateDoc, id: string | undefined, param?: string): { text: string; broken: boolean } {
   const plugin = id ? doc.plugins?.[id] : undefined;
-  if (!id || !plugin) return { text: 'Plugin borrado', broken: true };
+  if (!id || !plugin) return { text: t('remote.mapping.target.pluginDeleted'), broken: true };
   let owner = '';
   const order = doc.channelOrder ?? Object.keys(doc.channels ?? {});
   for (const [index, channelId] of order.entries())
@@ -101,7 +106,7 @@ function lastValueFor(source: ParsedSource, control: RawControl | undefined): st
   const kind = message.kind === 'programChange' ? 'pc' : message.kind === 'controlChange' ? 'cc' : message.kind === 'note' ? 'note' : '';
   if (kind !== source.kind) return '';
   if (source.channel !== '*' && Number(source.channel) !== message.channel) return '';
-  return source.kind === 'pc' ? '' : `valor ${message.value ?? 0}`;
+  return source.kind === 'pc' ? '' : t('remote.mapping.value', { n: message.value ?? 0 });
 }
 
 function bindingRow(doc: StateDoc, id: string, binding: RawBinding, control: RawControl | undefined): MappingRow | null {
@@ -113,32 +118,35 @@ function bindingRow(doc: StateDoc, id: string, binding: RawBinding, control: Raw
   let options = '';
   switch (action.kind) {
     case 'recallSnapshot':
-      actionText = 'Recuperar cue';
+      actionText = t('remote.mapping.action.recall');
       target = snapshotTarget(doc, action.snapshot);
       break;
     case 'stepSnapshot':
-      actionText = action.step === -1 ? 'Cue anterior' : 'Cue siguiente';
+      actionText = action.step === -1 ? t('remote.mapping.action.prev') : t('remote.mapping.action.next');
       break;
     case 'setParam':
-      actionText = 'Parámetro de plugin';
+      actionText = t('remote.mapping.action.param');
       target = pluginTarget(doc, action.node, action.param);
-      options = `${percent(action.min, 0)} a ${percent(action.max, 1)}${action.inverted ? ', invertido' : ''}`;
+      {
+        const range = { from: percent(action.min, 0), to: percent(action.max, 1) };
+        options = action.inverted ? t('remote.mapping.options.rangeInverted', range) : t('remote.mapping.options.range', range);
+      }
       break;
     case 'setBypass':
-      actionText = 'Bypass de plugin';
+      actionText = t('remote.mapping.action.bypass');
       target = pluginTarget(doc, action.node);
-      options = source.kind === 'cc' ? 'activa desde 64' : 'alterna';
+      options = source.kind === 'cc' ? t('remote.mapping.options.fromValue') : t('remote.mapping.options.toggle');
       break;
     case 'setMute':
-      actionText = 'Mute de canal';
+      actionText = t('remote.mapping.action.mute');
       target = channelTarget(doc, action.channel);
-      options = source.kind === 'cc' ? 'activa desde 64' : 'alterna';
+      options = source.kind === 'cc' ? t('remote.mapping.options.fromValue') : t('remote.mapping.options.toggle');
       break;
     case 'panic':
-      actionText = 'Pánico';
+      actionText = t('remote.mapping.action.panic');
       break;
     default:
-      actionText = 'Acción desconocida';
+      actionText = t('remote.mapping.action.unknown');
   }
   return {
     id,
@@ -168,8 +176,8 @@ export function projectMappingRows(doc: StateDoc | null): MappingRow[] {
         id: `${id}:pc`,
         source: 'pc',
         sourceText: sourceLabel('pc'),
-        detail: `PC ${midi.program ?? 0} · canal ${midi.channel ?? 1}`,
-        actionText: 'Recuperar cue',
+        detail: t('remote.mapping.detail', { label: 'PC', number: midi.program ?? 0, channel: t('remote.mapping.channel', { n: midi.channel ?? 1 }) }),
+        actionText: t('remote.mapping.action.recall'),
         target,
         options: '',
         lastValue: '',
@@ -182,7 +190,7 @@ export function projectMappingRows(doc: StateDoc | null): MappingRow[] {
         source: 'key',
         sourceText: sourceLabel('key'),
         detail: snapshot.keyTrigger,
-        actionText: 'Recuperar cue',
+        actionText: t('remote.mapping.action.recall'),
         target,
         options: '',
         lastValue: '',
@@ -202,9 +210,9 @@ export function projectMappingRows(doc: StateDoc | null): MappingRow[] {
       source: 'osc',
       sourceText: sourceLabel('osc'),
       detail: `UDP ${control?.oscPort || osc.inPort || 0}`,
-      actionText: 'Recibe órdenes OSC',
-      target: osc.outHost ? `Responde a ${osc.outHost}:${osc.outPort ?? 0}` : '',
-      options: control?.oscOpen === false ? 'puerto cerrado' : '',
+      actionText: t('remote.mapping.osc.receives'),
+      target: osc.outHost ? t('remote.mapping.osc.replies', { host: osc.outHost, port: osc.outPort ?? 0 }) : '',
+      options: control?.oscOpen === false ? t('remote.mapping.osc.closed') : '',
       lastValue: '',
       broken: false
     });
@@ -236,15 +244,18 @@ export function mappingHeader(doc: StateDoc | null, rowCount: number): MappingHe
   const control = doc?.control;
   const device = control?.map?.midiDevice ?? '';
   const message = control?.lastMessage;
-  let lastMessage = 'Aún no ha llegado ningún mensaje MIDI.';
+  let lastMessage = t('remote.mapping.header.noMessage');
   if (message) {
-    const kind = message.kind === 'programChange' ? 'PC' : message.kind === 'controlChange' ? 'CC' : 'Nota';
-    lastMessage = `Último mensaje: ${kind} ${message.number ?? 0} · canal ${message.channel ?? 1}${kind === 'PC' ? '' : ` · valor ${message.value ?? 0}`}`;
+    const isPc = message.kind === 'programChange';
+    const kind = isPc ? 'PC' : message.kind === 'controlChange' ? 'CC' : t('remote.mapping.source.note');
+    const args = { kind, number: message.number ?? 0, channel: message.channel ?? 1, value: message.value ?? 0 };
+    lastMessage = isPc ? t('remote.mapping.header.last', args) : t('remote.mapping.header.lastValue', args);
   }
   return {
-    deviceText: !device ? 'Sin dispositivo MIDI' : control?.midiOpen ? `Conectado: ${device}` : `No encontrado: ${device}`,
+    deviceText: !device ? t('remote.mapping.header.noDevice') : control?.midiOpen ? t('remote.mapping.header.connected', { device }) : t('remote.mapping.header.notFound', { device }),
     lastMessage,
-    error: control?.lastError ?? '',
+    // WS-334 (3b): `control.lastError` con su causa en el idioma del remoto; sin ella, el texto del motor
+    error: composeStatusText('control.lastError', control?.lastErrorCode, control?.lastErrorArgs, control?.lastError ?? ''),
     count: rowCount
   };
 }
