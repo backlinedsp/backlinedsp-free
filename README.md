@@ -18,11 +18,6 @@ source.
 - One remote control client (web) connected at a time.
 - Windows and macOS.
 
-## Coming soon
-
-- A new interface, clearer and easier to use on stage.
-- Support for community-made extensions. Ideas? Write to **soporte@backlinedsp.com**.
-
 ## Documentation
 
 The user manual is currently in Spanish.
@@ -80,6 +75,17 @@ The remote control (`remote-ui/`) needs Node 22 or later. It is built with `-DBA
 | `cmake/`, `third_party/` | dependencies and CMake modules |
 | `tools/` | build and packaging scripts |
 | `docs/manual/` | the user manual |
+
+## Roadmap
+
+- [x] Channel rack with plugin chains (VST3, AU and CLAP)
+- [x] Cues with MIDI recall and SHOW mode
+- [x] Remote control from a phone or tablet
+- [x] Windows and macOS installers
+- [ ] A new interface, clearer and easier to use on stage
+- [ ] Support for community-made extensions
+
+Ideas? Write to **soporte@backlinedsp.com**.
 
 ## License
 

@@ -18,11 +18,6 @@ copias antes de un directo. Existirá una edición de pago; esta edición, **Bac
 - Un cliente de control remoto (web) conectado a la vez.
 - Windows y macOS.
 
-## Próximamente
-
-- Una interfaz nueva, más clara y cómoda en el escenario.
-- Soporte para extensiones hechas por la comunidad. ¿Ideas? Escribe a **soporte@backlinedsp.com**.
-
 ## Documentación
 
 - [Manual de usuario](docs/manual/README.md): instalación, primer sonido, plugins y cadenas, cues, SHOW, remoto,
@@ -77,6 +72,17 @@ El control remoto (`remote-ui/`) necesita Node 22 o superior. Se construye con `
 | `cmake/`, `third_party/` | dependencias y módulos de CMake |
 | `tools/` | scripts de compilación y empaquetado |
 | `docs/manual/` | el manual |
+
+## Hoja de ruta
+
+- [x] Rack de canales con cadenas de plugins (VST3, AU y CLAP)
+- [x] Cues con recall por MIDI y modo SHOW
+- [x] Control remoto desde un teléfono o una tableta
+- [x] Instaladores para Windows y macOS
+- [ ] Una interfaz nueva, más clara y cómoda en el escenario
+- [ ] Soporte para extensiones hechas por la comunidad
+
+¿Ideas? Escribe a **soporte@backlinedsp.com**.
 
 ## Licencia
 
