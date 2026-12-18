@@ -18,6 +18,11 @@ source.
 - One remote control client (web) connected at a time.
 - Windows and macOS.
 
+## Coming soon
+
+- A new interface, clearer and easier to use on stage.
+- Support for community-made extensions. Ideas? Write to **soporte@backlinedsp.com**.
+
 ## Documentation
 
 The user manual is currently in Spanish.
