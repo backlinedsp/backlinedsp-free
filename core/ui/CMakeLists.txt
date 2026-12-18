@@ -167,6 +167,7 @@ add_library(backlinedsp-ui STATIC
     src/SoloIndicator.cpp # WS-252 (c)
     src/CortesPanel.cpp # WS-153 (fase c)
     src/extension/ExtensionRegistry.cpp # WS-190 (b)
+    src/extension/ExtensionLayerHost.cpp # WS-353 (c): contenedor de las capas aportadas
     src/RackView.cpp
     src/RackTemplates.cpp # WS-083
     src/RackDemo.cpp)

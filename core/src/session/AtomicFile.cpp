@@ -1,6 +1,7 @@
 #include "session/AtomicFile.h"
 
 #include "protocol/EngineTexts.h"
+#include "session/RenameRetry.h"
 
 #include <ctime>
 #include <fstream>
@@ -141,7 +142,7 @@ AtomicWriteResult writeFileAtomic(const fs::path& file, std::string_view content
     }
 
     // En Windows std::filesystem::rename sustituye el destino existente (MoveFileExW con REPLACE_EXISTING).
-    fs::rename(tmp, file, ec);
+    renameWithRetry(tmp, file, ec); // WS-365: reintento acotado ante errores pasajeros de Windows
     if (ec)
     {
         const auto message = ec.message();

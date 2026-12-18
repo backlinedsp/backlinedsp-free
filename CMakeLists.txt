@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.25)
 project(BacklineDSP VERSION 0.10.0 LANGUAGES C CXX)
 
 # Sufijo de prelanzamiento (semver): "beta.1" → 0.9.0-beta.1; vacío en una versión final. Free y Pro comparten número.
-set(BACKLINEDSP_VERSION_SUFFIX "beta.31" CACHE STRING "Sufijo de prelanzamiento de la versión (vacío en una versión final)")
+set(BACKLINEDSP_VERSION_SUFFIX "beta.32" CACHE STRING "Sufijo de prelanzamiento de la versión (vacío en una versión final)")
 if(BACKLINEDSP_VERSION_SUFFIX STREQUAL "")
     set(BACKLINEDSP_VERSION_FULL "${PROJECT_VERSION}")
 else()

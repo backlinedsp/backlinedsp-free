@@ -32,6 +32,7 @@
 #include "protocol/EngineTexts.h"           // WS-334
 #include "protocol/Env.h"                   // WS-230 (b)
 #include "session/AtomicFile.h"             // WS-051: diagnostics.save
+#include "session/RenameRetry.h"            // WS-365
 #include "system/ProcessSampler.h"          // WS-159
 
 #include <juce_core/juce_core.h> // WS-051: SystemStats (SO, CPU, nombre del equipo)
@@ -422,8 +423,8 @@ void writeLanPreference(bool lan)
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         out << document.dump(2) << "\n";
     }
-    fs::remove(file, ec); // en Windows rename no pisa un archivo existente
-    fs::rename(temp, file, ec);
+    fs::remove(file, ec);                            // en Windows rename no pisa un archivo existente
+    session_detail::renameWithRetry(temp, file, ec); // WS-365
 }
 // --- fin WS-037 ---
 

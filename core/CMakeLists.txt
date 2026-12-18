@@ -7,6 +7,7 @@ target_sources(backlinedsp-core PRIVATE
     src/session/BlobCodec.cpp
     src/session/PathRoots.cpp
     src/session/AtomicFile.cpp
+    src/session/RenameRetry.cpp # WS-365
     src/session/SessionIo.cpp
     src/session/StripBridge.cpp
     src/session/PluginPlacement.cpp # WS-202

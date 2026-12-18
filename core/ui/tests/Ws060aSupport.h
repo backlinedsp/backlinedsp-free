@@ -4,6 +4,7 @@
 // hace de main del motor y de hilo de mensajes de JUCE (como EngineRunner en la app): bombea el motor y la fuente
 // mientras espera. Sin hardware, sin ventanas y sin entrada simulada: el dispositivo es "BacklineDSP Simulated I/O".
 
+#include "TestTmp.h" // WS-366
 #include "Ws025Support.h"
 #include "audio/JuceRuntime.h"
 #include "audio/SimulatedAudioEngine.h"
@@ -24,8 +25,9 @@ namespace backlinedsp::ws060a
 inline std::uint16_t nextPort()
 {
     static std::atomic<int> counter{0};
-    static const int base = 37000 + static_cast<int>(std::random_device{}() % 1000) * 10;
-    return static_cast<std::uint16_t>(base + 10 * counter++);
+    // WS-366: ventana de puertos reclamada en exclusiva por este proceso (ver TestTmp.h); antes, una base aleatoria
+    // que dos procesos en paralelo podían repetir.
+    return static_cast<std::uint16_t>(backlinedsp::testing::testPortWindowBase() + 10 * (counter++ % 50));
 }
 
 /// Sesión de prueba: la del fixture de ADR-0004 con el dispositivo simulado como dispositivo de la sesión.

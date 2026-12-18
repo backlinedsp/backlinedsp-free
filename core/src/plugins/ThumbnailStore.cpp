@@ -2,6 +2,8 @@
 
 #include "plugins/ThumbnailStore.h"
 
+#include "session/RenameRetry.h" // WS-365
+
 #include <juce_core/juce_core.h>
 #include <juce_graphics/juce_graphics.h>
 
@@ -568,7 +570,8 @@ private:
             if (!out)
                 return;
         }
-        fs::rename(temporary, target, error); // atómico: quien lea nunca ve un archivo a medias
+        // WS-365: reintento acotado ante errores pasajeros; atómico: quien lea nunca ve un archivo a medias
+        backlinedsp::session_detail::renameWithRetry(temporary, target, error);
         if (error)
         {
             fs::remove(temporary, error);

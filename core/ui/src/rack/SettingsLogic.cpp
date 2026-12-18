@@ -4,6 +4,7 @@
 
 #include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/rack/EngineText.h"
+#include "session/RenameRetry.h" // WS-365
 
 #include <nlohmann/json.hpp>
 
@@ -521,7 +522,7 @@ bool UiPrefs::save() const
         if (!out.good())
             return false;
     }
-    fs::rename(temp, target, ec);
+    backlinedsp::session_detail::renameWithRetry(temp, target, ec); // WS-365
     if (ec)
     {
         fs::remove(temp, ec);

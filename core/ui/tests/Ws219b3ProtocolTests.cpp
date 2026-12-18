@@ -5,6 +5,7 @@
 // `channel.inputNotAudible` deja de renovar y que sin conexión o sin clave no se manda nada. Sin ventanas, dispositivos
 // ni entrada simulada. Nombres de TEST_CASE en ASCII; etiqueta [ws219b3].
 
+#include "TestTmp.h" // WS-366
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/rack/ProtocolRackSource.h"
@@ -31,8 +32,9 @@ constexpr const char* kToken = "tok-ws219b3-0123456789";
 std::uint16_t nextPort()
 {
     static std::atomic<int> counter{0};
-    static const int base = 37000 + static_cast<int>(std::random_device{}() % 1000) * 10;
-    return static_cast<std::uint16_t>(base + 10 * counter++);
+    // WS-366: ventana de puertos reclamada en exclusiva por este proceso (ver TestTmp.h); antes, una base aleatoria
+    // que dos procesos en paralelo podían repetir.
+    return static_cast<std::uint16_t>(backlinedsp::testing::testPortWindowBase() + 10 * (counter++ % 50));
 }
 
 /// ch1 con la clave apagada, ch2 con ella encendida (otro cliente), ch3 como un motor anterior (sin la clave).

@@ -4,6 +4,7 @@
 // audio, con carpeta de datos temporal y puertos propios (>= 9600). Nombres de TEST_CASE en ASCII.
 
 #include "../../tests/support/ChildExitStatus.h"
+#include "TestTmp.h" // WS-366
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/EngineExit.h"
@@ -35,8 +36,9 @@ namespace
 std::uint16_t ws198cPort()
 {
     static std::atomic<int> counter{0};
-    static const int base = 35000 + static_cast<int>(std::random_device{}() % 500) * 10;
-    return static_cast<std::uint16_t>(base + 10 * counter++);
+    // WS-366: ventana de puertos reclamada en exclusiva por este proceso (ver TestTmp.h); antes, una base aleatoria
+    // que dos procesos en paralelo podían repetir.
+    return static_cast<std::uint16_t>(backlinedsp::testing::testPortWindowBase() + 10 * (counter++ % 50));
 }
 
 std::string slurp(const fs::path& file)

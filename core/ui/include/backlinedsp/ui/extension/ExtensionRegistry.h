@@ -12,6 +12,7 @@
 #include "backlinedsp/ui/CortesPanel.h"
 #include "backlinedsp/ui/extension/UiExtension.h"
 #include "backlinedsp/ui/rack/PaletteLogic.h"
+#include "backlinedsp/ui/rack/SessionLogic.h" // ExtensionMenuEntry
 
 #include <memory>
 #include <string>
@@ -78,6 +79,15 @@ public:
     /// explicación de `LockInfo` con `context.showNotice`. false si no existe o está oculta.
     bool runPaletteCommand(std::string_view contributionId, ExtensionContext& context);
 
+    /// WS-353 (d): las entradas de menú que se ofrecen hoy (sin las de extensiones ocultas, en orden de registro; las
+    /// `Locked` marcadas como tales, con su rótulo; las de `MenuTarget` fuera de rango se rechazan con aviso, una vez).
+    /// Se consulta en cada refresco de la shell (no sólo al abrir un menú): la extensión devuelve el título en el
+    /// idioma vigente en cada llamada.
+    [[nodiscard]] std::vector<ExtensionMenuEntry> menuEntries();
+    /// Ejecuta la entrada de menú con ese id. `Locked` sin `readOnlyWhenLocked`: no la ejecuta y enseña la explicación
+    /// de `LockInfo` con `context.showNotice`. false si no existe o está oculta.
+    bool runMenuEntry(std::string_view contributionId, ExtensionContext& context);
+
     /// WS-269: pasa `change` a cada extensión no oculta (en orden de registro; siempre, con el panel cerrado también)
     /// y dice si cambió la disponibilidad o el `LockInfo` de alguna desde la última vez (o desde `attach`). `Hidden` se
     /// decide al adjuntar: una extensión que pasa de o a `Hidden` en caliente se anota en `rejected()` (una vez); si
@@ -97,8 +107,9 @@ public:
 
 private:
     void reject(std::string message);
-    void attachOne(std::size_t i); ///< ayuda y `attach` de la extensión `i` (WS-269)
-    void detachOne(std::size_t i); ///< `detach` y retirada de la ayuda de la extensión `i`, si estaba adjuntada
+    void rejectOnce(std::string message); ///< como `reject`, sin repetir un mensaje ya anotado
+    void attachOne(std::size_t i);        ///< ayuda y `attach` de la extensión `i` (WS-269)
+    void detachOne(std::size_t i);        ///< `detach` y retirada de la ayuda de la extensión `i`, si estaba adjuntada
     /// Firma de `availability()` + `lockInfo()` efectivos de todas las extensiones (WS-269).
     [[nodiscard]] std::string signature() const;
 

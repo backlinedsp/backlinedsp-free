@@ -47,11 +47,14 @@ public:
     std::filesystem::path path;
 };
 
-/// Rango de puertos propio de cada test (fuera de 9470-9479, por si hay un motor real en marcha).
+/// Rango de 10 puertos propio de cada llamada. WS-366: dentro de una ventana de 500 puertos que este proceso reclama en
+/// exclusiva (`testPortWindowBase`), así que dos procesos de test en paralelo no comparten ni un puerto (antes, todos
+/// daban 29470+10·n y un cliente podía conectar con el motor de otro proceso). Tras 50 rangos da la vuelta dentro de
+/// la ventana del propio proceso.
 inline std::uint16_t testPort()
 {
     static std::atomic<int> next{0};
-    return static_cast<std::uint16_t>(29470 + 10 * next++);
+    return static_cast<std::uint16_t>(testPortWindowBase() + 10 * (next++ % 50));
 }
 
 /// Llama a `pump` cada milisegundo en un hilo, como haría el bucle principal del motor.

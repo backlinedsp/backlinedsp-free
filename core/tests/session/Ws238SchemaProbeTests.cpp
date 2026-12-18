@@ -4,6 +4,7 @@
 // Nombres de TEST_CASE en ASCII.
 
 #include "../protocol/ProtocolTestSupport.h"
+#include "TestTmp.h" // WS-336
 #include "backlinedsp/session/SessionIo.h"
 #include "protocol/EngineClient.h"
 
@@ -43,18 +44,12 @@ void writeBytes(const fs::path& file, const std::string& bytes)
 
 struct TempDir238
 {
-    TempDir238()
+    // WS-336: única por proceso y por caso (etiqueta + pid + contador, dentro del repositorio), no por `std::rand()`.
+    TempDir238() : scratch("ws238"), path(scratch.path())
     {
-        path = fs::temp_directory_path() / ("ws238-" + std::to_string(std::rand()) + "-" + std::to_string(counter++));
-        fs::create_directories(path);
     }
-    ~TempDir238()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
+    backlinedsp::testing::ScratchDir scratch;
     fs::path path;
-    static inline int counter = 0;
 };
 
 std::string golden()

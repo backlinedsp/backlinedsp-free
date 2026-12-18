@@ -277,6 +277,19 @@ TEST_CASE("audio ws022: destroying the prober with pending probes calls nothing 
                 return AudioDeviceDescription{};
             },
             5000, false);
+        // WS-325: si un REQUIRE falla antes de lanzar `releaser`, nadie abriría la compuerta y el destructor de
+        // `prober` esperaría hasta el timeout de ctest. La guarda se declara después de `prober` (se destruye antes que
+        // él) y, sólo si `releaser` no llegó a lanzarse, abre la compuerta. En el camino normal no hace nada.
+        struct OpenGateIfNotReleased
+        {
+            Gate& gate;
+            const std::thread& releaser;
+            ~OpenGateIfNotReleased()
+            {
+                if (!releaser.joinable())
+                    gate.release();
+            }
+        } openGate{gate, releaser};
         prober.start(setup("A"), [&](const DeviceProbeResult&) { ++callbacks; });
         prober.start(setup("B"), [&](const DeviceProbeResult&) { ++callbacks; });
         REQUIRE(waitUntil([&] { return calls.load() == 1; }));

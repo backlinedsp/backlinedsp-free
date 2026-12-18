@@ -6981,6 +6981,10 @@
     "note": "Title of the Help menu in the menu bar.",
     "width": "tab"
   },
+  "app.shell.menu.mnemonics": {
+    "note": "Four letters, one per menu in bar order (File, View, Audio, Help): the Alt+letter keys that open them. Each must be the initial or a letter of that menu title in this language, and all four different. Keep the help.shell.menubar text in sync.",
+    "width": "tab"
+  },
   "app.shell.menu.view": {
     "note": "Title of the View menu in the menu bar.",
     "width": "tab"

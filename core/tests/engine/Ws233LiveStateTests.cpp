@@ -6,6 +6,7 @@
 #include "../plugins/TestPlugin.h"
 #include "../protocol/ProtocolTestSupport.h"
 #include "../support/ScopedTestThread.h"
+#include "TestTmp.h" // WS-336
 #include "audio/JuceRuntime.h"
 #include "audio/SimulatedAudioEngine.h"
 #include "backlinedsp/engine/Engine.h"
@@ -47,19 +48,12 @@ std::string readBytes(const fs::path& file)
 
 struct TempDir
 {
-    TempDir()
+    // WS-336: única por proceso y por caso (etiqueta + pid + contador, dentro del repositorio), no por `std::rand()`.
+    TempDir() : scratch("ws233live"), path(scratch.path())
     {
-        path =
-            fs::temp_directory_path() / ("ws233live-" + std::to_string(std::rand()) + "-" + std::to_string(counter++));
-        fs::create_directories(path);
     }
-    ~TempDir()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
+    backlinedsp::testing::ScratchDir scratch;
     fs::path path;
-    static inline int counter = 0;
 };
 
 bool fileExists(const fs::path& file)

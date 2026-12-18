@@ -20,6 +20,7 @@
 #include "backlinedsp/ui/SystemDialogGate.h"
 #include "backlinedsp/ui/TextField.h"
 #include "backlinedsp/ui/WsButton.h"
+#include "backlinedsp/ui/extension/ExtensionLayerHost.h" // WS-353 (c)
 #include "backlinedsp/ui/extension/UiExtension.h"
 #include "backlinedsp/ui/rack/AppShellLogic.h"
 #include "backlinedsp/ui/rack/EngineAlertsLogic.h"
@@ -96,8 +97,30 @@ public:
     [[nodiscard]] bool showMode() const override;
     [[nodiscard]] bool linkAlive() const override;
     void copyToClipboard(const std::string& utf8, const std::string& statusText) override;
-    /// Las capas aportadas (`LayerContribution`) tienen tipos y registro, pero la pantalla aún no las abre.
+    /// WS-353 (c): abre la capa aportada `layerId` (`ExtensionLayerHost`) bajo la barra superior, como Ajustes. Una
+    /// sola capa aportada a la vez y se excluye con Ajustes (abrir una cierra la otra); al abrirla con éxito cierra
+    /// también el panel de cortes y la paleta, pero la paleta, el panel de cortes, el emparejado y la lista de avisos
+    /// NO la cierran al abrirse después (igual que con Ajustes). Id desconocido, de una extensión oculta o no permitido
+    /// con SHOW
+    /// (`readOnlyInShow` falso, con motivo en la línea de motivo) = no hace nada y no cierra nada. Abrir la que ya está
+    /// abierta no la recrea. Una capa con `readOnlyInShow` falso abierta se cierra al entrar en SHOW (mismo motivo).
     void openLayer(std::string_view layerId) override;
+    /// WS-353 (c): cierra la capa aportada (idempotente) y devuelve el foco. `layerOpen()` es falso al instante; la
+    /// vista se destruye en el siguiente ciclo (ver `ExtensionLayerHost::close`), así que un botón de la propia vista
+    /// puede llamar aquí.
+    void closeLayer();
+    void refreshLayer(); ///< la disponibilidad de la capa abierta cambió (o la extensión se ocultó)
+    [[nodiscard]] bool layerOpen() const noexcept
+    {
+        return layerHost_->isOpen();
+    }
+    [[nodiscard]] ext::ExtensionLayerHost& layerHost() noexcept
+    {
+        return *layerHost_;
+    }
+    /// WS-353 (c): ver `ExtensionContext::goToChannel`. Cierra la capa aportada y Ajustes (lo que hace Ajustes al
+    /// navegar) sólo si el canal existe.
+    void goToChannel(std::string_view channelId) override;
     void openCutsPanel(std::string_view tabId) override;
     /// Abre Ajustes y elige la sección aportada `sectionId` (WS-269 d2b); si no existe, abre Ajustes como siempre.
     void openSettings(std::string_view sectionId) override;
@@ -212,8 +235,9 @@ public:
     {
         return menuModel_;
     }
-    /// Alt+letra abre un menú (A Archivo, V Ver, D Audio, Y Ayuda): índice del menú que abriría esa pulsación, o -1.
-    /// No abre nada (los menús son ventanas emergentes): `keyPressed` hace el resto. Pública para pruebas.
+    /// Alt+letra abre un menú (las letras salen del idioma activo, `app.shell.menu.mnemonics`: «AVDY» en español,
+    /// «FVAH» en inglés): índice del menú que abriría esa pulsación, o -1. No abre nada (los menús son ventanas
+    /// emergentes): `keyPressed` hace el resto. Pública para pruebas.
     [[nodiscard]] int menuForMnemonic(const juce::KeyPress& key) const;
     /// macOS: usa la barra del sistema (el mismo modelo) en lugar de la de la ventana. En otras plataformas no hace
     /// nada. Sin compilar ni probar en macOS (WS-249 b).
@@ -613,7 +637,8 @@ private:
     };
     std::map<std::string, SubjectRow> subjectRows_;
     PairingPanel pairing_;
-    std::unique_ptr<SettingsView> settings_; ///< WS-061
+    std::unique_ptr<SettingsView> settings_;             ///< WS-061
+    std::unique_ptr<ext::ExtensionLayerHost> layerHost_; ///< WS-353 (c): la capa aportada abierta, si la hay
     std::function<std::string()> pairingTokenProvider_;
     std::string pairingToken_;
     std::size_t pairingSelected_ = 0;

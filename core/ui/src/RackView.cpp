@@ -903,6 +903,8 @@ void RackView::onSourceChanged(const RackChange& change)
         if (onExtensionsChanged)
             onExtensionsChanged();
     }
+    if (onSourceChange)
+        onSourceChange(change); // WS-353 (c): la capa aportada abierta sigue el mismo flujo
     if (screen_)
         screen_->guardHiddenEditor(); // WS-234: ningún editor incrustado visible con la pantalla de plugin oculta
     checkOpenOnAdd();                 // WS-092

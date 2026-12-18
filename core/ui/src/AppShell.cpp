@@ -290,12 +290,26 @@ AppShell::AppShell(IRackSource& source, AppShellOptions options)
     settings_ = std::make_unique<SettingsView>(source);
     settings_->setDialogGate(dialogGate_); // WS-249 (b) r3: los selectores de Ajustes pasan por la misma guarda
     addChildComponent(*settings_);
+    layerHost_ = std::make_unique<ext::ExtensionLayerHost>(); // WS-353 (c)
+    layerHost_->setStyle(theme_.mode(), options.density, options.textScale);
+    layerHost_->onCloseRequested = [this] { closeLayer(); };
+    layerHost_->onLockAction = [this](const std::string& actionId)
+    {
+        for (auto& resolved : rack_->extensions().layers())
+            if (resolved.contribution.id == layerHost_->layerId() && resolved.owner != nullptr)
+            {
+                resolved.owner->runAction(actionId, *this);
+                return;
+            }
+    };
+    addChildComponent(*layerHost_);
     addChildComponent(closePanel_);
     addChildComponent(alertPanel_); // WS-223: lista de avisos y detalles de la carga
     // WS-160: ayuda de las capas propias de la shell
     help::set(action_, "shell.retry");
     closePanel_.addKeyListener(&helpEscape_);
     settings_->addKeyListener(&helpEscape_);
+    layerHost_->addKeyListener(&helpEscape_);
     pairing_.addKeyListener(&helpEscape_);
     palette_.addKeyListener(&helpEscape_);
     palette_.searchBox().addKeyListener(&helpEscape_);
@@ -354,6 +368,8 @@ AppShell::AppShell(IRackSource& source, AppShellOptions options)
     {
         if (settings_->isVisible()) // WS-114 (b): la franja queda a la vista sobre Ajustes; elegir un modo la cierra
             closeSettings();
+        if (layerHost_->isOpen()) // WS-353 (c): y sobre una capa aportada, igual
+            closeLayer();
     };
     rack_->onPluginFoldersRequested = [this] { openSettings(SettingsSection::Plugins); }; // WS-087
     rack_->onMidiSettingsRequested = [this] { openSettings(SettingsSection::Midi); }; // WS-114 (d): «Ajustes › MIDI»
@@ -429,7 +445,25 @@ AppShell::AppShell(IRackSource& source, AppShellOptions options)
     };
 
     rack_->attachExtensions(); // WS-190 (b): la shell ya está construida: ayuda, `attach` y pestañas de las extensiones
-    rack_->onExtensionsChanged = [this] { refreshExtensionSections(); }; // WS-269 (d2b)
+    rack_->onExtensionsChanged = [this]
+    {
+        refreshExtensionSections(); // WS-269 (d2b)
+        refreshLayer();             // WS-353 (c): la capa abierta pudo pasar a `Locked` o a ocultarse
+    };
+    rack_->onSourceChange = [this](const RackChange& change)
+    {
+        if (!layerHost_->isOpen())
+            return;
+        // Una capa que no se puede abrir con SHOW (`readOnlyInShow` falso) se cierra al entrar en SHOW, con el mismo
+        // motivo que al intentar abrirla.
+        if (source_.state().showMode && !layerHost_->readOnlyInShow())
+        {
+            closeLayer();
+            showNotice({NoticeKind::Warning, i18n::tr("app.layer.blockedInShow")});
+            return;
+        }
+        layerHost_->handleChange(change); // WS-353 (c)
+    };
     refreshExtensionSections();
     refresh(juce::Time::getMillisecondCounter());
     if (options.autoRefresh)
@@ -439,6 +473,7 @@ AppShell::AppShell(IRackSource& source, AppShellOptions options)
 AppShell::~AppShell()
 {
     stopTimer();
+    layerHost_->close(); // WS-353 (c): la vista aportada se va antes que la extensión
 #if JUCE_MAC
     if (nativeMenu_)
         juce::MenuBarModel::setMacMainMenu(nullptr);
@@ -446,6 +481,7 @@ AppShell::~AppShell()
     setLookAndFeel(nullptr);
     closePanel_.removeKeyListener(&helpEscape_);
     settings_->removeKeyListener(&helpEscape_);
+    layerHost_->removeKeyListener(&helpEscape_);
     pairing_.removeKeyListener(&helpEscape_);
     palette_.removeKeyListener(&helpEscape_);
     palette_.searchBox().removeKeyListener(&helpEscape_);
@@ -816,6 +852,8 @@ void AppShell::refresh(juce::uint32 nowMs)
         refreshPairing(nowMs);
     if (settings_->isVisible())
         settings_->refresh(nowMs);
+    if (layerHost_->isOpen())
+        layerHost_->tick(static_cast<std::int64_t>(nowMs)); // WS-353 (c)
 }
 
 // ---- Avisos que no se van solos: «uno a la vez» (WS-223 c)
@@ -1404,14 +1442,16 @@ void AppShell::pollRestart(juce::uint32 nowMs)
 void AppShell::syncEditorCover()
 {
     const bool alertsList = alertListOpen();
-    const bool covered = settings_->isVisible() || palette_.isOpen() || pairing_.isVisible() ||
-                         closePanel_.isVisible() || alertPanel_.isOpen() || alertsList;
+    const bool covered = settings_->isVisible() || layerHost_->isVisible() || palette_.isOpen() ||
+                         pairing_.isVisible() || closePanel_.isVisible() || alertPanel_.isOpen() || alertsList;
     rack_->setEditorCovered(covered);
     // WS-128: las flotantes cuya ventana solapa la capa se ocultan mientras dure (las demás no cambian)
     std::optional<juce::Rectangle<int>> layer;
     const auto add = [&layer](const juce::Rectangle<int>& r) { layer = layer.has_value() ? layer->getUnion(r) : r; };
     if (settings_->isVisible())
         add(settings_->getScreenBounds());
+    if (layerHost_->isVisible())
+        add(layerHost_->getScreenBounds());
     if (palette_.isOpen())
         add(palette_.localAreaToGlobal(palette_.box()));
     if (pairing_.isVisible())
@@ -1431,6 +1471,7 @@ void AppShell::openSettings(SettingsSection section)
         return;              // sin estado del motor no hay nada que ajustar
     rack_->closeCutsPanel(); // WS-153 (c)
     closePalette();
+    closeLayer();                                                               // WS-353 (c): una sola capa a la vez
     settings_->setPluginFolders(rack_->libraryPrefs(), rack_->pluginLibrary()); // WS-087
     settings_->setTemplates(rack_->templateStore());                            // WS-083
     settings_->setSection(section);
@@ -1483,6 +1524,7 @@ void AppShell::applyAppearance(Appearance appearance)
     rack_->setThemeMode(appearance.theme);
     palette_.setStyle(theme_, appearance.density);
     pairing_.setStyle(theme_, appearance.density);
+    layerHost_->setStyle(theme_.mode(), appearance.density, appearance.textScale); // WS-353 (c)
     closePanel_.setStyle(theme_, appearance.density);
     alertPanel_.setStyle(theme_.mode(), appearance.density, appearance.textScale);
     for (auto* m : {&banner_, &panel_})
@@ -1627,6 +1669,8 @@ void AppShell::layoutAll()
                                         RackTopBar::preferredHeight(options_.density) + rack_->modeBarHeight());
     settings_->setBounds(belowTopBar);
     settings_->toFront(false);
+    layerHost_->setBounds(belowTopBar); // WS-353 (c)
+    layerHost_->toFront(false);
     palette_.setBounds(getLocalBounds());
     palette_.toFront(false);
     pairing_.setBounds(getLocalBounds());
@@ -1675,7 +1719,78 @@ void AppShell::copyToClipboard(const std::string& utf8, const std::string& statu
 
 void AppShell::openLayer(std::string_view layerId)
 {
-    DBG("ui.extension: capa aportada sin cablear todavía: " << juce::String(std::string(layerId)));
+    if (!view_.showRack)
+        return; // sin estado del motor no hay nada que enseñar
+    for (auto& resolved : rack_->extensions().layers())
+    {
+        if (resolved.contribution.id != layerId)
+            continue;
+        if (source_.state().showMode && !resolved.contribution.readOnlyInShow)
+        {
+            showNotice({NoticeKind::Warning, i18n::tr("app.layer.blockedInShow")});
+            return;
+        }
+        if (layerHost_->isOpen() && layerHost_->layerId() == layerId)
+        {
+            if (isShowing())
+                layerHost_->grabKeyboardFocus();
+            return;
+        }
+        // Primero se abre (sustituye a la capa anterior, si la hay): si no se puede, Ajustes, el panel de cortes y la
+        // paleta quedan como estaban.
+        if (!layerHost_->open(resolved, *this))
+            return;
+        if (settings_->isVisible())
+            closeSettings();
+        rack_->closeCutsPanel();
+        closePalette();
+        syncEditorCover();
+        layoutAll();
+        if (isShowing())
+            layerHost_->grabKeyboardFocus();
+        keepHelpFocus();
+        return;
+    }
+}
+
+void AppShell::closeLayer()
+{
+    if (!layerHost_->isOpen())
+        return;
+    layerHost_->close();
+    layoutAll();
+    syncEditorCover();
+    restoreFocus();
+}
+
+void AppShell::refreshLayer()
+{
+    if (!layerHost_->isOpen())
+        return;
+    for (auto& resolved : rack_->extensions().layers())
+        if (resolved.contribution.id == layerHost_->layerId())
+        {
+            layerHost_->setAvailability(resolved, *this);
+            return;
+        }
+    // La capa ya no existe en el registro: se cierra. Una extensión que pasa a `Hidden` EN CALIENTE no llega aquí: el
+    // registro la trata como `Locked` y su capa sigue abierta con la tarjeta de bloqueo.
+    closeLayer();
+}
+
+void AppShell::goToChannel(std::string_view channelId)
+{
+    const auto parsed = parseChannelId(channelId);
+    if (!parsed)
+        return;
+    const auto& channels = source_.state().channels;
+    if (std::none_of(channels.begin(), channels.end(), [&](const ChannelView& c) { return c.id == *parsed; }))
+        return;
+    closeLayer();
+    if (settings_->isVisible())
+        closeSettings();
+    rack_->closeCutsPanel();
+    rack_->openChannelPanel(*parsed);
 }
 
 void AppShell::openCutsPanel(std::string_view tabId)
@@ -2107,6 +2222,8 @@ bool AppShell::keyPressed(const juce::KeyPress& key)
         palette_.handleKey(key);
         return true;
     }
+    if (layerHost_->isOpen())
+        return layerHost_->keyPressed(key); // WS-353 (c): Esc la cierra
     if (settings_->isVisible())
         return settings_->keyPressed(key); // WS-061
     if (!view_.showRack)
@@ -2228,6 +2345,7 @@ MenuExtras AppShell::menuExtras() const
     }
     extras.mac = (juce::SystemStats::getOperatingSystemType() & juce::SystemStats::MacOSX) != 0;
     extras.loadNotices = !loadTracker_.report().lines.empty();
+    extras.extensionEntries = rack_->extensions().menuEntries(); // WS-353 (d)
     extras.helpMode = rack_->helpMode();
     extras.noticesAvailable = !settingsInfo_.noticesPath.empty();
     // WS-249 (b), ronda 3: las órdenes de sesión que el flujo ignoraría ahora salen atenuadas, no activas e inertes
@@ -2392,6 +2510,9 @@ void AppShell::runMenuCommand(MenuCommand command, const std::string& argument)
         break;
     case MenuCommand::ShowVersions:
         openSettings(SettingsSection::Data);
+        break;
+    case MenuCommand::Extension: // WS-353 (d): entrada de menú aportada por una extensión
+        (void)rack_->extensions().runMenuEntry(argument, *this);
         break;
     }
 }

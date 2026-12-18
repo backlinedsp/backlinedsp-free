@@ -8,6 +8,7 @@
 // una pérdida (id 1) cuando corresponde: si la despedida del reinicio contara como caída, la del control sería la 2.
 // Nombres de TEST_CASE sólo ASCII.
 
+#include "TestTmp.h" // WS-366
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "audio/SimulatedAudioEngine.h"
@@ -35,8 +36,9 @@ namespace
 std::uint16_t restartPort()
 {
     static std::atomic<int> counter{0};
-    static const int base = 37000 + static_cast<int>(std::random_device{}() % 400) * 10;
-    return static_cast<std::uint16_t>(base + 10 * counter++);
+    // WS-366: ventana de puertos reclamada en exclusiva por este proceso (ver TestTmp.h); antes, una base aleatoria
+    // que dos procesos en paralelo podían repetir.
+    return static_cast<std::uint16_t>(backlinedsp::testing::testPortWindowBase() + 10 * (counter++ % 50));
 }
 
 /// Vigilante de procesos FALSO: sólo devuelve las muertes que la prueba declara (como en Ws198c2RealTests).

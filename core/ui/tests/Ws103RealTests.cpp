@@ -3,6 +3,7 @@
 // pasan por los manejadores de la vista y de la shell; nunca se envía entrada al sistema, no hay ventanas ni
 // dispositivos. Nombres de TEST_CASE sólo ASCII (ctest/Windows).
 
+#include "TestTmp.h" // WS-366
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/AppShell.h"
@@ -31,8 +32,9 @@ struct JuceFixture
 std::uint16_t nextPort()
 {
     static std::atomic<int> counter{0};
-    static const int base = 36000 + static_cast<int>(std::random_device{}() % 900) * 10;
-    return static_cast<std::uint16_t>(base + 10 * counter++);
+    // WS-366: ventana de puertos reclamada en exclusiva por este proceso (ver TestTmp.h); antes, una base aleatoria
+    // que dos procesos en paralelo podían repetir.
+    return static_cast<std::uint16_t>(backlinedsp::testing::testPortWindowBase() + 10 * (counter++ % 50));
 }
 
 SessionModel sessionWithThreeSnapshots()

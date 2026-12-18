@@ -7,6 +7,7 @@
 // Lo que se cuenta sale por «[08]» para la evidencia.
 
 #include "OutcomeSupport.h"
+#include "TestTmp.h" // WS-366
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/PluginScreen.h"
@@ -36,8 +37,9 @@ struct JuceFixture
 std::uint16_t nextPort()
 {
     static std::atomic<int> counter{0};
-    static const int base = 45000 + static_cast<int>(std::random_device{}() % 1000) * 10;
-    return static_cast<std::uint16_t>(base + 10 * counter++);
+    // WS-366: ventana de puertos reclamada en exclusiva por este proceso (ver TestTmp.h); antes, una base aleatoria
+    // que dos procesos en paralelo podían repetir.
+    return static_cast<std::uint16_t>(backlinedsp::testing::testPortWindowBase() + 10 * (counter++ % 50));
 }
 
 /// Fixture de ADR-0004: el canal 2 pasa a llamarse «Bajo» y lleva «Comp bajo» (pl3) y «EQ bajo» (pl4); nada se carga de

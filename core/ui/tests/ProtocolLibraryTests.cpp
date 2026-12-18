@@ -4,6 +4,7 @@
 // y session.save. Sin ventanas, sin dispositivos de audio ni entrada simulada. ASCII en los nombres de los casos
 // (ctest/Windows).
 
+#include "TestTmp.h" // WS-250
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/rack/ProtocolRackSource.h"
@@ -32,8 +33,9 @@ namespace
 std::uint16_t nextPort()
 {
     static std::atomic<int> counter{0};
-    static const int base = 35000 + static_cast<int>(std::random_device{}() % 1000) * 10;
-    return static_cast<std::uint16_t>(base + 10 * counter++);
+    // WS-366: ventana de puertos reclamada en exclusiva por este proceso (ver TestTmp.h); antes, una base aleatoria
+    // que dos procesos en paralelo podían repetir.
+    return static_cast<std::uint16_t>(backlinedsp::testing::testPortWindowBase() + 10 * (counter++ % 50));
 }
 
 /// Reglas del hijo de prueba del escaner (WS_SCAN_FAKE) mientras viva el objeto.
@@ -60,8 +62,10 @@ struct LibRig
                      options.firstPort = nextPort();
                      options.lastPort = static_cast<std::uint16_t>(options.firstPort + 4);
                      options.autosave = false;
-                     pluginDir = fs::temp_directory_path() / ("ws039c-plugins-" + std::to_string(options.firstPort));
-                     fs::create_directories(pluginDir);
+                     // WS-293: carpeta única por proceso y por rig (`<raíz>/ws039c-plugins-<pid>-<n>`); antes dependía
+                     // del puerto, que dos procesos en paralelo podían repetir y entonces se borraban la carpeta uno al
+                     // otro.
+                     pluginDir = scratch.path();
                      for (const auto* name : {"a.vst3", "b.vst3", "c.vst3"})
                          std::ofstream(pluginDir / name, std::ios::binary) << "plugin " << name;
                      const auto dir = pluginDir;
@@ -87,8 +91,6 @@ struct LibRig
     ~LibRig()
     {
         source.disconnect();
-        std::error_code ignored;
-        fs::remove_all(pluginDir, ignored);
     }
 
     template <typename Pred> bool waitFor(Pred done, std::chrono::milliseconds timeout = 15000ms)
@@ -120,6 +122,7 @@ struct LibRig
         return waitFor([&] { return source.scanner().lastSummary.has_value() && !source.scanner().running; });
     }
 
+    ScratchDir scratch{"ws039c-plugins"}; // se borra sola al destruir (WS-250)
     fs::path pluginDir;
     TestEngine engine;
     ProtocolRackSource source;
@@ -456,6 +459,10 @@ TEST_CASE("ws039c session: a save the engine refuses comes back as an error with
     REQUIRE(rig.source.saveSession(impossible) == CommandResult::Ok);
     REQUIRE(rig.waitFor([&] { return rig.outcomeOf("session.save") != nullptr; }));
     const auto* outcome = rig.outcomeOf("session.save");
+    REQUIRE(outcome != nullptr);
+    // WS-293: si falla otra vez, el log dice qué llegó (resultado, código y texto) y no sólo «message.empty()».
+    INFO("result=" << static_cast<int>(outcome->result) << " errorCode='" << outcome->errorCode << "' message='"
+                   << outcome->message << "' reason='" << outcome->reason << "'");
     // Si el motor crea las carpetas que faltan el guardado sale bien; si no, trae el motivo. Las dos cosas son validas.
     if (outcome->result != CommandResult::Ok)
         CHECK_FALSE(outcome->message.empty());

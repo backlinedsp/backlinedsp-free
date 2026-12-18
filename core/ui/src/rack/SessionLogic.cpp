@@ -499,20 +499,40 @@ std::string recentSessionAgeLabel(const std::string& usedAtIso, const DateClock&
     return i18n::tr("app.shell.age.dateYear", {{"day", view(day)}, {"month", view(month)}, {"year", view(year)}});
 }
 
+int menuIndexForMnemonic(char letter, std::string_view letters) noexcept
+{
+    // Validación (WS-350, QA C2): exactamente 4 letras ASCII distintas (sin distinguir mayúsculas). Si el catálogo trae
+    // otra cosa (clave ausente, marcador «⟦…⟧», repetidas, no ASCII), se usan las de respaldo «AVDY».
+    constexpr std::string_view kFallback = "AVDY";
+    const auto upper = [](char c) { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); };
+    bool valid = letters.size() == 4;
+    for (std::size_t i = 0; valid && i < 4; ++i)
+    {
+        const char c = upper(letters[i]);
+        valid = c >= 'A' && c <= 'Z';
+        for (std::size_t k = 0; valid && k < i; ++k)
+            valid = upper(letters[k]) != c;
+    }
+    if (!valid)
+        letters = kFallback;
+    const char wanted = upper(letter);
+    for (std::size_t i = 0; i < 4; ++i)
+        if (upper(letters[i]) == wanted)
+            return static_cast<int>(i);
+    return -1;
+}
+
 int menuIndexForMnemonic(char letter) noexcept
 {
-    switch (letter)
+    // WS-350: las letras salen del idioma activo (catálogo `app.shell.menu.mnemonics`: «AVDY» en español, «FVAH» en
+    // inglés), no de una tabla fija.
+    try
     {
-    case 'A':
-        return 0; // Archivo
-    case 'V':
-        return 1; // Ver
-    case 'D':
-        return 2; // Audio (Au«d»io)
-    case 'Y':
-        return 3; // Ayuda (A«y»uda)
-    default:
-        return -1;
+        return menuIndexForMnemonic(letter, i18n::tr("app.shell.menu.mnemonics"));
+    }
+    catch (...)
+    {
+        return menuIndexForMnemonic(letter, std::string_view{});
     }
 }
 
@@ -724,6 +744,24 @@ std::vector<MenuSpec> buildMenus(const RackState& state, bool connected, const K
         help.items = {std::move(helpMode), std::move(report), std::move(notices), std::move(versions)};
     }
 
-    return {std::move(file), std::move(view), std::move(audio), std::move(help)};
+    // ---- WS-353 (d): entradas aportadas por extensiones, al final de su menú (sin separador, como en la maqueta)
+    std::vector<MenuSpec> menus{std::move(file), std::move(view), std::move(audio), std::move(help)};
+    for (const auto& contributed : extras.extensionEntries)
+    {
+        if (contributed.menu < 0 || contributed.menu >= static_cast<int>(menus.size()))
+            continue;
+        auto item = entry(MenuCommand::Extension, contributed.title);
+        item.argument = contributed.id;
+        item.shortcut = contributed.badge;
+        // Mismo criterio que la paleta, también con la extensión bloqueada: sin enlace o con SHOW, atenuada con motivo.
+        if (contributed.needsLink && !connected)
+            disable(item, noLinkReason());
+        else if (!contributed.allowedInShow && state.showMode)
+            disable(item, showReason());
+        else if (contributed.locked)
+            item.dimmed = true; // atenuada pero elegible: al elegirla explica el bloqueo, como la paleta
+        menus[static_cast<std::size_t>(contributed.menu)].items.push_back(std::move(item));
+    }
+    return menus;
 }
 } // namespace backlinedsp::ui

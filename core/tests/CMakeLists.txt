@@ -449,6 +449,8 @@ target_sources(backlinedsp-tests PRIVATE plugins/Ws255AllowListTests.cpp plugins
 
 # --- WS-238: esquema del destino del guardado sin leerlo entero y sólo si es una sesión ---
 target_sources(backlinedsp-tests PRIVATE session/Ws238SchemaProbeTests.cpp)
+target_sources(backlinedsp-tests PRIVATE session/Ws365RenameRetryTests.cpp) # WS-365
+target_sources(backlinedsp-tests PRIVATE protocol/Ws366PortTests.cpp) # WS-366
 # --- fin WS-238 ---
 
 # --- WS-196: el motor con un canal patcheado a una entrada o salida que el dispositivo no tiene (dispositivo

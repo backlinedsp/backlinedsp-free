@@ -13,6 +13,7 @@
 #include "backlinedsp/ui/DesignComponent.h"
 #include "backlinedsp/ui/EditorOwnership.h"
 #include "backlinedsp/ui/EditorWindowSync.h"
+#include "backlinedsp/ui/FaderGrip.h"
 #include "backlinedsp/ui/FloatingEditors.h"
 #include "backlinedsp/ui/HoldButton.h"
 #include "backlinedsp/ui/IconButton.h"
@@ -49,9 +50,14 @@ enum class ParamForm : std::uint8_t
     Card
 };
 
-// Un parámetro: nombre, slider horizontal grande y valor en texto. Arrastrar o tocar mueve el valor (gesto begin/end);
-// doble toque = valor por defecto; tocar el texto lo edita; con el foco, flechas = un paso (Mayús = grueso) y Inicio =
-// por defecto. Los de sólo lectura se pintan en gris como una barra (medidores de salida). Estilo v2 (tokens y Plex).
+// Un parámetro: nombre, slider horizontal grande y valor en texto. WS-279: sólo el mando agarra (zona invisible de al
+// menos `ctl` de largo) y se arrastra sin salto; un clic o toque en la pista no cambia nada ni manda órdenes. El gesto
+// begin/end de un continuo o un discreto se abre con el primer movimiento (un toque sobre el mando no manda nada); un
+// interruptor emite begin, valor y end de una vez al tocar su mando. Rueda (sólo vertical, con la
+// salvaguarda de `FaderGrip`): continuo 1 % del recorrido por muesca (0,1 % con Mayús), discreto un paso por muesca.
+// Doble toque sobre el mando = valor por defecto (en la pista no hace nada); un interruptor conmuta al tocar su mando;
+// tocar el texto lo edita; con el foco, flechas = un paso (Mayús = grueso) y Inicio = por defecto. Los de sólo lectura
+// se pintan en gris como una barra (medidores de salida). Estilo v2 (tokens y Plex).
 class ParamControl : public DesignComponent
 {
 public:
@@ -117,6 +123,13 @@ public:
     juce::Rectangle<int> sliderBounds() const;
     juce::Rectangle<int> valueBounds() const;
     float valueAtX(int x) const;
+    /// WS-279: valor que corresponde al CENTRO del mando en la posición local `x` (sin redondear a píxeles).
+    float valueAtPos(float x) const;
+    /// WS-279: centro del mando (coordenada x local) con el valor actual, y su ancho dibujado.
+    float thumbCentreX() const;
+    float thumbWidth() const;
+    /// WS-279: ¿cae el punto en la zona de agarre (el mando ampliado a `ctl` a lo largo y la altura del carril)?
+    bool inGripZone(juce::Point<float> p) const;
 
     bool isInteractive() const override
     {
@@ -128,6 +141,12 @@ public:
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
+    void mouseEnter(const juce::MouseEvent&) override;
+    void mouseExit(const juce::MouseEvent&) override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void moved() override;
+    void visibilityChanged() override;
+    void enablementChanged() override;
     bool keyPressed(const juce::KeyPress&) override;
     void focusGained(FocusChangeType) override
     {
@@ -143,6 +162,7 @@ protected:
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
 private:
+    friend struct FaderTestAccess;
     class Editor;
     struct Parts
     {
@@ -151,6 +171,8 @@ private:
     Parts parts() const;
     void emit(float value);
     void closeTextEdit();
+    bool admits(const juce::MouseEvent& e); ///< WS-279: el agarre admite este puntero (ver `FaderGrip::admit`)
+    void finishDrag();                      ///< suelta el agarre y la rueda y cierra el gesto abierto
 
     ParamRow row_;
     ParamForm form_ = ParamForm::Row;
@@ -159,6 +181,7 @@ private:
     bool pinEnabled_ = false;
     bool highlighted_ = false;
     bool toggleOnUp_ = false;
+    FaderGrip grip_{*this, FaderGrip::Axis::Horizontal, [this] { return thumbCentreX(); }};
     std::unique_ptr<Editor> editor_;
 };
 

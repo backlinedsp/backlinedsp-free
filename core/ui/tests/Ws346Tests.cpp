@@ -9,9 +9,12 @@
 #include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/HelpTexts.h"
 #include "backlinedsp/ui/rack/ChainNodeHelp.h"
+#include "backlinedsp/ui/rack/SessionLogic.h"
 #include "protocol/Env.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <cctype>
+#include <string_view>
 
 #include <fstream>
 #include <string>
@@ -149,4 +152,81 @@ TEST_CASE("ws346 cada ayuda tiene su texto en ingles distinto del espanol", "[ws
     // Una muestra concreta, tal como está en el catálogo.
     CHECK(std::string(help::find("mode.rack")->text).rfind("Rack: all the channels", 0) == 0);
     CHECK(std::string(help::find("topbar.cue-prev")->text).rfind("Recalls the previous cue.", 0) == 0);
+}
+
+// WS-350: los mnemónicos Alt+letra de la barra de menús salen del idioma activo y la ayuda los nombra. Sin teclas
+// reales: se llama a la función que usa el manejador de teclado.
+TEST_CASE("ws350 menubar: Alt mnemonics follow the active language and the help names them", "[ws350][menus]")
+{
+    struct LanguageGuard // vuelve a `es` al salir, también si un CHECK falla
+    {
+        ~LanguageGuard()
+        {
+            backlinedsp::i18n::resetForTests();
+        }
+    } const guard;
+    using backlinedsp::ui::menuIndexForMnemonic;
+    const char* const titleKeys[4] = {"app.shell.menu.file", "app.shell.menu.view", "app.shell.menu.audio",
+                                      "app.shell.menu.help"};
+    const auto upperOf = [](std::string s)
+    {
+        for (auto& c : s)
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        return s;
+    };
+    // Para cada idioma: la letra de cada menú aparece en su rótulo real y la ayuda las nombra en el orden de la barra.
+    const auto checkLanguage = [&](const std::string& letters)
+    {
+        const std::string help(help::find("shell.menubar")->text);
+        std::size_t last = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            INFO("menu " << i);
+            CHECK(menuIndexForMnemonic(letters[static_cast<std::size_t>(i)]) == i);
+            CHECK(upperOf(backlinedsp::i18n::tr(titleKeys[i])).find(letters[static_cast<std::size_t>(i)]) !=
+                  std::string::npos);
+            const auto pos = help.find(std::string("Alt+") + letters[static_cast<std::size_t>(i)]);
+            REQUIRE(pos != std::string::npos);
+            CHECK(pos >= last); // en el orden de la barra
+            last = pos;
+        }
+    };
+    // Español (sin cambios): Archivo, Ver, Audio, Ayuda = A, V, D, Y
+    checkLanguage("AVDY");
+    CHECK(menuIndexForMnemonic('a') == 0); // sin distinguir mayúsculas
+    CHECK(menuIndexForMnemonic('F') == -1);
+    // Inglés: File, View, Audio, Help = F, V, A, H
+    REQUIRE(backlinedsp::i18n::setLanguage("en"));
+    checkLanguage("FVAH");
+    CHECK(menuIndexForMnemonic('D') == -1);
+    CHECK(menuIndexForMnemonic('Y') == -1);
+}
+
+TEST_CASE("ws350 menubar: an invalid catalog value falls back to AVDY", "[ws350][menus]")
+{
+    using backlinedsp::ui::menuIndexForMnemonic;
+    const auto isFallback = [](std::string_view letters)
+    {
+        INFO(std::string(letters));
+        CHECK(menuIndexForMnemonic('A', letters) == 0);
+        CHECK(menuIndexForMnemonic('V', letters) == 1);
+        CHECK(menuIndexForMnemonic('D', letters) == 2);
+        CHECK(menuIndexForMnemonic('Y', letters) == 3);
+        CHECK(menuIndexForMnemonic('F', letters) == -1);
+        CHECK(menuIndexForMnemonic('H', letters) == -1);
+    };
+    isFallback("");      // clave ausente
+    isFallback("FVA");   // tres letras
+    isFallback("FVAHX"); // cinco
+    isFallback("FVFH");  // repetidas
+    isFallback("FvVH");  // repetidas sin distinguir mayúsculas
+    isFallback("F\xC3"
+               "AH");   // cuatro bytes, uno no ASCII
+    isFallback("F1AH"); // no es letra
+    isFallback("\xE2\x9F\xA6"
+               "FVAH"
+               "\xE2\x9F\xA7"); // marcador «⟦…⟧» de pseudolocalización
+    // Un valor válido en minúsculas funciona.
+    CHECK(menuIndexForMnemonic('F', "fvah") == 0);
+    CHECK(menuIndexForMnemonic('H', "fvah") == 3);
 }

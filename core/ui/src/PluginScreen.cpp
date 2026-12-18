@@ -47,9 +47,19 @@ ParamControl::ParamControl()
 {
     setWantsKeyboardFocus(true);
     help::set(*this, "plugin.param");
+    grip_.onWheelEnd = [this]
+    {
+        if (!dragging_) // un arrastre abierto (mouseDown dentro de la ventana de la rueda) es dueño de su gesto
+            endGesture();
+    };
 }
 
-ParamControl::~ParamControl() = default;
+ParamControl::~ParamControl()
+{
+    // Un control destruido en mitad de un arrastre o con la rueda abierta (p. ej. al rehacer la lista) cierra su gesto:
+    // el motor nunca se queda con un Begin sin End.
+    finishDrag();
+}
 
 void ParamControl::setRow(const ParamRow& row, bool force)
 {
@@ -64,6 +74,10 @@ void ParamControl::setRow(const ParamRow& row, bool force)
     if (nameChanged || getTitle().isEmpty())
         setTitle(fromStd(row_.displayName));
     repaint();
+    // WS-279: el valor cambió desde fuera con el mando agarrado y aún sin gesto abierto (el puntero no se movió): el
+    // agarre se vuelve a medir contra el valor nuevo y el mando no salta.
+    if (grip_.held() && !gestureOpen_)
+        grip_.geometryChanged();
 }
 
 void ParamControl::styleChanged()
@@ -167,13 +181,39 @@ void ParamControl::togglePin()
         onPinToggle(row_.param.id);
 }
 
-float ParamControl::valueAtX(int x) const
+float ParamControl::thumbWidth() const
+{
+    return static_cast<float>(metricsFor(density(), textScale()).faderGripWidth / 2);
+}
+
+float ParamControl::valueAtPos(float x) const
 {
     const auto slider = sliderBounds();
-    const int thumb = metricsFor(density(), textScale()).faderGripWidth / 2;
-    const float travel = static_cast<float>(std::max(1, slider.getWidth() - thumb));
-    const float v = (static_cast<float>(x - slider.getX()) - static_cast<float>(thumb) * 0.5f) / travel;
+    const float thumb = thumbWidth();
+    const float travel = std::max(1.0f, static_cast<float>(slider.getWidth()) - thumb);
+    const float v = (x - static_cast<float>(slider.getX()) - thumb * 0.5f) / travel;
     return snapParamValue(row_.param, v);
+}
+
+float ParamControl::valueAtX(int x) const
+{
+    return valueAtPos(static_cast<float>(x));
+}
+
+float ParamControl::thumbCentreX() const
+{
+    const auto slider = sliderBounds();
+    const float thumb = thumbWidth();
+    const float travel = std::max(1.0f, static_cast<float>(slider.getWidth()) - thumb);
+    return static_cast<float>(slider.getX()) + thumb * 0.5f + travel * row_.param.value;
+}
+
+bool ParamControl::inGripZone(juce::Point<float> p) const
+{
+    const auto slider = sliderBounds();
+    if (p.y < static_cast<float>(slider.getY()) || p.y > static_cast<float>(slider.getBottom()))
+        return false;
+    return grip_.inZone(p.x, thumbWidth(), static_cast<float>(metrics().ctl));
 }
 
 void ParamControl::emit(float value)
@@ -293,6 +333,7 @@ void ParamControl::closeTextEdit()
 
 void ParamControl::resized()
 {
+    grip_.geometryChanged();
     if (editor_ && editor_->isVisible())
         editor_->setBounds(valueBounds());
 }
@@ -430,8 +471,13 @@ void ParamControl::mouseDown(const juce::MouseEvent& e)
         return;
     if (editingText())
         return;
+    if (!admits(e))
+        return; // otro puntero con un agarre ajeno abierto: ni lo reinicia ni lo corta
     toggleOnUp_ = false;
     dragging_ = false;
+    grip_.release();
+    if (grip_.closeWheelGesture())
+        endGesture(); // una rueda recién usada cierra su gesto antes de empezar el del agarre
     if (valueBounds().contains(e.getPosition()))
     {
         beginTextEdit();
@@ -439,34 +485,144 @@ void ParamControl::mouseDown(const juce::MouseEvent& e)
     }
     if (!isShowing() || !hasKeyboardFocus(false))
         grabKeyboardFocus();
-    // WS-079: el nombre no es un slider; sólo responde la zona del carril (con el margen del tirador)
-    if (!sliderBounds().expanded(metrics().gap, 0).contains(e.getPosition()))
+    // WS-279: sólo el mando agarra. Un clic o toque en la pista (o en el nombre) sólo da el foco del teclado: ni valor,
+    // ni órdenes al motor, ni doble clic.
+    if (!inGripZone(e.position))
         return;
     if (e.getNumberOfClicks() > 1)
     {
-        resetToDefault();
+        resetToDefault(); // doble clic sobre el mando = valor por defecto
         return;
     }
-    beginGesture();
     if (paramIsBoolean(row_.param))
-        dragTo(row_.param.value >= 0.5f ? 0.0f : 1.0f);
-    else
     {
-        dragging_ = true;
-        dragTo(valueAtX(e.getPosition().x));
+        // Un interruptor no se arrastra: tocar su mando lo conmuta con un gesto completo (begin, valor, end), sin
+        // esperar al `mouseUp`: un `mouseUp` perdido no deja el gesto abierto.
+        beginGesture();
+        dragTo(row_.param.value >= 0.5f ? 0.0f : 1.0f);
+        endGesture();
+        return;
     }
+    // El mando se agarra donde está: no cambia el valor ni abre el gesto hasta que el puntero se mueva.
+    const auto grip = grip_.grab(e, thumbWidth(), static_cast<float>(metrics().ctl));
+    dragging_ = grip.inZone;
+}
+
+bool ParamControl::admits(const juce::MouseEvent& e)
+{
+    switch (grip_.admit(e))
+    {
+    case FaderGrip::Admit::Rejected:
+        return false;
+    case FaderGrip::Admit::Accepted:
+        return true;
+    case FaderGrip::Admit::AcceptedAfterLostRelease:
+        // El dueño ya no está pulsado aunque su `mouseUp` no llegara: se cierra su gesto y el evento nuevo se atiende
+        // con normalidad. El control nunca queda bloqueado.
+        dragging_ = false;
+        endGesture();
+        return true;
+    }
+    return true;
 }
 
 void ParamControl::mouseDrag(const juce::MouseEvent& e)
 {
-    if (dragging_)
-        dragTo(valueAtX(e.getPosition().x));
+    // La segunda comprobación no es redundante: `admits` puede soltar un agarre perdido y poner `dragging_` a falso.
+    if (!dragging_ || !admits(e) || !dragging_)
+        return;
+    const auto d = grip_.drag(e);
+    if (!d.moved)
+        return; // puntero quieto (p. ej. tras un cambio de geometría o un desplazamiento): no se emite nada
+    beginGesture();
+    dragTo(valueAtPos(d.target));
 }
 
-void ParamControl::mouseUp(const juce::MouseEvent&)
+void ParamControl::mouseUp(const juce::MouseEvent& e)
+{
+    if (dragging_)
+    {
+        if (!admits(e) || !dragging_)
+            return; // soltar otro puntero no corta el arrastre
+        const auto d = grip_.drag(e);
+        if (d.moved)
+        {
+            beginGesture();
+            dragTo(valueAtPos(d.target));
+        }
+        dragging_ = false;
+        grip_.release();
+    }
+    endGesture();
+}
+
+void ParamControl::finishDrag()
 {
     dragging_ = false;
+    grip_.release();
+    grip_.closeWheelGesture();
     endGesture();
+}
+
+void ParamControl::mouseEnter(const juce::MouseEvent&)
+{
+    grip_.mouseEnter();
+}
+
+void ParamControl::mouseExit(const juce::MouseEvent&)
+{
+    grip_.mouseExit();
+}
+
+void ParamControl::moved()
+{
+    grip_.geometryChanged();
+}
+
+void ParamControl::visibilityChanged()
+{
+    if (!isVisible())
+        finishDrag();
+}
+
+void ParamControl::enablementChanged()
+{
+    if (!isEnabled())
+        finishDrag();
+}
+
+void ParamControl::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    // Un medidor de salida o el campo de texto abierto no usan la rueda: el evento sube al padre.
+    if (row_.param.readOnly || editingText())
+    {
+        Component::mouseWheelMove(e, wheel);
+        return;
+    }
+    if (grip_.held())
+        return; // durante un arrastre la rueda no se reenvía ni mueve nada
+    // Unidades del paso: «% del recorrido» en un continuo (1 por muesca, 0,1 con Mayús) y «pasos» en un discreto (uno
+    // por muesca, también con Mayús; la rueda suave acumula y aplica sólo pasos enteros).
+    const int intervals = paramIntervals(row_.param);
+    const auto outcome =
+        intervals > 0 ? grip_.wheel(e, wheel, 1.0f, 1.0f, 1.0f) : grip_.wheel(e, wheel, 1.0f, 0.1f, 0.1f);
+    if (outcome.kind == FaderGrip::WheelKind::PassToParent)
+    {
+        Component::mouseWheelMove(e, wheel); // sube al padre: la lista de parámetros sigue desplazándose
+        return;
+    }
+    if (outcome.kind == FaderGrip::WheelKind::Consumed)
+        return; // inercia o rueda suave aún sin un paso: la lista no se desplaza a la vez
+    const float delta = intervals > 0 ? outcome.stepDb / static_cast<float>(intervals) : outcome.stepDb / 100.0f;
+    const float next = snapParamValue(row_.param, row_.param.value + delta);
+    if (next == row_.param.value)
+        return; // en el tope: consumido, sin orden ni gesto
+    if (!grip_.wheelOpen())
+    {
+        grip_.openWheelGesture();
+        beginGesture();
+    }
+    dragTo(next);
 }
 
 bool ParamControl::keyPressed(const juce::KeyPress& key)

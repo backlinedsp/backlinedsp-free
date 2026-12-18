@@ -6,6 +6,7 @@
 // Nombres de TEST_CASE en ASCII.
 
 #include "../protocol/ProtocolTestSupport.h"
+#include "TestTmp.h" // WS-336
 #include "backlinedsp/session/SessionIo.h"
 #include "protocol/EngineClient.h"
 
@@ -42,21 +43,15 @@ void writeBytes(const fs::path& file, const std::string& bytes)
     out << bytes;
 }
 
-/// Carpeta temporal propia de un test; se borra al salir.
+/// Carpeta temporal propia de un test; se borra al salir. WS-336: única por proceso y por caso (`ScratchDir`:
+/// etiqueta + pid + contador, dentro del repositorio), no por `std::rand()`, que sin `srand` repite el nombre.
 struct TempDir
 {
-    TempDir()
+    TempDir() : scratch("ws233"), path(scratch.path())
     {
-        path = fs::temp_directory_path() / ("ws233-" + std::to_string(std::rand()) + "-" + std::to_string(counter++));
-        fs::create_directories(path);
     }
-    ~TempDir()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
+    backlinedsp::testing::ScratchDir scratch;
     fs::path path;
-    static inline int counter = 0;
 };
 
 std::string fixture(const char* name)

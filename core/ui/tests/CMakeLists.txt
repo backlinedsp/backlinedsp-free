@@ -25,7 +25,7 @@ catch_discover_tests(backlinedsp-rack-tests PROPERTIES LABELS parallel) # WS-138
 
 add_executable(backlinedsp-ui-widget-tests RackWidgetTests.cpp ShowModeWidgetTests.cpp SnapshotsWidgetTests.cpp IoWidgetTests.cpp
     ChainWidgetTests.cpp Ws185WidgetTests.cpp PluginLibraryWidgetTests.cpp
-    PluginScreenWidgetTests.cpp Ws072WidgetTests.cpp Ws074WidgetTests.cpp Ws116WidgetTests.cpp Ws277WidgetTests.cpp Ws277bWidgetTests.cpp) # Ws277WidgetTests, Ws277bWidgetTests: WS-277 (a), (b) # Ws072WidgetTests: WS-072 # PluginScreenWidgetTests: WS-032 # ShowModeWidgetTests: WS-036
+    PluginScreenWidgetTests.cpp Ws072WidgetTests.cpp Ws074WidgetTests.cpp Ws116WidgetTests.cpp Ws277WidgetTests.cpp Ws277bWidgetTests.cpp Ws279WidgetTests.cpp) # Ws279WidgetTests: WS-279 # Ws277WidgetTests, Ws277bWidgetTests: WS-277 (a), (b) # Ws072WidgetTests: WS-072 # PluginScreenWidgetTests: WS-032 # ShowModeWidgetTests: WS-036
 target_link_libraries(backlinedsp-ui-widget-tests PRIVATE backlinedsp-ui Catch2::Catch2WithMain)
 target_compile_definitions(backlinedsp-ui-widget-tests PRIVATE
     "BACKLINEDSP_UI_FONTS_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../resources/fonts\"" # WS-072: Plex de resources/fonts
@@ -1327,6 +1327,12 @@ if(MSVC)
     target_compile_options(backlinedsp-ws190b-capture PRIVATE /W4 /permissive- /utf-8)
 endif()
 # --- fin WS-190 (b) ---
+
+# --- WS-353 (d): entradas de menú aportadas por una extensión (widgets sobre MockEngine, sin ventanas) ---
+target_sources(backlinedsp-ui-widget-tests PRIVATE Ws353dWidgetTests.cpp)
+
+# --- WS-353 (c): contenedor de capas aportadas por extensiones (`openLayer`) y `goToChannel` (widgets sin ventanas) ---
+target_sources(backlinedsp-ui-widget-tests PRIVATE Ws353cLayerWidgetTests.cpp)
 
 # --- WS-263: reparto del ancho de las pestañas del panel de cortes (rótulos enteros con tres pestañas) ---
 target_sources(backlinedsp-ui-widget-tests PRIVATE Ws263WidgetTests.cpp)

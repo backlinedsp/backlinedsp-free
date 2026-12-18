@@ -8,6 +8,7 @@
 
 #include "OutcomeSupport.h"
 #include "SliderTestSupport.h"
+#include "TestTmp.h" // WS-366
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "audio/SimulatedAudioEngine.h"
@@ -45,8 +46,9 @@ struct JuceFixture
 std::uint16_t nextPort()
 {
     static std::atomic<int> counter{0};
-    static const int base = 47000 + static_cast<int>(std::random_device{}() % 1000) * 10;
-    return static_cast<std::uint16_t>(base + 10 * counter++);
+    // WS-366: ventana de puertos reclamada en exclusiva por este proceso (ver TestTmp.h); antes, una base aleatoria
+    // que dos procesos en paralelo podían repetir.
+    return static_cast<std::uint16_t>(backlinedsp::testing::testPortWindowBase() + 10 * (counter++ % 50));
 }
 
 /// Fixture de ADR-0004 con «Bajo» (canal 2) y dos plugins que no se cargan, sobre el dispositivo SIMULADO.

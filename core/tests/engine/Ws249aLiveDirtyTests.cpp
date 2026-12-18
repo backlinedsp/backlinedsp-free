@@ -530,24 +530,33 @@ TEST_CASE("ws249a live dirty: the reference is renewed after saving", "[ws249a][
     bool savedClean = false;
     bool stayedClean = false;
     double second = -1.0;
+    std::string stoppedAt; // WS-366: dónde se cortó el recorrido, para que un fallo diga por qué
     e.run(
         [&]
         {
             EngineClient client;
-            if (!connect(client, e) || !waitPluginReady(e) || !e.openEditor(kPlugin) || !e.waitArmed(kPlugin))
-                return;
+            if (!connect(client, e))
+                return void(stoppedAt = "no se pudo conectar el cliente al motor");
+            if (!waitPluginReady(e) || !e.openEditor(kPlugin) || !e.waitArmed(kPlugin))
+                return void(stoppedAt = "el plugin no llegó a estar listo con la carátula abierta");
             if (!e.setNotes("cambio 1"))
-                return;
+                return void(stoppedAt = "no se pudo aplicar «cambio 1»");
             first = secondsUntilDirty(client);
-            if (first < 0.0 || !call(client, SessionSave{}))
-                return;
+            if (first < 0.0)
+                return void(stoppedAt = "la sesión no se marcó como modificada tras «cambio 1» (6 s)");
+            if (!call(client, SessionSave{}))
+                return void(stoppedAt = "el guardado (session.save) falló o no respondió");
             savedClean = !dirtyNow(client);
             // Con la referencia vieja (la de antes de «cambio 1») la siguiente pasada la volveria a ensuciar.
             stayedClean = staysClean(client, 4s);
-            if (e.setNotes("cambio 2"))
-                second = secondsUntilDirty(client);
+            if (!e.setNotes("cambio 2"))
+                return void(stoppedAt = "no se pudo aplicar «cambio 2»");
+            second = secondsUntilDirty(client);
         },
         60s);
+    if (!stoppedAt.empty())
+        std::cout << "[ws249a] recorrido interrumpido: " << stoppedAt << std::endl;
+    INFO("recorrido interrumpido: " << (stoppedAt.empty() ? "no" : stoppedAt));
     std::cout << "[ws249a] referencia tras guardar: dirty en " << first << " s; guardada y limpia " << savedClean
               << "; 4 s despues sigue limpia " << stayedClean << "; otro cambio, dirty en " << second << " s"
               << std::endl;

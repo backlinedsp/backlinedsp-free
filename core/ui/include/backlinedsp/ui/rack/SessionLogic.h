@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace backlinedsp::ui
@@ -196,7 +197,9 @@ enum class MenuCommand : std::uint8_t
     HelpMode,
     SaveDiagnostics,
     OpenNotices,
-    ShowVersions
+    ShowVersions,
+    // WS-353 (d): entrada aportada por una extensión; `MenuItem::argument` = id de la contribución
+    Extension
 };
 
 struct MenuItem
@@ -207,6 +210,7 @@ struct MenuItem
     bool enabled = true;
     bool checked = false;
     bool separator = false;
+    bool dimmed = false;            ///< se pinta atenuada pero se puede elegir (extensión bloqueada, WS-353 d)
     std::string argument;           ///< ruta de «Abrir reciente»
     std::vector<MenuItem> children; ///< submenú (Abrir reciente)
     friend bool operator==(const MenuItem&, const MenuItem&) = default;
@@ -236,9 +240,26 @@ struct DateClock
 /// el reloj no es válido: no se inventa una fecha. Una fecha futura (reloj desajustado) cuenta como «hoy». Pura.
 [[nodiscard]] std::string recentSessionAgeLabel(const std::string& usedAtIso, const DateClock& clock);
 
+/// WS-353 (d): una entrada de menú aportada por una extensión, ya resuelta por el registro (sin las de extensiones
+/// ocultas, en orden de registro). `core/ui` no sabe qué función es: sólo ve esto. Pura.
+struct ExtensionMenuEntry
+{
+    std::string id;            ///< id estable de la contribución; es el `argument` de la orden
+    std::string title;         ///< ya en el idioma vigente
+    std::string badge;         ///< rótulo a la derecha («Pro»); vacío = ninguno
+    int menu = 1;              ///< menú de destino: 0 Archivo, 1 Ver, 2 Audio, 3 Ayuda
+    bool locked = false;       ///< extensión bloqueada: sale atenuada y, al elegirla, explica el bloqueo
+    bool needsLink = false;    ///< sin enlace con el motor sale atenuada
+    bool allowedInShow = true; ///< con SHOW sale atenuada si es false
+    friend bool operator==(const ExtensionMenuEntry&, const ExtensionMenuEntry&) = default;
+};
+
 /// Lo que los menús saben además del estado del motor.
 struct MenuExtras
 {
+    /// WS-353 (d): entradas aportadas por extensiones; van al final del menú de destino, sin separador. Sin
+    /// extensiones está vacío y los menús son idénticos a los de siempre.
+    std::vector<ExtensionMenuEntry> extensionEntries;
     DateClock clock; ///< fecha relativa de los recientes (sin reloj válido no se muestra)
     bool mac = false;
     bool loadNotices = false;     ///< hay detalles de la carga de la sesión actual
@@ -266,8 +287,12 @@ struct MenuExtras
 /// «Cmd+Mayús+S»). Sólo para mostrar: lo que se guarda en la sesión sigue siendo `formatKeyChord`. Pura.
 [[nodiscard]] std::string menuShortcutLabel(const KeyChord& chord, bool mac);
 
-/// Letra con la que Alt abre cada menú (A = Archivo, V = Ver, D = Audio, Y = Ayuda); 0 si no es ninguna. Pura.
-[[nodiscard]] int menuIndexForMnemonic(char upperCaseLetter) noexcept;
+/// Índice del menú (0 Archivo, 1 Ver, 2 Audio, 3 Ayuda) que abre Alt+`letter`, o -1 si no es ninguna. Las letras salen
+/// del idioma activo (`app.shell.menu.mnemonics`: «AVDY» en español, «FVAH» en inglés); no distingue mayúsculas.
+[[nodiscard]] int menuIndexForMnemonic(char letter) noexcept;
+/// Lo mismo con las letras dadas (cuatro, en el orden de la barra). Si no son exactamente 4 letras ASCII distintas
+/// (sin distinguir mayúsculas), usa las de respaldo «AVDY»: nunca abre un menú equivocado. Pura.
+[[nodiscard]] int menuIndexForMnemonic(char letter, std::string_view letters) noexcept;
 
 /// Motivo corto de una entrada bloqueada por el modo SHOW (el mismo en todas).
 [[nodiscard]] std::string menuShowReason();

@@ -9,6 +9,7 @@
 // - Prueba estructural: las vistas del alcance no escriben colores literales ni radios a mano; todo sale de tokens. Si
 //   alguien vuelve a escribir `juce::Colour(0x…)` o `Colours::…` fuera de la lista blanca, esta prueba falla.
 
+#include "TestTmp.h" // WS-250
 #include "backlinedsp/ui/DesignTokens.h"
 #include "backlinedsp/ui/ThemeTokens.h"
 #include "backlinedsp/ui/TypeScale.h"
@@ -258,18 +259,10 @@ namespace
 {
 struct PrefsDir
 {
-    fs::path path;
-    PrefsDir()
-    {
-        std::random_device rd;
-        path = fs::temp_directory_path() / ("ws180e-" + std::to_string(rd()));
-        fs::create_directories(path);
-    }
-    ~PrefsDir()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
+    // WS-338: carpeta única por proceso y por caso (`<raíz>/ws180e-<pid>-<n>`), dentro de build/ (WS-250), no un número
+    // aleatorio en la carpeta temporal.
+    backlinedsp::testing::ScratchDir scratch{"ws180e"};
+    fs::path path = scratch.path();
     void write(const std::string& text) const
     {
         std::ofstream(path / UiPrefs::kFileName, std::ios::binary | std::ios::trunc) << text;

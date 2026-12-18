@@ -3,6 +3,7 @@
 // (con y sin ellas: un motor anterior no las trae), las órdenes que se mandan y que sin las claves no se manda nada.
 // Sin ventanas, dispositivos ni entrada simulada. Nombres de TEST_CASE en ASCII; etiqueta [ws252b].
 
+#include "TestTmp.h" // WS-366
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/rack/ProtocolRackSource.h"
@@ -30,8 +31,9 @@ constexpr const char* kToken = "tok-ws252b-0123456789ab";
 std::uint16_t nextPort()
 {
     static std::atomic<int> counter{0};
-    static const int base = 38000 + static_cast<int>(std::random_device{}() % 1000) * 10;
-    return static_cast<std::uint16_t>(base + 10 * counter++);
+    // WS-366: ventana de puertos reclamada en exclusiva por este proceso (ver TestTmp.h); antes, una base aleatoria
+    // que dos procesos en paralelo podían repetir.
+    return static_cast<std::uint16_t>(backlinedsp::testing::testPortWindowBase() + 10 * (counter++ % 50));
 }
 
 /// ch1 en solo, escucha designada en 7-8 pero no disponible (al dispositivo le falta la 8) y solapada con ch2.

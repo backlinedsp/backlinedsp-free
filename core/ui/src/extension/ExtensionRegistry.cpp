@@ -64,6 +64,12 @@ ExtensionRegistry::~ExtensionRegistry()
     detach();
 }
 
+void ExtensionRegistry::rejectOnce(std::string message)
+{
+    if (std::find(rejected_.begin(), rejected_.end(), message) == rejected_.end())
+        reject(std::move(message));
+}
+
 void ExtensionRegistry::reject(std::string message)
 {
     juce::Logger::writeToLog("ui.extension: " + juce::String::fromUTF8(message.c_str()));
@@ -294,6 +300,79 @@ bool ExtensionRegistry::runPaletteCommand(std::string_view contributionId, Exten
                     text += (text.empty() ? "" : ". ") + r.lock.reason;
             }
             context.showNotice({NoticeKind::Warning, text}, 8000);
+            return true;
+        }
+        if (r.contribution.run)
+            r.contribution.run(context);
+        return true;
+    }
+    return false;
+}
+
+namespace
+{
+bool validMenuTarget(MenuTarget target) noexcept
+{
+    return static_cast<std::uint8_t>(target) <= static_cast<std::uint8_t>(MenuTarget::Help);
+}
+
+/// La frase de la explicación de un bloqueo (la misma para la paleta y para el menú).
+std::string lockText(const LockInfo& lock)
+{
+    std::string text = lock.line;
+    if (text.empty())
+    {
+        text = lock.title;
+        if (!lock.reason.empty())
+            text += (text.empty() ? "" : ". ") + lock.reason;
+    }
+    return text;
+}
+} // namespace
+
+std::vector<ExtensionMenuEntry> ExtensionRegistry::menuEntries()
+{
+    std::vector<ExtensionMenuEntry> out;
+    const auto all = resolve<MenuContribution>(
+        extensions_, *this, [](UiExtension& e) { return e.menuEntries(); },
+        [this](std::string m) { rejectOnce(std::move(m)); }, "entrada de menú");
+    for (const auto& r : all)
+    {
+        if (!validMenuTarget(r.contribution.menu))
+        {
+            // Se consulta en cada refresco de la shell: el aviso se anota una sola vez.
+            rejectOnce("entrada de menú «" + r.contribution.id + "»: menú de destino fuera de rango; se descarta");
+            continue;
+        }
+        ExtensionMenuEntry entry;
+        entry.id = r.contribution.id;
+        entry.title = r.contribution.title;
+        entry.menu = static_cast<int>(r.contribution.menu);
+        entry.needsLink = r.contribution.needsLink;
+        entry.allowedInShow = r.contribution.allowedInShow;
+        entry.badge = r.contribution.badge;
+        if (r.availability == Availability::Locked)
+        {
+            entry.locked = true;
+            if (entry.badge.empty())
+                entry.badge = r.lock.badge;
+        }
+        out.push_back(std::move(entry));
+    }
+    return out;
+}
+
+bool ExtensionRegistry::runMenuEntry(std::string_view contributionId, ExtensionContext& context)
+{
+    const auto all = resolve<MenuContribution>(
+        extensions_, *this, [](UiExtension& e) { return e.menuEntries(); }, [](std::string) {}, "entrada de menú");
+    for (const auto& r : all)
+    {
+        if (r.contribution.id != contributionId || !validMenuTarget(r.contribution.menu))
+            continue;
+        if (r.availability == Availability::Locked && !r.contribution.readOnlyWhenLocked)
+        {
+            context.showNotice({NoticeKind::Warning, lockText(r.lock)}, 8000);
             return true;
         }
         if (r.contribution.run)

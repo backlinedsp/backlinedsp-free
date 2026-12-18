@@ -4,6 +4,7 @@
 // impide. El arrastre va por la API de destino de JUCE (itemDragMove / itemDropped con SourceDetails construidos en
 // código), nunca por entrada del sistema. Sin ventanas reales ni dispositivos. Nombres de TEST_CASE sólo ASCII.
 
+#include "TestTmp.h" // WS-366
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/RackView.h"
@@ -11,6 +12,7 @@
 #include "plugins/ScannerInternal.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <optional>
 
 #include <algorithm>
 #include <atomic>
@@ -35,8 +37,9 @@ struct JuceFixture
 std::uint16_t nextPort()
 {
     static std::atomic<int> counter{0};
-    static const int base = 41000 + static_cast<int>(std::random_device{}() % 1000) * 10;
-    return static_cast<std::uint16_t>(base + 10 * counter++);
+    // WS-366: ventana de puertos reclamada en exclusiva por este proceso (ver TestTmp.h); antes, una base aleatoria
+    // que dos procesos en paralelo podían repetir.
+    return static_cast<std::uint16_t>(backlinedsp::testing::testPortWindowBase() + 10 * (counter++ % 50));
 }
 
 /// Motor real con tres archivos a.vst3, b.vst3 y c.vst3 para el escáner de mentira, la fuente conectada y un Rack
@@ -50,7 +53,9 @@ struct Rig
                      options.firstPort = nextPort();
                      options.lastPort = static_cast<std::uint16_t>(options.firstPort + 4);
                      options.autosave = false;
-                     pluginDir = fs::temp_directory_path() / ("ws078-plugins-" + std::to_string(options.firstPort));
+                     arena.emplace(
+                         "ws078-plugins"); // WS-366: única por proceso y por rig (ScratchDir), no derivada del puerto
+                     pluginDir = arena->path();
                      fs::create_directories(pluginDir);
                      for (const auto* name : {"a.vst3", "b.vst3", "c.vst3"})
                          std::ofstream(pluginDir / name, std::ios::binary) << "plugin " << name;
@@ -142,6 +147,7 @@ struct Rig
         return text;
     }
 
+    std::optional<backlinedsp::testing::ScratchDir> arena;
     fs::path pluginDir;
     TestEngine engine;
     ProtocolRackSource source;

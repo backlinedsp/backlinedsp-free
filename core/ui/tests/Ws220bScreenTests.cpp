@@ -4,6 +4,7 @@
 // sola al reconectar (el motor ya la caducó a los 2 s); el usuario tiene que volver a pulsar. Sin ventanas,
 // dispositivos ni entrada simulada (el botón se pulsa por su API). Nombres de TEST_CASE sólo ASCII; etiqueta [ws220b].
 
+#include "TestTmp.h" // WS-366
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/PluginScreen.h"
@@ -34,8 +35,9 @@ constexpr const char* kToken = "tok-ws220b-screen-0123456789";
 std::uint16_t nextPort()
 {
     static std::atomic<int> counter{0};
-    static const int base = 43000 + static_cast<int>(std::random_device{}() % 1000) * 10;
-    return static_cast<std::uint16_t>(base + 10 * counter++);
+    // WS-366: ventana de puertos reclamada en exclusiva por este proceso (ver TestTmp.h); antes, una base aleatoria
+    // que dos procesos en paralelo podían repetir.
+    return static_cast<std::uint16_t>(backlinedsp::testing::testPortWindowBase() + 10 * (counter++ % 50));
 }
 
 constexpr const char* kState = R"({"channelOrder":["ch1"],

@@ -3,6 +3,7 @@
 // llega como `pong` con su hora; `supportsEditorOwner` es true con la conexión local. Sin ventanas ni entrada simulada.
 // ASCII en los nombres de los casos (ctest/Windows).
 
+#include "TestTmp.h" // WS-366
 #include "WaitUntil.h"
 #include "Ws025Support.h"
 #include "backlinedsp/ui/rack/OwnerCouplingLogic.h"
@@ -26,8 +27,9 @@ namespace
 std::uint16_t nextPort()
 {
     static std::atomic<int> counter{0};
-    static const int base = 35000 + static_cast<int>(std::random_device{}() % 1000) * 10;
-    return static_cast<std::uint16_t>(base + 10 * counter++);
+    // WS-366: ventana de puertos reclamada en exclusiva por este proceso (ver TestTmp.h); antes, una base aleatoria
+    // que dos procesos en paralelo podían repetir.
+    return static_cast<std::uint16_t>(backlinedsp::testing::testPortWindowBase() + 10 * (counter++ % 50));
 }
 
 struct Link

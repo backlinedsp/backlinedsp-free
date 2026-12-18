@@ -90,6 +90,10 @@ juce::PopupMenu AppMenuModel::toPopup(const std::vector<MenuItem>& items,
         entry.setID(static_cast<int>(table.size()));
         entry.setEnabled(item.enabled);
         entry.setTicked(item.checked);
+        if (item.dimmed) // elegible pero atenuada (extensión bloqueada): el color de texto del menú a media opacidad
+            entry.colour = juce::LookAndFeel::getDefaultLookAndFeel()
+                               .findColour(juce::PopupMenu::textColourId)
+                               .withMultipliedAlpha(0.5f);
         if (!item.shortcut.empty())
             entry.shortcutKeyDescription = utf8(item.shortcut);
         if (makeAction && item.command != MenuCommand::None)

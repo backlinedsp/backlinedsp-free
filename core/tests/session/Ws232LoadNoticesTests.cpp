@@ -6,6 +6,7 @@
 // OJO: la sesion de problemas se lee SIEMPRE desde una copia temporal (el motor real reescribe al cerrar la sesion
 // cargada).
 
+#include "TestTmp.h" // WS-336
 #include "backlinedsp/session/SessionIo.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -38,13 +39,12 @@ std::string readAll(const fs::path& file)
 /// sesión que tenía cargada (9973 -> 7800 bytes y un .bak) y el fixture del repositorio no puede cambiar.
 SessionParseResult loadProblems()
 {
-    const auto copy = fs::temp_directory_path() / ("ws232-problems-copia-" + std::to_string(std::rand()) + ".wstage");
+    // WS-336: carpeta única por proceso y por llamada (ScratchDir: etiqueta + pid + contador), no `std::rand()`.
+    const backlinedsp::testing::ScratchDir scratch("ws232");
+    const auto copy = scratch.path() / "problems-copia.backline";
     fs::copy_file(fs::path(BACKLINEDSP_TEST_FIXTURES_DIR) / "ws232-problems.backline", copy,
                   fs::copy_options::overwrite_existing);
-    const auto text = readAll(copy);
-    std::error_code ignored;
-    fs::remove(copy, ignored);
-    return parseSession(text);
+    return parseSession(readAll(copy));
 }
 
 std::vector<const SessionIssue*> issuesOf(const SessionParseResult& result, std::string_view code)

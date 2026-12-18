@@ -13,6 +13,7 @@
 #include "plugins/ScannerInternal.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <optional>
 
 #include <atomic>
 #include <chrono>
@@ -36,8 +37,9 @@ struct JuceFixture
 std::uint16_t nextPort()
 {
     static std::atomic<int> counter{0};
-    static const int base = 36000 + static_cast<int>(std::random_device{}() % 1000) * 10;
-    return static_cast<std::uint16_t>(base + 10 * counter++);
+    // WS-366: ventana de puertos reclamada en exclusiva por este proceso (ver TestTmp.h); antes, una base aleatoria
+    // que dos procesos en paralelo podían repetir.
+    return static_cast<std::uint16_t>(backlinedsp::testing::testPortWindowBase() + 10 * (counter++ % 50));
 }
 
 std::unique_ptr<MockEngine> makeMock()
@@ -72,7 +74,9 @@ struct RealRig
                      options.firstPort = nextPort();
                      options.lastPort = static_cast<std::uint16_t>(options.firstPort + 4);
                      options.autosave = false;
-                     scratch = fs::temp_directory_path() / ("ws039c-shell-" + std::to_string(options.firstPort));
+                     arena.emplace(
+                         "ws039c-shell"); // WS-366: única por proceso y por rig (ScratchDir), no derivada del puerto
+                     scratch = arena->path();
                      fs::create_directories(scratch / "vst3");
                      for (const auto* name : {"a.vst3", "b.vst3", "c.vst3"})
                          std::ofstream(scratch / "vst3" / name, std::ios::binary) << "plugin " << name;
@@ -124,6 +128,7 @@ struct RealRig
         REQUIRE(waitFor([&] { return source.state().sessionDirty; }));
     }
 
+    std::optional<backlinedsp::testing::ScratchDir> arena;
     fs::path scratch;
     TestEngine engine;
     ProtocolRackSource source;

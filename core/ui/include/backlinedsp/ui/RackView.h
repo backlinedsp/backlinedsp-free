@@ -408,6 +408,9 @@ public:
     void refreshExtensions();
     /// WS-269: cambió la disponibilidad de alguna extensión (las pestañas ya se rehicieron). @thread main
     std::function<void()> onExtensionsChanged;
+    /// WS-353 (c): cada cambio de la fuente, tras las extensiones y antes del reparto del Rack (la shell se lo pasa a
+    /// la capa aportada que tenga abierta; la fuente sólo admite un oyente).
+    std::function<void(const RackChange&)> onSourceChange;
     /// Cierra el panel de cortes (la ventana lo llama al abrir una capa suya: paleta, Ajustes, emparejado, cierre).
     void closeCutsPanel()
     {

@@ -9,9 +9,14 @@
 #include <system_error>
 
 #ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
 #include <cwctype>
 #include <process.h>
+#include <windows.h>
 #else
+#include <fcntl.h>
+#include <sys/file.h>
 #include <unistd.h>
 #endif
 
@@ -160,6 +165,74 @@ bool removeInsideRoot(const fs::path& folder, const fs::path& root)
     std::error_code ec;
     fs::remove_all(folder, ec); // no sigue enlaces: si «folder» es un enlace, borra el enlace
     return !ec;
+}
+
+namespace
+{
+constexpr int kPortSlots = 36;
+constexpr int kPortWindow = 500;
+constexpr int kFirstWindowPort = 31000;
+
+/// Intenta bloquear `file` en exclusiva hasta que muera el proceso. El descriptor/handle se deja abierto a propósito.
+bool lockForLifetime(const fs::path& file)
+{
+#ifdef _WIN32
+    const HANDLE handle = CreateFileW(file.c_str(), GENERIC_WRITE, 0 /* sin compartir */, nullptr, OPEN_ALWAYS,
+                                      FILE_ATTRIBUTE_NORMAL, nullptr);
+    return handle != INVALID_HANDLE_VALUE;
+#else
+    const int fd = ::open(file.c_str(), O_CREAT | O_RDWR, 0644);
+    if (fd < 0)
+        return false;
+    if (::flock(fd, LOCK_EX | LOCK_NB) != 0)
+    {
+        ::close(fd);
+        return false;
+    }
+    return true;
+#endif
+}
+
+fs::path gSlotLockFile; ///< archivo de bloqueo de la ventana de este proceso (WS-366)
+
+int claimPortSlot()
+{
+    // build/<preset>/t -> build/port-slots (compartida por los presets: Free y Pro pueden correr a la vez).
+    const auto root = testTmpRoot();
+    const auto dir = root.parent_path().parent_path() / "port-slots";
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    const int start = currentPid() % kPortSlots; // repartir: el hueco recién liberado puede tener puertos en TIME_WAIT
+    for (int i = 0; i < kPortSlots; ++i)
+    {
+        const int slot = (start + i) % kPortSlots;
+        const auto file = dir / ("slot-" + std::to_string(slot) + ".lock");
+        if (lockForLifetime(file))
+        {
+            gSlotLockFile = file;
+            return slot;
+        }
+    }
+    std::fprintf(stderr,
+                 "AVISO [WS-366]: los %d huecos de puertos de test estan ocupados; se usa uno derivado del pid\n",
+                 kPortSlots);
+    return start;
+}
+} // namespace
+
+std::uint16_t testPortWindowBase()
+{
+    static const int slot = claimPortSlot();
+    return static_cast<std::uint16_t>(kFirstWindowPort + kPortWindow * slot);
+}
+
+bool testPortWindowIsExclusive()
+{
+    (void)testPortWindowBase();
+    if (gSlotLockFile.empty()) // hueco de respaldo por pid: no hay bloqueo que comprobar
+        return false;
+    // Pedir de nuevo el mismo bloqueo desde este mismo proceso debe fallar mientras el nuestro siga vivo.
+    return !lockForLifetime(gSlotLockFile);
 }
 
 ScratchDir::ScratchDir(std::string_view tag)
