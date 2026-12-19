@@ -4,6 +4,8 @@
 
 #include "backlinedsp/control/Osc.h"
 
+#include "control/OscBindAddress.h"
+
 #include "audio/SpscQueue.h"
 
 #include <juce_osc/juce_osc.h>
@@ -134,7 +136,12 @@ std::string OscEndpoint::open(std::uint16_t inPort, const std::string& outHost, 
     close();
     impl_->failure = {};
     impl_->socket = std::make_unique<juce::DatagramSocket>();
-    if (!impl_->socket->bindToPort(inPort, inPort == 0 ? "127.0.0.1" : ""))
+    // WS-367 (a): costura de diagnóstico y de tests. `BACKLINEDSP_OSC_BIND_ADDRESS` (IPv4) cambia la dirección de
+    // enlace; los tests la fijan a 127.0.0.1 para no abrir todas las interfaces (aviso del cortafuegos de Windows).
+    // Sin ella, o con un valor no válido, todo sigue igual. Se lee aquí, al abrir, en el hilo principal.
+    const auto fromEnv = juce::SystemStats::getEnvironmentVariable("BACKLINEDSP_OSC_BIND_ADDRESS", {}).toStdString();
+    const juce::String bindAddress = oscBindAddress(inPort, fromEnv);
+    if (!impl_->socket->bindToPort(inPort, bindAddress))
     {
         impl_->failure = {OscOpenFailure::Kind::InPortBusy, inPort, {}, 0};
         return "No se pudo abrir el puerto OSC UDP " + std::to_string(inPort) + " (¿está en uso?)";

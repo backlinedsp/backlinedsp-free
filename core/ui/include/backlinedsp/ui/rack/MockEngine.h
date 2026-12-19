@@ -228,6 +228,30 @@ public:
     {
         return chainTransfer_;
     }
+    // Sólo para pruebas (WS-320): fallos del flujo de plantillas y de copiar cadena.
+    /// `removePlugin` responde Ok pero no quita nada (el motor tarda): el paso «Quitando» no avanza.
+    void setDeferPluginRemoval(bool defer) noexcept
+    {
+        deferPluginRemoval_ = defer;
+    }
+    /// `importChain` responde Ok pero no publica resultado (el motor no contesta).
+    void setDeferChainImport(bool defer) noexcept
+    {
+        deferChainImport_ = defer;
+    }
+    /// El siguiente `importChain` publica un fallo con ese código y texto (código vacío = sin código).
+    void failNextImport(std::string code, std::string error)
+    {
+        failImport_ = true;
+        failImportCode_ = std::move(code);
+        failImportError_ = std::move(error);
+    }
+    /// `copyPlugin` responde `result` desde la copia número `afterOk` + 1 (0 = desde la primera).
+    void failCopyPluginAfter(int afterOk, CommandResult result) noexcept
+    {
+        copyOkBudget_ = afterOk;
+        copyFailure_ = result;
+    }
     CommandResult setLatencyBudgetMs(float ms) override; // WS-048 (b)
     CommandResult startLoopback() override;
     CommandResult stepSnapshot(int delta) override;
@@ -859,8 +883,14 @@ private:
     void finishGenericLearn();
     PanicInfo panic_; ///< WS-050 (b): se conserva igual que `io_`
     int learnTicks_ = 0;
-    ChainTransferResult chainTransfer_;                                                        ///< WS-083
-    DiagnosticsState diagnostics_;                                                             ///< WS-051 (b)
+    bool deferPluginRemoval_ = false; ///< WS-320
+    bool deferChainImport_ = false;   ///< WS-320
+    bool failImport_ = false;         ///< WS-320
+    std::string failImportCode_, failImportError_;
+    int copyOkBudget_ = 0;                          ///< WS-320
+    CommandResult copyFailure_ = CommandResult::Ok; ///< WS-320: Ok = sin fallo forzado
+    ChainTransferResult chainTransfer_;             ///< WS-083
+    DiagnosticsState diagnostics_;                  ///< WS-051 (b)
     std::string diagnosticsFolder_ = "C:/Users/tecnico/AppData/Local/BacklineDSP/diagnostics"; ///< WS-051 (b)
     std::string diagnosticsFailure_;
     std::vector<std::string> diagnosticsSaves_;

@@ -431,3 +431,173 @@ TEST_CASE_METHOD(JuceFixture,
         CHECK(name.rfind(backlinedsp::i18n::tr("app.default.channel", {{"n", 3}}), 0) == 0);
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// WS-320: las ramas de error del flujo de plantillas con el reloj inyectado (sin esperar los 15 s reales).
+// ---------------------------------------------------------------------------------------------------------------------
+namespace
+{
+struct FlowRig
+{
+    Rig rig;
+    std::int64_t clock = 1000;
+
+    FlowRig()
+    {
+        rig.rack().setFlowClock([this] { return clock; });
+        REQUIRE(rig.rack().runAction("tplopen:ch1") == "ok");
+        REQUIRE(rig.rack().templateEntryPanel() != nullptr);
+        rig.rack().templateEntryPanel()->setName("Voz base");
+        REQUIRE(rig.rack().templateEntryPanel()->submit());
+    }
+    /// Un aviso del motor cualquiera: la vista vuelve a mirar los plazos del flujo.
+    void nudge()
+    {
+        rig.engine->setMute(ch(3), !rig.engine->state().channels.at(2).mute);
+    }
+    /// Reemplazar la cadena de ch2 con la plantilla; el flujo queda esperando (o falla) según lo que prepare la prueba.
+    void replaceCh2()
+    {
+        REQUIRE(rig.rack().beginApplyTemplate("Voz base", ch(2)));
+        REQUIRE(rig.rack().chooseChannelMenuEntry("mode-replace"));
+    }
+};
+
+std::string flowMessage(const char* lang, const std::function<void(FlowRig&)>& scenario)
+{
+    REQUIRE(backlinedsp::i18n::setLanguage(lang));
+    FlowRig f;
+    scenario(f);
+    CHECK(f.rig.statusShown()); // un error: sale en la línea de motivo
+    CHECK_FALSE(f.rig.rack().templateFlowActive());
+    return f.rig.status();
+}
+} // namespace
+
+TEST_CASE_METHOD(JuceFixture, "ws320 templates: reemplazar y el motor no quita a tiempo avisa del plazo",
+                 "[ws320][widgets][template]")
+{
+    const LanguageGuard guard;
+    const auto scenario = [](FlowRig& f)
+    {
+        f.rig.engine->setDeferPluginRemoval(true);
+        f.replaceCh2();
+        REQUIRE(f.rig.rack().templateFlowActive()); // sigue esperando
+        f.clock += 14000;
+        f.nudge();
+        REQUIRE(f.rig.rack().templateFlowActive()); // aún dentro del plazo
+        f.clock += 1001;
+        f.nudge();
+    };
+    CHECK(flowMessage("es", scenario) == "El motor no quit\xC3\xB3 los plugins del canal a tiempo");
+    CHECK(flowMessage("en", scenario) == "The engine didn't remove the channel's plugins in time");
+}
+
+TEST_CASE_METHOD(JuceFixture, "ws320 templates: si el canal desaparece mientras se quitan los plugins lo dice",
+                 "[ws320][widgets][template]")
+{
+    const LanguageGuard guard;
+    const auto scenario = [](FlowRig& f)
+    {
+        f.rig.engine->setDeferPluginRemoval(true);
+        f.replaceCh2();
+        REQUIRE(f.rig.rack().templateFlowActive());
+        REQUIRE(f.rig.engine->removeChannel(ch(2)) == CommandResult::Ok);
+    };
+    CHECK(flowMessage("es", scenario) == "El canal ya no existe");
+    CHECK(flowMessage("en", scenario) == "The channel no longer exists");
+}
+
+TEST_CASE_METHOD(JuceFixture, "ws320 templates: aplicar y el motor no contesta avisa del plazo",
+                 "[ws320][widgets][template]")
+{
+    const LanguageGuard guard;
+    const auto scenario = [](FlowRig& f)
+    {
+        f.rig.engine->setDeferChainImport(true);
+        REQUIRE(f.rig.rack().beginApplyTemplate("Voz base", ch(4)));
+        REQUIRE(f.rig.rack().templateFlowActive());
+        f.clock += 15000; // justo en el plazo: todavía no
+        f.nudge();
+        REQUIRE(f.rig.rack().templateFlowActive());
+        f.clock += 1;
+        f.nudge();
+    };
+    CHECK(flowMessage("es", scenario) == "El motor no respondi\xC3\xB3 al aplicar la plantilla");
+    CHECK(flowMessage("en", scenario) == "The engine didn't respond when applying the template");
+}
+
+TEST_CASE_METHOD(JuceFixture, "ws320 templates: copiar a medias dice cuantos plugins se copiaron y por que",
+                 "[ws320][widgets][copy]")
+{
+    const LanguageGuard guard;
+    // Sin motivo (el resultado no tiene texto): «Se copiaron 1 de 2 plugins».
+    const auto noReason = [](FlowRig& f)
+    {
+        f.rig.engine->failCopyPluginAfter(1, CommandResult::NoChange);
+        f.rig.rack().beginCopyChain(ch(1), ch(4));
+    };
+    CHECK(flowMessage("es", noReason) == "Se copiaron 1 de 2 plugins");
+    CHECK(flowMessage("en", noReason) == "Copied 1 of 2 plugins");
+    // Con motivo del resultado del motor.
+    const auto withReason = [](FlowRig& f)
+    {
+        f.rig.engine->failCopyPluginAfter(0, CommandResult::Invalid);
+        f.rig.rack().beginCopyChain(ch(1), ch(4));
+    };
+    CHECK(flowMessage("es", withReason) == "Se copiaron 0 de 2 plugins: Operaci\xC3\xB3n no v\xC3\xA1lida");
+    CHECK(flowMessage("en", withReason) == "Copied 0 of 2 plugins: Invalid operation");
+}
+
+TEST_CASE_METHOD(JuceFixture, "ws320 templates: las seis formas de aplicar con error, en es y en en",
+                 "[ws320][widgets][template]")
+{
+    const LanguageGuard guard;
+    struct Case
+    {
+        const char* code;
+        const char* error;
+        bool replace; ///< Reemplazar: los plugins anteriores ya se quitaron
+        const char* es;
+        const char* en;
+    };
+    const Case cases[] = {
+        {"", "", false, "No se pudo aplicar la plantilla", "The template couldn't be applied"},
+        {"", "", true,
+         "No se pudo aplicar la plantilla. Los plugins anteriores del canal ya se hab\xC3\xAD"
+         "an quitado",
+         "The template couldn't be applied. The channel's previous plugins had already been removed"},
+        {"session.io", "E42", false,
+         "No se pudo aplicar la plantilla: E42", // «E42»: literal neutro del simulador; el motor real pasa por
+                                                 // `errorDisplayText`
+         "The template couldn't be applied: E42"},
+        {"session.io", "E42", true,
+         "No se pudo aplicar la plantilla: E42. Los plugins anteriores del canal ya se hab\xC3\xAD"
+         "an quitado",
+         "The template couldn't be applied: E42. The channel's previous plugins had already been removed"},
+        {"limit.pluginInstances", "x", false,
+         "No se pudo aplicar la plantilla: se alcanz\xC3\xB3 el l\xC3\xADmite de plugins de la edici\xC3\xB3n",
+         "The template couldn't be applied: the edition's plugin limit was reached"},
+        {"limit.pluginInstances", "x", true,
+         "No se pudo aplicar la plantilla: se alcanz\xC3\xB3 el l\xC3\xADmite de plugins de la edici\xC3\xB3n. Los "
+         "plugins anteriores del canal ya se hab\xC3\xAD"
+         "an quitado",
+         "The template couldn't be applied: the edition's plugin limit was reached. The channel's previous plugins "
+         "had already been removed"},
+    };
+    for (const auto& c : cases)
+        for (const char* lang : {"es", "en"})
+        {
+            const auto message = flowMessage(lang,
+                                             [&](FlowRig& f)
+                                             {
+                                                 f.rig.engine->failNextImport(c.code, c.error);
+                                                 if (c.replace)
+                                                     f.replaceCh2();
+                                                 else
+                                                     REQUIRE(f.rig.rack().beginApplyTemplate("Voz base", ch(4)));
+                                             });
+            INFO(lang << " code=" << c.code << " replace=" << c.replace);
+            CHECK(message == (std::string(lang) == "es" ? c.es : c.en));
+        }
+}

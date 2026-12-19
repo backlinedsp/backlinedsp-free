@@ -5,6 +5,7 @@
 // real. Nombres de TEST_CASE sólo ASCII (ctest en Windows).
 
 #include "ChainTestSupport.h"
+#include "backlinedsp/i18n/I18n.h"
 #include "backlinedsp/ui/ChainView.h"
 #include "backlinedsp/ui/HelpLayer.h"
 #include "backlinedsp/ui/HelpTexts.h"
@@ -869,5 +870,37 @@ TEST_CASE_METHOD(JuceFixture, "ws180d chain widget: an edge label never touches 
             }
         }
         CHECK(labelled >= 1); // el PDC («+1,4 ms») y la key («SC») llevan etiqueta
+    }
+}
+
+// WS-320: la línea de estado del lienzo no lleva separador entre rótulo y valor (diseño de WS-180 d); sólo la barra de
+// MODO SHOW lleva los dos puntos. Una muestra en es y otra en en.
+TEST_CASE_METHOD(JuceFixture, "ws320 chain status line: the colon only appears in SHOW mode",
+                 "[ws320][ws180][widget][chain]")
+{
+    struct LanguageGuard
+    {
+        ~LanguageGuard()
+        {
+            backlinedsp::i18n::resetForTests();
+        }
+    } guard;
+    for (const char* lang : {"es", "en"})
+    {
+        REQUIRE(backlinedsp::i18n::setLanguage(lang));
+        const bool es = std::string(lang) == "es";
+        auto engine = graphEngine();
+        Screen s(*engine, ch(1));
+        const auto normal = s.view.infoLineText().toStdString();
+        INFO(lang << " normal: " << normal);
+        CHECK(normal.rfind(es ? "LATENCIA DEL CANAL " : "CHANNEL LATENCY ", 0) == 0); // sin «:»
+        CHECK(normal.find(':') == std::string::npos);
+
+        REQUIRE(engine->setShowMode(true) == CommandResult::Ok);
+        const auto show = s.view.infoLineText().toStdString();
+        INFO(lang << " show: " << show);
+        CHECK(show.rfind(es ? "MODO SHOW \xC2\xB7 ROUTING BLOQUEADO \xC2\xB7 LATENCIA DEL CANAL: "
+                            : "SHOW MODE \xC2\xB7 ROUTING LOCKED \xC2\xB7 CHANNEL LATENCY: ",
+                         0) == 0);
     }
 }

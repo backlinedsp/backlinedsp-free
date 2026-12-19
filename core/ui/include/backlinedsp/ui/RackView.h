@@ -700,6 +700,12 @@ public:
     bool beginApplyTemplate(const std::string& name, ChannelId channel);
     /// Ajustes cambió plantillas o colecciones: el cajón se vuelve a leer.
     void templatesChanged();
+    /// WS-320: reloj (ms) del flujo de plantillas y copia de cadena, para sus plazos. Por defecto el contador de
+    /// milisegundos de JUCE; una prueba inyecta uno propio. Vacío = el predeterminado.
+    void setFlowClock(std::function<std::int64_t()> clock)
+    {
+        flowClock_ = std::move(clock);
+    }
     [[nodiscard]] bool templateFlowActive() const noexcept
     {
         return flow_.step != FlowStep::Idle || save_.active;
@@ -1002,6 +1008,8 @@ private:
     PendingSave save_;
     std::uint64_t lastTransferSeq_ = 0;
     bool pumpingFlow_ = false;
+    std::function<std::int64_t()> flowClock_; ///< WS-320: reloj inyectable de los plazos del flujo
+    std::int64_t flowNowMs() const;
     std::unique_ptr<TemplateStore> templates_;
     std::unique_ptr<TextEntryPanel> entry_;
     std::vector<ChoiceEntry> rootChannelMenuEntries(const RemovePlan& plan) const;

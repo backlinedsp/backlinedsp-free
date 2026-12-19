@@ -149,18 +149,22 @@ void ControlService::configure(const ControlMap& map)
 
     // Sólo cuenta lo que afecta a los sockets: enabled, puertos y host.
     const std::optional<OscSettings> wanted = map.osc.enabled ? std::optional<OscSettings>(map.osc) : std::nullopt;
-    if (wanted != openedOsc_)
+    // WS-340: `openedOsc_` refleja lo que de verdad está abierto; si la apertura falla queda vacío y reaplicar los
+    // mismos ajustes reintenta. Con un error pendiente y el OSC apagado también se pasa por aquí para limpiar el error.
+    if (wanted != openedOsc_ || (!wanted && !oscError_.empty()))
     {
         osc_.close();
         oscError_.clear();
         oscCause_.clear();
         oscFailure_ = {};
-        openedOsc_ = wanted;
+        openedOsc_.reset();
         if (wanted)
         {
             oscError_ = osc_.open(wanted->inPort, wanted->outHost, wanted->outPort);
             oscFailure_ = osc_.lastFailure();
             oscCause_ = oscCauseOf(oscFailure_);
+            if (oscError_.empty())
+                openedOsc_ = wanted;
         }
     }
     publishUrgentPanicTriggers(map); // WS-179 (c)

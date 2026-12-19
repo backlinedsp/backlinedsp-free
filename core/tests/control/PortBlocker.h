@@ -6,9 +6,27 @@
 // cabeceras de JUCE.
 
 #include <cstdint>
+#include <string>
 
 namespace backlinedsp::testing
 {
+/// WS-367 (a): mientras viva, el OSC del producto enlaza su entrada en 127.0.0.1 en vez de en todas las interfaces
+/// (variable `BACKLINEDSP_OSC_BIND_ADDRESS`, leída sólo por `Osc.cpp`). Enlazar en todas las interfaces hace saltar el
+/// aviso del cortafuegos de Windows; un bloqueador en loopback sólo choca con un bind en loopback. Restaura el valor
+/// anterior al destruirse.
+class ScopedOscLoopbackBind
+{
+public:
+    ScopedOscLoopbackBind();
+    ~ScopedOscLoopbackBind();
+    ScopedOscLoopbackBind(const ScopedOscLoopbackBind&) = delete;
+    ScopedOscLoopbackBind& operator=(const ScopedOscLoopbackBind&) = delete;
+
+private:
+    bool hadPrevious_ = false;
+    std::string previous_;
+};
+
 class UdpPortBlocker
 {
 public:
@@ -24,6 +42,7 @@ public:
     }
 
 private:
+    ScopedOscLoopbackBind loopbackBind_; // el bloqueador va en loopback: el producto debe enlazar también en loopback
     std::intptr_t socket_ = -1;
     std::uint16_t port_ = 0;
 };

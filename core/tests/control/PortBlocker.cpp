@@ -15,8 +15,42 @@
 #include <unistd.h>
 #endif
 
+#include <cstdlib>
+
 namespace backlinedsp::testing
 {
+namespace
+{
+constexpr const char* kOscBindEnv = "BACKLINEDSP_OSC_BIND_ADDRESS";
+
+void putEnv(const char* name, const std::string& value)
+{
+#if defined(_WIN32)
+    _putenv_s(name, value.c_str()); // valor vacío = variable eliminada
+#else
+    if (value.empty())
+        unsetenv(name);
+    else
+        setenv(name, value.c_str(), 1);
+#endif
+}
+} // namespace
+
+ScopedOscLoopbackBind::ScopedOscLoopbackBind()
+{
+    if (const char* current = std::getenv(kOscBindEnv))
+    {
+        hadPrevious_ = true;
+        previous_ = current;
+    }
+    putEnv(kOscBindEnv, "127.0.0.1");
+}
+
+ScopedOscLoopbackBind::~ScopedOscLoopbackBind()
+{
+    putEnv(kOscBindEnv, hadPrevious_ ? previous_ : std::string());
+}
+
 UdpPortBlocker::UdpPortBlocker()
 {
 #if defined(_WIN32)
@@ -35,7 +69,7 @@ UdpPortBlocker::UdpPortBlocker()
 #endif
     sockaddr_in address{};
     address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_ANY);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK); // WS-367 (a): sólo loopback; INADDR_ANY avisa al cortafuegos
     address.sin_port = 0;
     socklen_t length = sizeof(address);
     if (::bind(handle, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0 ||

@@ -1223,7 +1223,7 @@ TEST_CASE("ws086 spike: thumbnail of an in-process JUCE editor", "[.ws086-spike]
     auto plugin = loadSpikeJuce();
     REQUIRE(plugin != nullptr);
     if (!exercise(runtime, "JUCE spike 800x480", *plugin, [] { return g_spikePaints.load(); }))
-        SKIP("guarda de ventanas");
+        SKIP("guarda de ventanas: " << test::windowTestBlocker());
 }
 
 TEST_CASE("ws086 spike: thumbnail of the ws-test.clap editor", "[.ws086-spike][capture][clap]")
@@ -1232,7 +1232,7 @@ TEST_CASE("ws086 spike: thumbnail of the ws-test.clap editor", "[.ws086-spike][c
     ScopedJuceRuntime runtime;
     auto plugin = loadTestClap();
     if (!exercise(runtime, "ws-test.clap", *plugin, {}))
-        SKIP("guarda de ventanas");
+        SKIP("guarda de ventanas: " << test::windowTestBlocker());
 }
 
 TEST_CASE("ws086 spike: thumbnails of installed VST3 and CLAP editors", "[.ws086-spike][capture][real]")
@@ -1279,7 +1279,7 @@ TEST_CASE("ws086 spike: thumbnails of installed VST3 and CLAP editors", "[.ws086
         loaded.instance.reset();
         runtime.runFor(300);
         if (!opened)
-            SKIP("guarda de ventanas en " << item.label);
+            SKIP("guarda de ventanas en " << item.label << ": " << test::windowTestBlocker());
     }
 }
 

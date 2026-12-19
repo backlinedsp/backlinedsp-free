@@ -36,11 +36,6 @@ std::string joinWith(const std::vector<std::string>& names, const char* separato
     return out;
 }
 
-std::int64_t nowMs()
-{
-    return static_cast<std::int64_t>(juce::Time::getMillisecondCounter());
-}
-
 constexpr std::int64_t kStepTimeoutMs = 15000;
 
 const std::vector<PluginDescription>& emptyCatalog()
@@ -517,7 +512,7 @@ void RackView::executeFlow()
         flow_.removedExisting = !toRemove.empty();
     }
     flow_.before = allPluginIds(st);
-    flow_.startedMs = nowMs();
+    flow_.startedMs = flowNowMs();
     if (flow_.kind == FlowKind::CopyChain)
         if (const auto* src = viewOf(st, flow_.source))
             for (const auto& slot : src->slots)
@@ -541,13 +536,18 @@ void RackView::executeFlow()
         pumpFlow();
 }
 
+std::int64_t RackView::flowNowMs() const
+{
+    return flowClock_ ? flowClock_() : static_cast<std::int64_t>(juce::Time::getMillisecondCounter());
+}
+
 void RackView::startFlowWork()
 {
     if (flow_.kind == FlowKind::CopyChain)
     {
         flow_.job = std::make_unique<ChainCopyJob>(flow_.sourceIds, flow_.destination, source_.state());
         flow_.step = FlowStep::Copying;
-        flow_.startedMs = nowMs();
+        flow_.startedMs = flowNowMs();
         pumpFlow();
         return;
     }
@@ -558,7 +558,7 @@ void RackView::startFlowWork()
         return;
     }
     flow_.step = FlowStep::Importing;
-    flow_.startedMs = nowMs();
+    flow_.startedMs = flowNowMs();
     flow_.expectSeq = source_.chainTransfer().seq + 1; // antes de enviar: una fuente síncrona responde dentro
     const auto r = source_.importChain(flow_.destination, templates_->pathOf(*info));
     if (r != CommandResult::Ok)
@@ -578,7 +578,7 @@ void RackView::pumpFlow()
             flag = false;
         }
     } reset{pumpingFlow_};
-    const auto now = nowMs();
+    const auto now = flowNowMs();
     const auto& st = source_.state();
     switch (flow_.step)
     {
@@ -770,7 +770,7 @@ void RackView::handleImportResult(const ChainTransferResult& result)
     {
         flow_.step = FlowStep::Dropping;
         flow_.importedCount = result.count;
-        flow_.startedMs = nowMs();
+        flow_.startedMs = flowNowMs();
         pumpFlow();
         return;
     }

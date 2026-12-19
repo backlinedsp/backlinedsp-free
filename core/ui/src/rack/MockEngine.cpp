@@ -851,6 +851,12 @@ CommandResult MockEngine::copyPlugin(PluginId plugin, ChannelId destination, int
 {
     if (blocked(RackCommand::CopyPlugin))
         return CommandResult::Locked;
+    if (copyFailure_ != CommandResult::Ok)
+    {
+        if (copyOkBudget_ <= 0)
+            return copyFailure_; // WS-320
+        --copyOkBudget_;
+    }
     if (findChannel(session_, destination) != nullptr && !prepareForRack(destination))
         return CommandResult::Invalid;
     const auto r = copyPluginInSession(session_, limits_, plugin, destination, gapIndex);
@@ -863,6 +869,8 @@ CommandResult MockEngine::removePlugin(PluginId plugin)
 {
     if (blocked(RackCommand::RemovePlugin))
         return CommandResult::Locked;
+    if (deferPluginRemoval_)
+        return CommandResult::Ok; // WS-320: aceptada, sin efecto
     const auto r = removePluginFromSession(session_, plugin);
     if (r == CommandResult::Ok)
         refresh(false);
@@ -1750,6 +1758,8 @@ CommandResult MockEngine::importChain(ChannelId channel, const std::string& path
         return CommandResult::NotFound;
     if (!prepareForRack(channel))
         return CommandResult::Invalid;
+    if (deferChainImport_)
+        return CommandResult::Ok; // WS-320: el motor no contesta
     ChainTransferResult next;
     next.seq = chainTransfer_.seq + 1;
     next.kind = ChainTransferResult::Kind::Import;
@@ -1757,7 +1767,13 @@ CommandResult MockEngine::importChain(ChannelId channel, const std::string& path
     next.path = path;
     std::ifstream in(std::filesystem::path(std::u8string(path.begin(), path.end())), std::ios::binary);
     bool changed = false;
-    if (!in)
+    if (failImport_)
+    {
+        failImport_ = false; // WS-320
+        next.errorCode = failImportCode_;
+        next.error = failImportError_;
+    }
+    else if (!in)
     {
         next.errorCode = "session.io";
         next.error = "No se pudo abrir " + path;

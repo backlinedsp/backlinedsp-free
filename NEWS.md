@@ -1,6 +1,6 @@
 English · [Español](NEWS.es.md)
 
-# What's new in BacklineDSP Free 0.10.0-beta.32
+# What's new in BacklineDSP Free 0.10.0-beta.33
 
 BacklineDSP is a plugin host for live sound: it loads your VST3 or CLAP plugins (and AU on macOS) in chains, with cues, solos,
 headphone monitoring and control from a phone or tablet. This version is a **beta**: it works, but it can still fail. If
@@ -8,19 +8,18 @@ something fails, tell us.
 
 ## About this beta
 
-0.10.0-beta.32 replaces beta.31. It is a small version with three fixes. The packages for this version are **unsigned**.
+0.10.0-beta.33 replaces beta.32. It is a small version with three fixes, and it is the **release candidate for 0.10.0**: if
+testing it turns up nothing, the same code will be published as 0.10.0. The packages for this version are **unsigned**.
 
-## What's new since beta.31
+## What's new since beta.32
 
 ### Fixes
 
-- **Plugin screen:** a tap on a parameter's track no longer moves the value. Only the knob grabs and drags, without a jump.
-  The mouse wheel moves 1 % per notch (0.1 % with Shift) or one step on discrete parameters, and a double click on the knob
-  resets it to its default value. A switch toggles when you tap its knob.
-- **Menu bar shortcuts follow the language.** In English the access keys are Alt+F, V, A and H; in Spanish they do not change.
-- **Saving no longer fails if the file has just been written.** On Windows an antivirus or the indexer could hold the file
-  for an instant and make saving a session or a preference fail; the app now retries for a few tenths of a second before
-  reporting an error.
+- **OSC retries opening its port.** If the OSC port was taken by another program when the session loaded, applying the same
+  settings again did not retry it; now it does.
+- **SHOW mode bar of the Chain.** The latency label gets its colon back («CHANNEL LATENCY: 1.2 ms»). Outside SHOW mode the
+  line does not change.
+- **Plugin card.** The reason of a warning can no longer end up with a cut character when it is shortened.
 
 ## License: AGPLv3
 

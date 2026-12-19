@@ -148,6 +148,11 @@ inline double minimumIdleSeconds()
     return end != text.c_str() && value >= 0.0 ? value : 3.0;
 }
 
+/// WS-367: marcador con el que empieza el motivo cuando la guarda NO deja abrir por una aplicación ajena en primer
+/// plano o por la actividad del usuario. `tools/build.sh` cuenta por él las pruebas omitidas por la guarda de ventanas.
+/// El interruptor explícito (`WS_GUI_TESTS=0`) y «sin ventanas fuera de Windows» no lo llevan.
+inline constexpr const char* kWindowGuardMarker = "[guarda-ventanas]";
+
 /// Motivo para no abrir una ventana de prueba ahora; vacío si se puede (ver la cabecera).
 inline std::string windowTestBlocker()
 {
@@ -155,14 +160,14 @@ inline std::string windowTestBlocker()
     if (getEnv("WS_GUI_TESTS") == "0")
         return "WS_GUI_TESTS=0";
     if (auto app = foregroundUserApp(); !app.empty())
-        return app;
+        return std::string(kWindowGuardMarker) + " " + app;
     const double idle = userIdleSeconds();
     const double minimum = minimumIdleSeconds();
     if (idle >= 0.0 && idle < minimum)
     {
         std::ostringstream text;
-        text << std::fixed << std::setprecision(1) << "el usuario usó teclado o ratón hace " << idle << " s (< "
-             << minimum << " s); " << foregroundDescription();
+        text << std::fixed << std::setprecision(1) << kWindowGuardMarker << " el usuario usó teclado o ratón hace "
+             << idle << " s (< " << minimum << " s); " << foregroundDescription();
         return text.str();
     }
     return {};

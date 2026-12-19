@@ -776,3 +776,29 @@ TEST_CASE_METHOD(JuceFixture, "ws271 widget: a missing plugin seen missing goes 
     CHECK_FALSE(rig.active(key));
     CHECK(rig.alerts().state().look != AlertsLook::Red);
 }
+
+// WS-320: el recorte por palabra de un motivo con « · » no deja un byte suelto (el «·» son dos bytes, C2 B7).
+TEST_CASE_METHOD(JuceFixture, "ws320 card status: a reason with a middle dot is cut by whole UTF-8 characters",
+                 "[ws320][ws257b][widget]")
+{
+    for (const auto density : {Density::Normal, Density::Touch})
+    {
+        PluginCard card;
+        card.setStyle(ThemeMode::Dark, density, TextScale::Normal);
+        auto m = failedCard(CardState::Inactive);
+        m.reason = "Bloqueado \xC2\xB7 por la licencia de la edici\xC3\xB3n gratuita";
+        card.setModel(m);
+        bool cutAfterDot = false;
+        for (int width = 480; width >= 3 * card.metrics().ctl; --width)
+        {
+            card.setSize(width, card.metrics().cardFull);
+            const auto& meta = card.layout().meta;
+            INFO("ancho " << width << " meta '" << meta << "'");
+            CHECK(juce::CharPointer_UTF8::isValidString(meta.c_str(), static_cast<int>(meta.size())));
+            CHECK(meta.find("\xC2\xB7\xE2\x80\xA6") == std::string::npos); // nunca «·…»
+            CHECK(meta.find(" \xE2\x80\xA6") == std::string::npos);        // ni un espacio antes de «…»
+            cutAfterDot = cutAfterDot || meta == "Bloqueado\xE2\x80\xA6";
+        }
+        CHECK(cutAfterDot); // el corte que cae justo tras «·» quita el signo entero
+    }
+}

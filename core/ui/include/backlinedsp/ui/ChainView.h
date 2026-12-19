@@ -813,6 +813,8 @@ public:
     {
         return infoArea_;
     }
+    /// WS-320: el texto de la línea de estado tal como se pinta (rótulo en versales; los dos puntos sólo en MODO SHOW).
+    juce::String infoLineText() const;
     juce::Rectangle<int> zoomBounds() const noexcept
     {
         return zoomArea_;

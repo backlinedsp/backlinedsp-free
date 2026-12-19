@@ -33,6 +33,14 @@
 #         5 ejecutables de build/ en uso por otro proceso durante timeout_s (WS-094; tools/cleanup.sh);
 #         6 árbol fuente modificado durante el build (WS-129): con --strict-tree al primer cambio; sin él, si vuelve a
 #           cambiar durante la segunda pasada. Un cambio aislado se repite solo (touch + build incremental).
+#         7 con --strict-tree: alguna prueba se omitió por la guarda de ventanas (había una app ajena en primer plano o el
+#           usuario no estaba inactivo; el SKIP lleva el marcador literal «[guarda-ventanas]», que emite WindowTestGate.h;
+#           WS_GUI_TESTS=0 y «sin ventanas fuera de Windows» no lo llevan; WS-367 b). El resto del resultado es el de siempre
+#           (si ya había un fallo, se conserva el 1). Sin --strict-tree sólo avisa. Las omisiones por interruptor de entorno
+#           (WS_PLUGIN_TESTS, WS_AUDIO_DEVICE_TESTS, WS_GUI_TESTS=0...) no cuentan.
+# Omitidas (WS-367 b): al terminar cada pasada de ctest se lee build/<preset>/Testing/Temporary/LastTest.log (con
+# --output-on-failure la consola NO muestra el motivo de una prueba omitida, el log sí) y el script imprime cuántas se
+# omitieron en total y cuántas por la guarda de ventanas.
 # Árbol compartido (WS-129): se toma una instantánea (ruta|mtime|tamaño) de las carpetas de código (core/ free/ y la de la edición de pago si existe), remote-ui/src y los
 # CMake raíz al empezar y al terminar el build; los archivos que cambian en medio se listan, se les hace touch y se repite
 # el build incremental una vez, para que no queden .obj compilados con una cabecera vieja.
@@ -81,7 +89,7 @@ while [ $# -gt 0 ]; do
         --timing)    timing=1; shift ;;
         --test-jobs) test_jobs="${2:?falta valor para --test-jobs}"; shift 2 ;;
         --clean)     clean_first=1; shift ;;
-        -h|--help)   sed -n '2,38p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)   sed -n '2,46p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "build.sh: opción desconocida: $1 (usa --help)" >&2; exit 2 ;;
     esac
 done
@@ -299,15 +307,56 @@ if [ "$run_build" = 1 ]; then
         fi
     fi
 fi
+# Omitidas (WS-367 b). Tras cada pasada de ctest se lee LastTest.log: un test omitido tiene «test cases: ... N skipped» (resumen
+# de Catch2) y, si lo saltó la guarda de ventanas, el marcador literal «[guarda-ventanas]». Se acumula en skipped_total y
+# skipped_window. LastTest.log lo reescribe cada ejecución de ctest; se borra antes de cada pasada para no leer uno viejo.
+skipped_total=0
+skipped_window=0
+skip_log_missing=0
+ctest_log_path() { echo "$repo_root/build/$preset/Testing/Temporary/LastTest.log"; }
+ctest_pass() {  # ctest_pass <nombre> <argumentos de ctest...>
+    local name="$1" lastlog pass_rc=0 counts t w
+    shift
+    lastlog="$(ctest_log_path)"
+    rm -f "$lastlog"
+    run_step "$name" ctest "$@" || pass_rc=1
+    if [ -f "$lastlog" ]; then
+        counts="$(LC_ALL=C awk '
+            /^"/ && / start time: / { inb = 1; sk = 0; win = 0; next }
+            inb && /^test cases: .*[0-9]+ skipped/ { sk = 1 }
+            inb && index($0, "[guarda-ventanas]") { win = 1 }
+            inb && / time elapsed: / { t += sk; if (sk && win) w += 1; inb = 0 }
+            END { printf "%d %d", t, w }' "$lastlog")"
+        t="${counts% *}"; w="${counts#* }"
+        skipped_total=$((skipped_total + t)); skipped_window=$((skipped_window + w))
+        log "$name: omitidas $t (por la guarda de ventanas: $w)"
+    else
+        skip_log_missing=1
+        log "AVISO: $name: no se encontró $lastlog; no se pueden contar las pruebas omitidas"
+    fi
+    return $pass_rc
+}
+
 if [ $rc = 0 ] && [ "$run_tests" = 1 ]; then
     if [ "$test_jobs" -gt 1 ]; then
         # Dos pasadas (WS-138): primero lo etiquetado `parallel` con -j, después el resto en serie (ventanas reales, [real],
         # e2e con motor y todo lo que abre puertos: no se mezclan con carga ajena; WS-106).
-        run_step ctest-parallel ctest --preset "$preset" -C "$config" --output-on-failure -L parallel -j "$test_jobs" || rc=1
-        run_step ctest-serial ctest --preset "$preset" -C "$config" --output-on-failure -LE parallel || rc=1
+        ctest_pass ctest-parallel --preset "$preset" -C "$config" --output-on-failure -L parallel -j "$test_jobs" || rc=1
+        ctest_pass ctest-serial --preset "$preset" -C "$config" --output-on-failure -LE parallel || rc=1
     else
-        run_step ctest ctest --preset "$preset" -C "$config" --output-on-failure || rc=1
+        ctest_pass ctest --preset "$preset" -C "$config" --output-on-failure || rc=1
     fi
+    # Resumen de omitidas (WS-367 b): «2481/2481» oculta lo que no se ejecutó.
+    log "pruebas omitidas: $skipped_total en total; $((skipped_total - skipped_window)) por interruptor de entorno u otro motivo; $skipped_window por la guarda de ventanas"
+    if [ "$skipped_window" -gt 0 ]; then
+        if [ "$strict_tree" = 1 ]; then
+            red "ERROR: $skipped_window prueba(s) omitida(s) por la guarda de ventanas ([guarda-ventanas]) con --strict-tree (exit 7): la suite NO está completa; revisa qué ventana había en primer plano y repite"
+            [ $rc = 0 ] && rc=7
+        else
+            log "AVISO: $skipped_window prueba(s) omitida(s) por la guarda de ventanas: no cuentan como ejecutadas (con --strict-tree sería exit 7)"
+        fi
+    fi
+    [ "$skip_log_missing" = 1 ] && [ "$strict_tree" = 1 ] && log "AVISO: no se pudo leer LastTest.log en alguna pasada: el recuento de omitidas puede estar incompleto"
 fi
 
 if [ "$hold_s" -gt 0 ]; then

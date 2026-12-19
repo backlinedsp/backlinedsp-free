@@ -637,8 +637,9 @@ PluginCard::Layout PluginCard::computeLayout() const
             {
                 const auto space = text.find_last_of(' ');
                 text = space == std::string::npos ? std::string() : text.substr(0, space);
+                // Por caracteres UTF-8 completos: «·» son dos bytes (C2 B7); pop_back dejaría un 0xC2 suelto.
                 while (!text.empty() && (text.back() == ' ' || text.ends_with("\xc2\xb7")))
-                    text.pop_back();
+                    text.erase(text.size() - (text.back() == ' ' ? 1 : 2));
             }
             if (!text.empty())
                 l.meta = text + ellipsis;

@@ -1706,9 +1706,11 @@ void ChainSidePanel::resized()
 /// WS-142: «Rótulo: valor (aclaración)». El rótulo y la aclaración en la fuente de interfaz; la monoespaciada sólo en
 /// el valor numérico. Sin rótulo todo va en la fuente de interfaz. Es el único sitio de la Cadena que pide `monoFont`
 /// para texto corrido (inspector y línea de estado). WS-308 (X5): las piezas vienen separadas de la lógica, cada una de
-/// su clave; aquí no se busca ni se corta nada en un texto traducido.
+/// su clave; aquí no se busca ni se corta nada en un texto traducido. `capsColon` (WS-320): con `capsLabel`, añade
+/// los dos puntos tras el rótulo; sólo la barra de MODO SHOW los lleva (la línea de estado normal los omite: WS-180 d).
 void appendLabelValue(juce::AttributedString& out, const LabelValueText& line, const Theme& t, Density d,
-                      juce::Colour labelColour, juce::Colour valueColour, bool capsLabel = false)
+                      juce::Colour labelColour, juce::Colour valueColour, bool capsLabel = false,
+                      bool capsColon = false)
 {
     out.setJustification(juce::Justification::topLeft);
     if (!line.hasLabel())
@@ -1717,13 +1719,20 @@ void appendLabelValue(juce::AttributedString& out, const LabelValueText& line, c
         return;
     }
     if (capsLabel) // WS-180 (d): el rótulo en mayúsculas espaciadas (maqueta: «LATENCIA CANAL 1,7 ms»)
-        out.append(console::headerText(fromStd(line.label)) + " ", FontRegistry::instance().font(TypeRole::Label, d),
-                   labelColour);
+        out.append(console::headerText(fromStd(line.label)) + (capsColon ? fromStd(line.colon) : juce::String()) + " ",
+                   FontRegistry::instance().font(TypeRole::Label, d), labelColour);
     else
         out.append(fromStd(line.label + line.colon + " "), t.uiFont(d, false), labelColour);
     out.append(fromStd(line.value), t.monoFont(d), valueColour);
     if (!line.note.empty())
         out.append(fromStd(" " + line.note), t.uiFont(d, false), labelColour);
+}
+
+juce::String ChainView::infoLineText() const
+{
+    juce::AttributedString text;
+    appendLabelValue(text, infoLine_, theme(), density(), juce::Colours::white, juce::Colours::white, true, showMode_);
+    return text.getText();
 }
 
 void ChainSidePanel::paint(juce::Graphics& g)
@@ -2554,7 +2563,8 @@ void ChainView::resized()
         if (!infoLine_.text().empty())
         {
             juce::AttributedString text;
-            appendLabelValue(text, infoLine_, theme(), density(), theme().textSecondary(), theme().textPrimary(), true);
+            appendLabelValue(text, infoLine_, theme(), density(), theme().textSecondary(), theme().textPrimary(), true,
+                             showMode_);
             juce::TextLayout layout;
             layout.createLayout(text, 4000.0f);
             infoW = static_cast<int>(std::ceil(layout.getWidth())) + 2 * pad;
@@ -2686,7 +2696,7 @@ void ChainView::paintStatus(juce::Graphics& g) const
         else if (showMode_)
             label = value = t.stateFill(ControlState::Bypass);
         juce::AttributedString text;
-        appendLabelValue(text, infoLine_, t, density(), label, value, true);
+        appendLabelValue(text, infoLine_, t, density(), label, value, true, showMode_);
         text.setJustification(juce::Justification::centredLeft);
         text.setWordWrap(juce::AttributedString::none);
         text.draw(g, infoArea_.toFloat().withHeight(static_cast<float>(infoArea_.getHeight())));

@@ -1093,7 +1093,7 @@ TEST_CASE("ws115 real engine: a real editor larger than the bounds is fitted and
         if (const auto blocker = windowTestBlocker(); !blocker.empty())
         {
             log("editor.open omitido: " + blocker);
-            SKIP("ventana no abierta: " << blocker);
+            SKIP("ventana de prueba no abierta: " << blocker);
         }
         // 1) El hueco de la app: 1000 x 500 sin marco (el editor de TDR Nova mide 830 x 598; antes UA, 1140 x 772).
         EditorOpen hole;

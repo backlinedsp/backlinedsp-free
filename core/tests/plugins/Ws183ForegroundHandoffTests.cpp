@@ -1529,12 +1529,14 @@ TEST_CASE("ws183 real: closing or hiding the active floating editor hands the fo
             // La carpeta, entre las flotantes y la app (sin activar nada).
             bringAbove(folder, {app.hwnd()});
             // QA (H4): justo antes de tomar el primer plano, otra vez la guarda (inactividad y primer plano).
-            if (userActive() || !test::windowTestBlocker().empty())
+            const auto gate = test::windowTestBlocker();
+            if (userActive() || !gate.empty())
             {
                 for (int i = 0; i < c.floatings; ++i)
                     rig.call(EditorClose{PluginId{static_cast<std::uint32_t>(i + 1)}});
-                SKIP(
-                    "el usuario usa el equipo o el primer plano es de una aplicación suya: no se toma el primer plano");
+                SKIP("ventana de prueba no abierta: "
+                     << (gate.empty() ? std::string(test::kWindowGuardMarker) + " el usuario usa el equipo" : gate)
+                     << " (no se toma el primer plano)");
             }
             const auto takenAt = Clock::now();
             // Como el usuario: la última ventana activa antes de la flotante (la carpeta o, en el control, la app).
@@ -1611,7 +1613,8 @@ TEST_CASE("ws183 real: closing or hiding the active floating editor hands the fo
                 " tras " + fixed(heldMs) + " ms" + (userNow ? " (el usuario usó el equipo: no se tocó)" : "") +
                 (!ours && !restored ? " (el primer plano ya no era nuestro: no se tocó)" : ""));
             if (userNow)
-                SKIP("el usuario usó el equipo durante el probe: no se devuelve el primer plano y se para aquí");
+                SKIP(std::string(test::kWindowGuardMarker) +
+                     " el usuario usó el equipo durante el probe: no se devuelve el primer plano y se para aquí");
             CHECK(restored);
             CHECK(heldMs < 2000.0);
         }
