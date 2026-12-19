@@ -22,13 +22,24 @@ copias antes de un directo. Existirá una edición de pago; esta edición, **Bac
 
 ## Capturas
 
-| Pantalla de plugin: el editor propio del plugin dentro de la aplicación, con la cadena del canal a la izquierda | Vista Cadena: dos plugins en paralelo, un sidechain desde otro canal y envíos a buses |
-|---|---|
-| ![Pantalla de plugin: el editor propio del plugin dentro de la aplicación, con la cadena del canal a la izquierda](docs/screenshots/plugin-es.png) | ![Vista Cadena: dos plugins en paralelo, un sidechain desde otro canal y envíos a buses](docs/screenshots/chain-es.png) |
-
-<img src="docs/screenshots/remote-es.png" alt="El remoto web en un móvil: faders, mute y solo." width="260">
-
-El remoto web en un móvil: faders, mute y solo.
+<table>
+  <tr>
+    <td width="70%" valign="top">
+      <img src="docs/screenshots/plugin-es.png" alt="Pantalla de plugin: el editor propio del plugin dentro de la aplicación, con la cadena del canal a la izquierda."><br>
+      <sub>Pantalla de plugin: el editor propio del plugin dentro de la aplicación, con la cadena del canal a la izquierda.</sub>
+    </td>
+    <td width="30%" rowspan="2" valign="top" align="center">
+      <img src="docs/screenshots/remote-es.png" alt="El remoto web en un móvil: faders, mute y solo."><br>
+      <sub>El remoto web en un móvil: faders, mute y solo.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <img src="docs/screenshots/chain-es.png" alt="Vista Cadena: dos plugins en paralelo, un sidechain desde otro canal y envíos a buses."><br>
+      <sub>Vista Cadena: dos plugins en paralelo, un sidechain desde otro canal y envíos a buses.</sub>
+    </td>
+  </tr>
+</table>
 
 ## Documentación
 

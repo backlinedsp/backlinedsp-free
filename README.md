@@ -22,13 +22,24 @@ source.
 
 ## Screenshots
 
-| Plugin screen: the plugin's own editor inside the app, with the channel chain on the left | Chain view: two plugins in parallel, a sidechain from another channel and sends to buses |
-|---|---|
-| ![Plugin screen: the plugin's own editor inside the app, with the channel chain on the left](docs/screenshots/plugin-en.png) | ![Chain view: two plugins in parallel, a sidechain from another channel and sends to buses](docs/screenshots/chain-en.png) |
-
-<img src="docs/screenshots/remote-en.png" alt="The web remote on a phone: faders, mute and solo." width="260">
-
-The web remote on a phone: faders, mute and solo.
+<table>
+  <tr>
+    <td width="70%" valign="top">
+      <img src="docs/screenshots/plugin-en.png" alt="Plugin screen: the plugin's own editor inside the app, with the channel chain on the left."><br>
+      <sub>Plugin screen: the plugin's own editor inside the app, with the channel chain on the left.</sub>
+    </td>
+    <td width="30%" rowspan="2" valign="top" align="center">
+      <img src="docs/screenshots/remote-en.png" alt="The web remote on a phone: faders, mute and solo."><br>
+      <sub>The web remote on a phone: faders, mute and solo.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <img src="docs/screenshots/chain-en.png" alt="Chain view: two plugins in parallel, a sidechain from another channel and sends to buses."><br>
+      <sub>Chain view: two plugins in parallel, a sidechain from another channel and sends to buses.</sub>
+    </td>
+  </tr>
+</table>
 
 ## Documentation
 
