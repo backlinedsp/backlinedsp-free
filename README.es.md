@@ -2,7 +2,7 @@
 
 # BacklineDSP Free
 
-Host de plugins en tiempo real para sonido en vivo: un rack de canales con cadenas de plugins (VST3, AU y CLAP), cues
+Host de plugins gratuito y de código abierto, en tiempo real, para sonido en vivo: un rack de canales con cadenas de plugins (VST3, AU y CLAP), cues
 con recall por MIDI, modo SHOW y control remoto desde el móvil o la tablet. Pensado para ratón y pantalla táctil, y para
 el uso en directo.
 

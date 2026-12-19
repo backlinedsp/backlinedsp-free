@@ -2,7 +2,7 @@ English · [Español](README.es.md)
 
 # BacklineDSP Free
 
-Real-time plugin host for live sound: a channel rack with plugin chains (VST3, AU and CLAP), cues with MIDI recall, SHOW
+Free, open-source real-time plugin host for live sound: a channel rack with plugin chains (VST3, AU and CLAP), cues with MIDI recall, SHOW
 mode and remote control from a phone or tablet. Designed for mouse and touch screens, and for live use.
 
 **Status: beta.** It is in use and being tested, but it may still change and have bugs. Import your sessions with care and
