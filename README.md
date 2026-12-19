@@ -5,6 +5,8 @@ English · [Español](README.es.md)
 Free, open-source real-time plugin host for live sound: a channel rack with plugin chains (VST3, AU and CLAP), cues with MIDI recall, SHOW
 mode and remote control from a phone or tablet. Designed for mouse and touch screens, and for live use.
 
+![BacklineDSP Free rack view: five channels with their plugins, faders and meters](docs/screenshots/rack-en.png)
+
 **Status: beta.** It is in use and being tested, but it may still change and have bugs. Import your sessions with care and
 keep backups before a live show. A paid edition will exist; this edition, **BacklineDSP Free**, is free of charge and open
 source.
@@ -17,6 +19,16 @@ source.
 - Saved and loaded sessions (`.backline`); older `.wstage` sessions are imported.
 - One remote control client (web) connected at a time.
 - Windows and macOS.
+
+## Screenshots
+
+| Plugin screen: the plugin's own editor inside the app, with the channel chain on the left | Chain view: two plugins in parallel, a sidechain from another channel and sends to buses |
+|---|---|
+| ![Plugin screen: the plugin's own editor inside the app, with the channel chain on the left](docs/screenshots/plugin-en.png) | ![Chain view: two plugins in parallel, a sidechain from another channel and sends to buses](docs/screenshots/chain-en.png) |
+
+<img src="docs/screenshots/remote-en.png" alt="The web remote on a phone: faders, mute and solo." width="260">
+
+The web remote on a phone: faders, mute and solo.
 
 ## Documentation
 

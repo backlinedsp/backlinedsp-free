@@ -6,6 +6,8 @@ Host de plugins gratuito y de código abierto, en tiempo real, para sonido en vi
 con recall por MIDI, modo SHOW y control remoto desde el móvil o la tablet. Pensado para ratón y pantalla táctil, y para
 el uso en directo.
 
+![Vista Rack de BacklineDSP Free: cinco canales con sus plugins, faders y medidores](docs/screenshots/rack-es.png)
+
 **Estado: beta.** Se usa y se prueba, pero todavía puede cambiar y tener fallos. Importa tus sesiones con cuidado y guarda
 copias antes de un directo. Existirá una edición de pago; esta edición, **BacklineDSP Free**, es gratuita y de código abierto.
 
@@ -17,6 +19,16 @@ copias antes de un directo. Existirá una edición de pago; esta edición, **Bac
 - Sesiones guardadas y cargadas (`.backline`); las sesiones antiguas `.wstage` se importan.
 - Un cliente de control remoto (web) conectado a la vez.
 - Windows y macOS.
+
+## Capturas
+
+| Pantalla de plugin: el editor propio del plugin dentro de la aplicación, con la cadena del canal a la izquierda | Vista Cadena: dos plugins en paralelo, un sidechain desde otro canal y envíos a buses |
+|---|---|
+| ![Pantalla de plugin: el editor propio del plugin dentro de la aplicación, con la cadena del canal a la izquierda](docs/screenshots/plugin-es.png) | ![Vista Cadena: dos plugins en paralelo, un sidechain desde otro canal y envíos a buses](docs/screenshots/chain-es.png) |
+
+<img src="docs/screenshots/remote-es.png" alt="El remoto web en un móvil: faders, mute y solo." width="260">
+
+El remoto web en un móvil: faders, mute y solo.
 
 ## Documentación
 
